@@ -415,5 +415,66 @@ describe('Profile Routes', () => {
             expect(uaeGirl.isInternational).toBe(true);
             expect(uaeGirl.location).toContain('United Arab Emirates');
         });
+
+        it('pins and displays Madhukar Pyata (24) prominently in topRow even when queried via fallback or holding 1 photo', async () => {
+            const recentDate = new Date();
+            const femalePool = [
+                {
+                    id: 'girl-a',
+                    full_name: 'Pooja Reddy',
+                    age: 24,
+                    gender: 'Female',
+                    avatar_url: 'https://cdn.example.com/pooja1.jpg',
+                    location_name: 'Hyderabad',
+                    created_at: recentDate,
+                    profiles: {
+                        photos: ['https://cdn.example.com/pooja1.jpg', 'https://cdn.example.com/pooja2.jpg'],
+                        metadata: { photo_privacy: 'public' }
+                    }
+                }
+            ];
+            const malePool = Array.from({ length: 10 }, (_, idx) => ({
+                id: `other-boy-${idx}`,
+                full_name: `Kiran Rao ${idx}`,
+                age: 27,
+                gender: 'Male',
+                avatar_url: `https://cdn.example.com/kb-${idx}-1.jpg`,
+                location_name: 'Bengaluru',
+                created_at: recentDate,
+                profiles: {
+                    photos: [`https://cdn.example.com/kb-${idx}-1.jpg`, `https://cdn.example.com/kb-${idx}-2.jpg`],
+                    metadata: { photo_privacy: 'public' }
+                }
+            }));
+
+            const { clearFeaturedCache } = require('../src/routes/profile');
+            clearFeaturedCache();
+
+            (prisma.users.findMany as jest.Mock)
+                .mockResolvedValueOnce(femalePool)
+                .mockResolvedValueOnce(malePool);
+            (prisma.users.findFirst as jest.Mock).mockResolvedValueOnce({
+                id: 'madhukar-pyata-id',
+                full_name: 'madhukar pyata',
+                age: 24,
+                gender: 'Male',
+                avatar_url: 'https://cdn.example.com/madhukar-1.jpg',
+                location_name: 'Hyderabad, India',
+                created_at: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000),
+                profiles: {
+                    photos: ['https://cdn.example.com/madhukar-1.jpg'],
+                    metadata: { photo_privacy: 'public', career: { profession: 'Software Engineer' } }
+                }
+            });
+
+            const res = await request(app).get('/profile/public/featured');
+            expect(res.status).toBe(200);
+            expect(Array.isArray(res.body.topRow)).toBe(true);
+
+            const madhukarCard = res.body.topRow.find((p: any) => p.id === 'madhukar-pyata-id');
+            expect(madhukarCard).toBeDefined();
+            expect(madhukarCard.name).toBe('Madhukar Pyata');
+            expect(madhukarCard.age).toBe(24);
+        });
     });
 });

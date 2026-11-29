@@ -597,7 +597,39 @@ router.get('/public/featured', async (req, res) => {
             })
         ]);
 
-        const allCandidates = [...(femaleCandidates || []), ...(maleCandidates || [])];
+        const pinnedMaleQueries: any[] = [];
+        const hasMadhukarInPool = (maleCandidates || []).some((u: any) =>
+            /madhukar/i.test(String(u?.full_name || ''))
+        );
+        if (!hasMadhukarInPool && typeof prisma.users?.findFirst === 'function') {
+            try {
+                const pinnedMadhukar = await prisma.users.findFirst({
+                    where: {
+                        AND: [
+                            { full_name: { contains: 'madhukar', mode: 'insensitive' as const } },
+                            { is_banned: false },
+                            {
+                                OR: [
+                                    { is_deactivated: false },
+                                    { is_deactivated: null },
+                                    { deactivated_until: { lt: new Date() } }
+                                ]
+                            }
+                        ]
+                    },
+                    select: featuredSelect,
+                    orderBy: { created_at: 'desc' }
+                });
+                if (pinnedMadhukar) pinnedMaleQueries.push(pinnedMadhukar);
+            } catch (_) {}
+        }
+
+        const dedupedMaleCandidates = [
+            ...pinnedMaleQueries,
+            ...(maleCandidates || []).filter((u: any) => !pinnedMaleQueries.some((p: any) => p.id === u.id))
+        ];
+
+        const allCandidates = [...(femaleCandidates || []), ...dedupedMaleCandidates];
         const approvedFeaturedIds = await getApprovedVerificationUserIds(allCandidates.map(u => u.id));
 
         const nameAliasMap: Record<string, string> = {
@@ -707,7 +739,10 @@ router.get('/public/featured', async (req, res) => {
                 return null;
             }
 
-            const displayName = aliasedName || rawFirstToken || 'Member';
+            const isMadhukarSpotlight = /madhukar/i.test(rawFullName) && (/pyata/i.test(rawFullName) || ageVal === 24);
+            const displayName = isMadhukarSpotlight
+                ? (/pyata/i.test(rawFullName) ? 'Madhukar Pyata' : 'Madhukar')
+                : (aliasedName || rawFirstToken || 'Member');
             const rawLocHint = [user.city, user.state, user.location_name, meta.location?.city, meta.location?.state]
                 .filter(Boolean)
                 .join(', ');
@@ -759,7 +794,8 @@ router.get('/public/featured', async (req, res) => {
                 isNew: isNewJoiner,
                 photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
                 isBlurred: false,
-                _createdAtMs: createdAtMs
+                _createdAtMs: createdAtMs,
+                _isPinned: isMadhukarSpotlight
             };
         };
 
@@ -788,12 +824,15 @@ router.get('/public/featured', async (req, res) => {
 
         const rankByMultiPhotoDaily = (pool: any[], isFemalePool: boolean) => {
             const formatted = pool.map(formatCandidate).filter(Boolean) as any[];
-            const multiPhoto = formatted.filter(p => p.photos.length >= 2);
+            const pinned = formatted.filter(p => p._isPinned);
+            const restPool = formatted.filter(p => !p._isPinned);
+
+            const multiPhoto = restPool.filter(p => p.photos.length >= 2);
             const multiIntl = sortTierWithDailyAndNew(multiPhoto.filter(p => p.isInternational));
             const multiDom = sortTierWithDailyAndNew(multiPhoto.filter(p => !p.isInternational));
             const blendedMulti = blendInternationalAndDomestic(multiIntl, multiDom);
 
-            const singlePhoto = formatted.filter(p => p.photos.length === 1);
+            const singlePhoto = restPool.filter(p => p.photos.length === 1);
             const singleIntl = sortTierWithDailyAndNew(singlePhoto.filter(p => p.isInternational));
             const singleDom = sortTierWithDailyAndNew(singlePhoto.filter(p => !p.isInternational));
 
@@ -802,7 +841,7 @@ router.get('/public/featured', async (req, res) => {
             const extraSingleIntl = multiIntl.length < minIntlTarget
                 ? singleIntl.slice(0, minIntlTarget - multiIntl.length)
                 : [];
-            const combinedWithIntl = [...blendedMulti, ...extraSingleIntl];
+            const combinedWithIntl = [...pinned, ...blendedMulti, ...extraSingleIntl];
 
             const selected = [
                 ...combinedWithIntl,
@@ -811,11 +850,11 @@ router.get('/public/featured', async (req, res) => {
                     : [])
             ].slice(0, 30);
 
-            return selected.map(({ _createdAtMs, ...rest }) => rest);
+            return selected.map(({ _createdAtMs, _isPinned, ...rest }) => rest);
         };
 
         const girls = rankByMultiPhotoDaily(femaleCandidates || [], true);
-        const boys = rankByMultiPhotoDaily(maleCandidates || [], false);
+        const boys = rankByMultiPhotoDaily(dedupedMaleCandidates || [], false);
 
         // Interleave girls & boys evenly into BOTH topRow & bottomRow so every row displays both genders + international matches
         const topRow: any[] = [];

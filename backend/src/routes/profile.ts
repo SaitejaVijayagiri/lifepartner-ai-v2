@@ -545,30 +545,45 @@ router.get('/public/featured', async (req, res) => {
         const basePublicWhere = {
             is_verified: true,
             age: { gte: 18, lt: 35 },
-            avatar_url: { not: null },
             is_banned: false,
+            profiles: { isNot: null },
             OR: [
                 { is_deactivated: false },
                 { is_deactivated: null },
                 { deactivated_until: { lt: new Date() } }
             ],
             NOT: {
-                OR: [
-                    ...excludeConditions,
-                    { avatar_url: { contains: 'dicebear', mode: 'insensitive' as const } }
-                ]
+                OR: excludeConditions
             }
         };
 
-        // Fetch balanced real <35 female & male pools in parallel (newest first so recent joiners always surface)
+        const featuredSelect = {
+            id: true,
+            full_name: true,
+            age: true,
+            gender: true,
+            avatar_url: true,
+            city: true,
+            state: true,
+            location_name: true,
+            created_at: true,
+            profiles: {
+                select: {
+                    photos: true,
+                    metadata: true
+                }
+            }
+        };
+
+        // Fetch lightweight pool of up to 600 <35 verified members per gender (newest first so recent joiners lead)
         const [femaleCandidates, maleCandidates] = await Promise.all([
             prisma.users.findMany({
                 where: {
                     ...basePublicWhere,
                     gender: { equals: 'Female', mode: 'insensitive' as const }
                 },
-                take: 120,
-                include: { profiles: true },
+                take: 600,
+                select: featuredSelect,
                 orderBy: { created_at: 'desc' }
             }),
             prisma.users.findMany({
@@ -576,8 +591,8 @@ router.get('/public/featured', async (req, res) => {
                     ...basePublicWhere,
                     gender: { equals: 'Male', mode: 'insensitive' as const }
                 },
-                take: 120,
-                include: { profiles: true },
+                take: 600,
+                select: featuredSelect,
                 orderBy: { created_at: 'desc' }
             })
         ]);
@@ -726,7 +741,7 @@ router.get('/public/featured', async (req, res) => {
                 });
 
             const combinedMulti = [...freshMulti, ...rotatingMulti];
-            const selected = [...combinedMulti, ...(combinedMulti.length < 6 ? singlePhoto : [])].slice(0, 14);
+            const selected = [...combinedMulti, ...(combinedMulti.length < 6 ? singlePhoto : [])].slice(0, 30);
             return selected.map(({ _createdAtMs, ...rest }) => rest);
         };
 

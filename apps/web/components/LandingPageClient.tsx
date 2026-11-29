@@ -334,8 +334,9 @@ export default function LandingPageClient({ initialFeatured }: { initialFeatured
       } catch (_) {}
     }
 
-    // Hydrate public featured profiles only if SSR prefetch wasn't supplied
-    if (!initialFeatured?.topRow?.length && !initialFeatured?.bottomRow?.length) {
+    // Hydrate / top-up featured profiles if SSR prefetch was absent or returned a partial set
+    const initialCount = (initialFeatured?.topRow?.length || 0) + (initialFeatured?.bottomRow?.length || 0);
+    if (initialCount < 16) {
       api.profile.getPublicFeatured()
         .then((res) => {
           if (res?.success) {
@@ -1067,7 +1068,10 @@ export default function LandingPageClient({ initialFeatured }: { initialFeatured
             </div>
             <div className="space-y-6 marquee-fade-mask overflow-hidden">
               {visibleTopRow.length > 0 && (
-                <div className="marquee-scroll-left gap-6 pr-6">
+                <div
+                  className="marquee-scroll-left gap-6 pr-6"
+                  style={{ animationDuration: `${Math.max(38, visibleTopRow.length * 4)}s` }}
+                >
                   {buildLoopRow(visibleTopRow).map((profile, idx) => (
                     <PublicMatchCard
                       key={`top-${profile.id || 'member'}-${idx}`}
@@ -1081,7 +1085,10 @@ export default function LandingPageClient({ initialFeatured }: { initialFeatured
                 </div>
               )}
               {visibleBottomRow.length > 0 && (
-                <div className="marquee-scroll-right gap-6 pr-6">
+                <div
+                  className="marquee-scroll-right gap-6 pr-6"
+                  style={{ animationDuration: `${Math.max(42, visibleBottomRow.length * 4.2)}s` }}
+                >
                   {buildLoopRow(visibleBottomRow).map((profile, idx) => (
                     <PublicMatchCard
                       key={`bottom-${profile.id || 'member'}-${idx}`}

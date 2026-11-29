@@ -89,7 +89,7 @@ export default function SpeedDatingLobby({ onClose, onMatchFound }: SpeedDatingL
                 clearTimeout(fallbackTimer);
                 isSearchingRef.current = false;
                 setIsSearching(false);
-                const audio = new Audio('/sounds/match.mp3');
+                const audio = new Audio('/sounds/ringtone.wav');
                 audio.play().catch(() => {});
                 
                 toast.success("⚡ Speed Match Found!");

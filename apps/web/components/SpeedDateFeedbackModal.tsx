@@ -24,7 +24,7 @@ export default function SpeedDateFeedbackModal({ partnerId, onClose }: SpeedDate
             if (data.isMatch) {
                 setResult('MATCH');
                 // Play match sound
-                new Audio('/sounds/match.mp3').play().catch(() => {});
+                new Audio('/sounds/ringtone.wav').play().catch(() => {});
             } else {
                 if (liked) {
                     toast.success("Interest sent! If they also say yes, it's a match.");

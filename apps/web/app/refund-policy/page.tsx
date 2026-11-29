@@ -5,7 +5,7 @@ export const metadata: Metadata = {
     description: 'Read the cancellation, refund, and instant digital fulfillment policy for LifePartner AI premium features and coin purchases.',
     keywords: ['refund policy', 'cancellation policy', 'lifepartner ai billing', 'cashfree refunds'],
     alternates: {
-        canonical: 'https://lifepartnerai.in/refund-policy',
+        canonical: 'https://www.lifepartnerai.in/refund-policy',
     }
 };
 

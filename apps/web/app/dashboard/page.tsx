@@ -2011,6 +2011,10 @@ function DashboardContent() {
                                         {/* Premium Status Card */}
                                         <div
                                             onClick={() => {
+                                                if (currentUser.gender === 'Female') {
+                                                    toast.success("👑 Queen VIP is 100% Free Forever for Women: Unlimited Direct Chat, Blurred-Photo Shield & Verified Community!");
+                                                    return;
+                                                }
                                                 setInitialStoreTab('premium');
                                                 setShowCoinStore(true);
                                             }}
@@ -2036,12 +2040,13 @@ function DashboardContent() {
                                         {/* Boost Card */}
                                         <div
                                             onClick={async () => {
-                                                if (!currentUser || currentUser.coins < 100) {
+                                                if (!currentUser || currentUser.coins < 50) {
+                                                    setInitialStoreTab('coins');
                                                     setShowCoinStore(true);
-                                                    toast.error("Insufficient coins to boost!");
+                                                    toast.error("You need 50 coins to boost!");
                                                     return;
                                                 }
-                                                if (confirm("Boost your profile for 100 coins?")) {
+                                                if (confirm("Boost your profile for 50 coins?")) {
                                                     try {
                                                         await api.wallet.boostProfile();
                                                         toast.success("Profile Boosted!");

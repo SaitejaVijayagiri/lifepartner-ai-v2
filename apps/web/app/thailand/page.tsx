@@ -20,16 +20,16 @@ export const metadata: Metadata = {
     'bangkok singles'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/thailand',
+    canonical: 'https://www.lifepartnerai.in/thailand',
     languages: {
-      'th-TH': 'https://lifepartnerai.in/thailand',
-      'en': 'https://lifepartnerai.in'
+      'th-TH': 'https://www.lifepartnerai.in/thailand',
+      'en': 'https://www.lifepartnerai.in'
     }
   },
   openGraph: {
     title: 'LifePartner AI ประเทศไทย | แอพหาคู่สำหรับผู้หญิง ปลอดภัย ฟรี VIP ตลอดชีพ',
     description: 'แชทฟรีไม่จำกัด ปลอดภัยด้วยระบบยืนยันตัวตน OTP และ AI ป้องกันการคุกคาม ค้นหาคนที่ใช่ทั้งในไทยและทั่วโลก.',
-    url: 'https://lifepartnerai.in/thailand',
+    url: 'https://www.lifepartnerai.in/thailand',
     siteName: 'LifePartner AI Thailand',
     locale: 'th_TH',
     type: 'website'
@@ -42,7 +42,7 @@ export default function ThailandLandingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI Thailand (ไลฟ์พาร์ทเนอร์ AI ประเทศไทย)',
     'description': 'แพลตฟอร์มหาคู่และหาคู่แต่งงาน AI ที่ปลอดภัยที่สุดสำหรับผู้หญิงในประเทศไทย ฟรี VIP ตลอดชีพ.',
-    'url': 'https://lifepartnerai.in/thailand',
+    'url': 'https://www.lifepartnerai.in/thailand',
     'areaServed': 'Thailand',
     'inLanguage': 'th-TH',
     'offers': {

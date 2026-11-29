@@ -158,7 +158,7 @@ router.post('/moderate-photo', async (req, res) => {
                             <p>We're dedicated to keeping LifePartner AI a safe and authentic community.</p>
                             <p>Your recent profile photo was flagged by our moderation team because it does not clearly show your face, or it contains prohibited content (like scenery, text, or celebrities).</p>
                             <p><strong>To continue using the platform and getting matches, please upload a clear, authentic photo of yourself.</strong></p>
-                            <a href="${process.env.FRONTEND_URL || 'https://lifepartnerai.in'}/dashboard" style="display:inline-block; padding:10px 20px; background:#E11D48; color:white; text-decoration:none; border-radius:5px; margin-top:20px;">Update My Photo</a>
+                            <a href="${process.env.FRONTEND_URL || 'https://www.lifepartnerai.in'}/dashboard" style="display:inline-block; padding:10px 20px; background:#E11D48; color:white; text-decoration:none; border-radius:5px; margin-top:20px;">Update My Photo</a>
                         </div>
                     `
                 });
@@ -381,9 +381,16 @@ router.post('/send-campaign', async (req: any, res) => {
             if (type === 'onboarding' || type === 'all') {
                 const users = await prisma.users.findMany({
                     where: { is_banned: false },
-                    select: { id: true, email: true, full_name: true, profiles: { select: { user_id: true } } }
+                    select: { id: true, email: true, full_name: true, profiles: { select: { user_id: true, raw_prompt: true, photos: true, metadata: true } } }
                 });
-                const notOnboarded = users.filter((u: any) => !u.profiles);
+                const notOnboarded = users.filter((u: any) => {
+                    const meta = (u.profiles?.metadata as any) || {};
+                    if (meta.email_opt_out) return false;
+                    if (!u.profiles) return true;
+                    const hasPhotos = Array.isArray(u.profiles.photos) && u.profiles.photos.length > 0;
+                    const hasBio = Boolean(u.profiles.raw_prompt || meta.bio);
+                    return !meta.onboarding_completed && !(hasPhotos && hasBio);
+                });
                 for (const user of notOnboarded) {
                     await EmailService.sendOnboardingReminderEmail(user.email, user.full_name || 'there');
                     await sleep(120); // Rate-limit: ~8 emails/sec

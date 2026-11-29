@@ -39,22 +39,45 @@ export const startGoogleOAuthFlow = ({
     gender = '',
     age = '',
     intent = '',
-    country = ''
+    country = '',
+    looking_for = '',
+    referralCode = ''
 }: {
     gender?: string;
     age?: string;
     intent?: string;
     country?: string;
+    looking_for?: string;
+    referralCode?: string;
 } = {}) => {
     if (typeof window === 'undefined') return;
     const isNative = isNativePlatform();
+    const search = new URLSearchParams(window.location.search);
     const resolvedCountry = country || (() => {
         try { return localStorage.getItem('pendingUserCountry') || ''; } catch (_) { return ''; }
     })();
+    const resolvedReferral = referralCode || search.get('ref') || search.get('code') || (() => {
+        try { return localStorage.getItem('referralCode') || ''; } catch (_) { return ''; }
+    })();
+    const utmSource = search.get('utm_source') || (() => {
+        try { return localStorage.getItem('lp_utm_source') || ''; } catch (_) { return ''; }
+    })();
+    const utmMedium = search.get('utm_medium') || (() => {
+        try { return localStorage.getItem('lp_utm_medium') || ''; } catch (_) { return ''; }
+    })();
+    const referrer = (() => {
+        try { return document.referrer || localStorage.getItem('lp_referrer') || ''; } catch (_) { return ''; }
+    })();
+
     const oauthState = encodeURIComponent(JSON.stringify({
         gender,
         age,
         ...(intent ? { intent } : {}),
+        ...(looking_for ? { looking_for } : {}),
+        ...(resolvedReferral ? { referralCode: resolvedReferral.trim().toUpperCase() } : {}),
+        ...(utmSource ? { utm_source: utmSource } : {}),
+        ...(utmMedium ? { utm_medium: utmMedium } : {}),
+        ...(referrer ? { referrer } : {}),
         ...(resolvedCountry && resolvedCountry !== 'Worldwide' ? { country: resolvedCountry } : {}),
         native: isNative
     }));

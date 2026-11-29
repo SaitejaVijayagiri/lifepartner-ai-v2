@@ -25,11 +25,18 @@ router.post('/create-order', authenticateToken, async (req: any, res) => {
         const { amount, phone, name } = req.body;
         const userId = req.user.userId; // Secure User ID
 
-        // Fetch real user email for Cashfree order (do not use placeholder)
+        // Fetch real user email & VIP status for Cashfree order (do not charge Female VIPs for free subscription)
         const userRecord = await prisma.users.findUnique({
             where: { id: userId },
-            select: { email: true, full_name: true }
+            select: { email: true, full_name: true, gender: true, is_premium: true }
         });
+
+        const isFemaleVip = userRecord?.gender?.toLowerCase() === 'female';
+        if ((req.body.type === 'SUBSCRIPTION' || Math.abs(Number(amount) - 499) < 1) && isFemaleVip) {
+            return res.status(400).json({
+                error: "Queen VIP is 100% free for verified women! You already have complimentary lifetime VIP access."
+            });
+        }
 
         const orderId = `order_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
 
@@ -44,7 +51,7 @@ router.post('/create-order', authenticateToken, async (req: any, res) => {
                 customer_email: userRecord?.email || "noreply@lifepartnerai.in"
             },
             order_meta: {
-                return_url: `${req.headers.origin || process.env.FRONTEND_URL || 'https://lifepartnerai.in'}/dashboard?order_id=${orderId}&type=${req.body.type || 'COINS'}&coins=${req.body.coins || 0}`
+                return_url: `${req.headers.origin || process.env.FRONTEND_URL || 'https://www.lifepartnerai.in'}/dashboard?order_id=${orderId}&type=${req.body.type || 'COINS'}&coins=${req.body.coins || 0}`
             }
         };
 

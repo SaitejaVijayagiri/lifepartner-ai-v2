@@ -262,7 +262,13 @@ export default function ProfileModal({ profile, currentUser, onClose, onConnect,
             e.stopPropagation();
             e.preventDefault();
         }
-        const profileUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/profile/${displayProfileId || profile.id}`;
+        let refParam = '';
+        try {
+            const uStr = localStorage.getItem('user');
+            const parsed = uStr ? JSON.parse(uStr) : null;
+            if (parsed?.referral_code) refParam = `?ref=${encodeURIComponent(parsed.referral_code)}&utm_source=profile_share`;
+        } catch (_) {}
+        const profileUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://www.lifepartnerai.in'}/profile/${displayProfileId || profile.id}${refParam}`;
         if (typeof navigator !== 'undefined' && navigator.share) {
             try {
                 await navigator.share({

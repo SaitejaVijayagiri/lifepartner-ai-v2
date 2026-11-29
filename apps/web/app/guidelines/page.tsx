@@ -6,7 +6,7 @@ export const metadata: Metadata = {
     description: 'Read the community guidelines for LifePartner AI to ensure a safe, respectful, and authentic matchmaking experience.',
     keywords: ['community guidelines', 'matrimony rules', 'dating rules'],
     alternates: {
-        canonical: 'https://lifepartnerai.in/guidelines',
+        canonical: 'https://www.lifepartnerai.in/guidelines',
     }
 };
 

@@ -5,7 +5,7 @@ export const metadata: Metadata = {
     description: 'Get in touch with the LifePartner AI team. We are here to help you with your matrimony journey.',
     keywords: ['contact lifepartner ai', 'matrimony support', 'customer care lifepartner ai'],
     alternates: {
-        canonical: 'https://lifepartnerai.in/contact',
+        canonical: 'https://www.lifepartnerai.in/contact',
     }
 };
 

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     description: "Learn why Founder Saiteja Vijayagiri built India's first 100% Free, AI-Powered, Screenshot-Protected and Transparent matchmaking platform without fake profiles or paywalls.",
     keywords: ['about lifepartner ai', 'free matrimony mission', 'saiteja founder matrimony', 'saiteja vijayagiri', 'transparent matchmaking', 'no paywall matrimony', 'screenshot protected snaps dating'],
     alternates: {
-        canonical: 'https://lifepartnerai.in/about',
+        canonical: 'https://www.lifepartnerai.in/about',
     }
 };
 
@@ -23,11 +23,11 @@ export default function AboutPage() {
         "worksFor": {
             "@type": "Organization",
             "name": "LifePartner AI",
-            "url": "https://lifepartnerai.in"
+            "url": "https://www.lifepartnerai.in"
         },
-        "url": "https://lifepartnerai.in/about",
+        "url": "https://www.lifepartnerai.in/about",
         "sameAs": [
-            "https://lifepartnerai.in"
+            "https://www.lifepartnerai.in"
         ],
         "description": "Founder & CEO of LifePartner AI, building India's first 100% free AI-driven matrimony and matchmaking platform."
     };

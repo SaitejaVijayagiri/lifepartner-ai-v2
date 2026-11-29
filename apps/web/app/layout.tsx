@@ -44,7 +44,7 @@ const fontMono = Roboto_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL('https://www.lifepartnerai.in'),
   alternates: {
-    canonical: '/',
+    // Each route sets its own explicit canonical URL to prevent child routes inheriting '/'
   },
   robots: {
     index: true,
@@ -59,7 +59,7 @@ export const metadata: Metadata = {
   },
   title: {
     default: "LifePartner AI | AI Matrimony & Worldwide Matchmaking App",
-    template: "%s | LifePartner AI - AI Matrimony & Worldwide Matchmaking"
+    template: "%s"
   },
   description: "Meet verified singles for serious matrimony and meaningful dating worldwide. Free registration and direct chat with AI compatibility matching, HD video calls, and Women-First privacy protection.",
   keywords: [
@@ -148,10 +148,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
+  maximumScale: 5,
   viewportFit: "cover",
   themeColor: "#4F46E5",
-  userScalable: false,
+  userScalable: true,
   interactiveWidget: "resizes-content",
 };
 
@@ -200,7 +200,9 @@ export default function RootLayout({
 
         {/* Google AdSense - only load on desktop/mobile web, NEVER inside native Android app */}
         <Script id="adsense-loader" strategy="afterInteractive">{`
-          if (!document.documentElement.hasAttribute('data-capacitor') && !window.AndroidBridge && !window.androidBridge && !/LifePartnerApp|Capacitor/i.test(navigator.userAgent)) {
+          var adPath = (window.location && window.location.pathname) || '';
+          var isAdEditorialRoute = adPath.indexOf('/blog') === 0 || adPath.indexOf('/matrimony') === 0 || adPath.indexOf('/dating') === 0;
+          if (isAdEditorialRoute && !document.documentElement.hasAttribute('data-capacitor') && !window.AndroidBridge && !window.androidBridge && !/LifePartnerApp|Capacitor/i.test(navigator.userAgent)) {
             var adScript = document.createElement('script');
             adScript.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1408290775036355";
             adScript.async = true;

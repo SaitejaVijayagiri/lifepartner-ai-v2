@@ -20,16 +20,16 @@ export const metadata: Metadata = {
     'cari jodoh bandung'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/indonesia',
+    canonical: 'https://www.lifepartnerai.in/indonesia',
     languages: {
-      'id-ID': 'https://lifepartnerai.in/indonesia',
-      'en': 'https://lifepartnerai.in'
+      'id-ID': 'https://www.lifepartnerai.in/indonesia',
+      'en': 'https://www.lifepartnerai.in'
     }
   },
   openGraph: {
     title: 'LifePartner AI Indonesia | Cari Jodoh & Taaruf Aman 100% Gratis VIP Wanita',
     description: 'Bebas dari penipuan dan pelecehan. Profil asli terverifikasi OTP dengan privasi nomor HP terjaga.',
-    url: 'https://lifepartnerai.in/indonesia',
+    url: 'https://www.lifepartnerai.in/indonesia',
     siteName: 'LifePartner AI Indonesia',
     locale: 'id_ID',
     type: 'website'
@@ -42,7 +42,7 @@ export default function IndonesiaLandingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI Indonesia',
     'description': 'Platform cari jodoh dan pernikahan AI paling aman khusus wanita di Indonesia dengan fasilitas Queen VIP gratis seumur hidup.',
-    'url': 'https://lifepartnerai.in/indonesia',
+    'url': 'https://www.lifepartnerai.in/indonesia',
     'areaServed': 'Indonesia',
     'inLanguage': 'id-ID',
     'offers': {

@@ -140,7 +140,7 @@ router.get('/', authenticateToken, async (req: any, res) => {
             const isBlurred = e.creator_id !== userId && isPhotoPrivacyShieldEnabled(meta) && !connectedIds.has(e.creator_id);
             return {
                 ...e,
-                creator_photo: sanitizePhotoUrl(e.creator_photo, e.creator_name || e.creator_id),
+                creator_photo: isBlurred ? '/avatar-fallback.svg' : sanitizePhotoUrl(e.creator_photo, e.creator_name || e.creator_id),
                 creator_photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
                 photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
                 isBlurred,

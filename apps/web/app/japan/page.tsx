@@ -21,16 +21,16 @@ export const metadata: Metadata = {
     '身元確認 安全 デート'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/japan',
+    canonical: 'https://www.lifepartnerai.in/japan',
     languages: {
-      'ja-JP': 'https://lifepartnerai.in/japan',
-      'en': 'https://lifepartnerai.in'
+      'ja-JP': 'https://www.lifepartnerai.in/japan',
+      'en': 'https://www.lifepartnerai.in'
     }
   },
   openGraph: {
     title: 'LifePartner AI 日本 | 100%無料のAI婚活＆マッチングアプリ',
     description: '月額料金ゼロ・強制課金なし。AI相性診断と本人確認で安心の出会い。東京・大阪・日本全国および世界中の独身者と繋がる。',
-    url: 'https://lifepartnerai.in/japan',
+    url: 'https://www.lifepartnerai.in/japan',
     siteName: 'LifePartner AI',
     locale: 'ja_JP',
     type: 'website'
@@ -43,7 +43,7 @@ export default function JapanLandingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI Japan (ライフパートナーAI 日本)',
     'description': '日本向け100%無料のAIマッチング＆婚活プラットフォーム。',
-    'url': 'https://lifepartnerai.in/japan',
+    'url': 'https://www.lifepartnerai.in/japan',
     'areaServed': 'Japan',
     'inLanguage': 'ja-JP',
     'offers': {

@@ -20,7 +20,7 @@ import { useToast } from '@/components/ui/Toast';
 import { api, getApiUrl } from '@/lib/api';
 import { hasUserUploadedPhoto, isPlaceholderPhoto, isProfilePhotoBlurred } from '@/lib/utils';
 import { detectVisitorGeo, VisitorGeo } from '@/lib/geoDetect';
-import { isNativePlatform, Notifications } from '@/lib/notifications';
+import { isNativePlatform, Notifications, startGoogleOAuthFlow } from '@/lib/notifications';
 import NativeAppGate from '@/components/NativeAppGate';
 import { growthTracker } from '@/lib/growthTracker';
 
@@ -72,6 +72,19 @@ export default function LandingPageClient() {
   const [quickIntent, setQuickIntent] = useState<'dating' | 'matrimony'>('matrimony');
   const [quickCountry, setQuickCountry] = useState('Worldwide');
 
+  useEffect(() => {
+    try {
+      const search = new URLSearchParams(window.location.search);
+      const refCode = search.get('ref') || search.get('code');
+      const utmSource = search.get('utm_source');
+      const utmMedium = search.get('utm_medium');
+      if (refCode) localStorage.setItem('referralCode', refCode.trim().toUpperCase());
+      if (utmSource) localStorage.setItem('lp_utm_source', utmSource);
+      if (utmMedium) localStorage.setItem('lp_utm_medium', utmMedium);
+      if (document.referrer) localStorage.setItem('lp_referrer', document.referrer);
+    } catch (_) {}
+  }, []);
+
   const handleGoogleSignIn = () => {
     if (!signupForm.gender) {
       setGenderError(true);
@@ -80,9 +93,6 @@ export default function LandingPageClient() {
       return;
     }
     setGenderError(false);
-
-    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "326304538770-5tskm10njnb8e5kkh1gdp4as7sb7km9b.apps.googleusercontent.com";
-    const redirectUri = `${window.location.origin}/auth/callback/google`;
 
     // Save selected gender, age, and detected country so Google OAuth & Onboarding preserve them
     localStorage.setItem('pendingUserGender', signupForm.gender);
@@ -93,15 +103,13 @@ export default function LandingPageClient() {
       localStorage.setItem('pendingUserCountry', visitorGeo.country);
     }
 
-    const oauthState = encodeURIComponent(JSON.stringify({
+    startGoogleOAuthFlow({
       gender: signupForm.gender,
-      ...(signupForm.age ? { age: signupForm.age } : {}),
+      looking_for: signupForm.looking_for,
+      age: signupForm.age || '',
       country: visitorGeo.country && visitorGeo.country !== 'Worldwide' ? visitorGeo.country : '',
       intent: signupForm.intent || 'matrimony'
-    }));
-
-    const startUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=email%20profile%20openid&access_type=offline&prompt=select_account&state=${oauthState}`;
-    window.location.href = startUrl;
+    });
   };
 
   useEffect(() => {
@@ -146,11 +154,27 @@ export default function LandingPageClient() {
       localStorage.setItem('pendingUserCountry', visitorGeo.country);
     }
 
+    let storedReferral = '';
+    let storedUtmSource = '';
+    let storedUtmMedium = '';
+    let storedReferrer = '';
+    try {
+      const search = new URLSearchParams(window.location.search);
+      storedReferral = search.get('ref') || search.get('code') || localStorage.getItem('referralCode') || '';
+      storedUtmSource = search.get('utm_source') || localStorage.getItem('lp_utm_source') || '';
+      storedUtmMedium = search.get('utm_medium') || localStorage.getItem('lp_utm_medium') || '';
+      storedReferrer = document.referrer || localStorage.getItem('lp_referrer') || '';
+    } catch (_) {}
+
     try {
       const res = await api.auth.register({
         ...signupForm,
         full_name: signupForm.full_name.trim(),
         age: ageNum,
+        ...(storedReferral ? { referralCode: storedReferral.trim().toUpperCase() } : {}),
+        ...(storedUtmSource ? { utm_source: storedUtmSource } : {}),
+        ...(storedUtmMedium ? { utm_medium: storedUtmMedium } : {}),
+        ...(storedReferrer ? { referrer: storedReferrer } : {}),
         ...(visitorGeo.country && visitorGeo.country !== 'Worldwide' ? { location_name: visitorGeo.country } : {}),
         email: signupForm.email.trim().toLowerCase(),
         password: signupForm.password.trim()
@@ -576,7 +600,7 @@ export default function LandingPageClient() {
                       value={signupOtp}
                       onChange={(e) => setSignupOtp(e.target.value.replace(/\D/g, ''))}
                       placeholder="0 0 0 0 0 0"
-                      className="w-full text-center text-2xl font-mono tracking-[0.5em] h-13 px-4 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white font-bold focus:outline-none focus:border-indigo-500 shadow-inner"
+                      className="w-full text-center text-2xl font-mono tracking-[0.5em] h-[52px] px-4 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white font-bold focus:outline-none focus:border-indigo-500 shadow-inner"
                       autoFocus
                     />
 
@@ -783,7 +807,7 @@ export default function LandingPageClient() {
                     <button
                       type="submit"
                       disabled={signupLoading}
-                      className={`w-full h-13 py-3.5 rounded-2xl text-white font-black text-base hover:opacity-95 hover:scale-[1.01] active:scale-95 transition-all shadow-xl dark:shadow-none flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer ${
+                      className={`w-full h-[52px] py-3.5 rounded-2xl text-white font-black text-base hover:opacity-95 hover:scale-[1.01] active:scale-95 transition-all shadow-xl dark:shadow-none flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer ${
                         signupForm.gender === 'Female'
                           ? 'bg-gradient-to-r from-rose-600 via-pink-600 to-purple-600 shadow-pink-200'
                           : 'bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 shadow-indigo-200'
@@ -805,8 +829,10 @@ export default function LandingPageClient() {
                         </>
                       )}
                     </button>
-                    <p className="text-[11px] text-center text-gray-400 dark:text-gray-500 font-medium">
-                      🔒 Free Mutual-Match Chat • Zero Telemarketer Calls • Phone Numbers Masked
+                    <p className="text-[11px] text-center text-gray-400 dark:text-gray-500 font-medium leading-relaxed">
+                      🔒 Free Mutual-Match Chat • Zero Telemarketer Calls •{' '}
+                      <Link href="/terms" className="underline hover:text-indigo-500">Terms</Link> &amp;{' '}
+                      <Link href="/privacy" className="underline hover:text-indigo-500">Privacy</Link>
                     </p>
                   </form>
                 )
@@ -885,7 +911,7 @@ export default function LandingPageClient() {
                       }
                     }}
                   >
-                    <button className="w-full h-13 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white font-black text-base hover:opacity-95 hover:scale-[1.01] active:scale-95 transition-all shadow-lg shadow-indigo-200 dark:shadow-none flex items-center justify-center gap-2">
+                    <button className="w-full h-[52px] py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white font-black text-base hover:opacity-95 hover:scale-[1.01] active:scale-95 transition-all shadow-lg shadow-indigo-200 dark:shadow-none flex items-center justify-center gap-2">
                       <span>{t('findMatchesBtn')}</span>
                       <ArrowRight size={18} />
                     </button>
@@ -1180,7 +1206,7 @@ export default function LandingPageClient() {
                   <h3 className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
                     <Sparkles size={15} className="text-indigo-500" /> Happening Near You
                   </h3>
-                  <span className="text-xs font-bold text-indigo-600 bg-indigo-100 px-2.5 py-1 rounded-full">3 Events</span>
+                  <span className="text-xs font-bold text-indigo-600 bg-indigo-100 px-2.5 py-1 rounded-full">2 Sample Events</span>
                 </div>
 
                 {/* Card 1 — Coffee Meetup */}
@@ -1234,18 +1260,28 @@ export default function LandingPageClient() {
                       </Link>
                     </div>
                     <div className="flex items-center gap-1 pt-3 mt-3 border-t border-gray-100 dark:border-gray-800">
-                      <button className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-xl text-[11px] font-bold text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors">
+                      <button
+                        type="button"
+                        onClick={() => handleShareMatrimony()}
+                        className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-xl text-[11px] font-bold text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                      >
                         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                         Share
                       </button>
                       <div className="w-px h-5 bg-gray-200" />
-                      <button className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-xl text-[11px] font-bold text-gray-500 hover:text-green-600 hover:bg-green-50 transition-colors">
-                        <Calendar size={13} /> Calendar
-                      </button>
+                      <Link
+                        href={isLoggedIn ? '/dashboard?tab=events' : '/register?new=true'}
+                        className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-xl text-[11px] font-bold text-gray-500 hover:text-green-600 hover:bg-green-50 transition-colors"
+                      >
+                        <Calendar size={13} /> RSVP
+                      </Link>
                       <div className="w-px h-5 bg-gray-200" />
-                      <button className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-xl text-[11px] font-bold text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors">
-                        <MapPin size={13} /> Directions
-                      </button>
+                      <Link
+                        href={isLoggedIn ? '/dashboard?tab=events' : '/register?new=true'}
+                        className="flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-xl text-[11px] font-bold text-gray-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+                      >
+                        <MapPin size={13} /> Safety Kit
+                      </Link>
                     </div>
                   </div>
                 </div>

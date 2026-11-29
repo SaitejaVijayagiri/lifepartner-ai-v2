@@ -19,17 +19,17 @@ export const metadata: Metadata = {
     'serious relationship uae'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/uae',
+    canonical: 'https://www.lifepartnerai.in/uae',
     languages: {
-      'en-AE': 'https://lifepartnerai.in/uae',
-      'ar-AE': 'https://lifepartnerai.in/uae',
-      'en': 'https://lifepartnerai.in'
+      'en-AE': 'https://www.lifepartnerai.in/uae',
+      'ar-AE': 'https://www.lifepartnerai.in/uae',
+      'en': 'https://www.lifepartnerai.in'
     }
   },
   openGraph: {
     title: 'LifePartner AI UAE | Safe Dating & Matrimony for Women (100% Free VIP)',
     description: 'Zero subscriptions. Verified human profiles via OTP, real-time AI anti-harassment interception, and disappearing photos.',
-    url: 'https://lifepartnerai.in/uae',
+    url: 'https://www.lifepartnerai.in/uae',
     siteName: 'LifePartner AI UAE',
     locale: 'en_AE',
     type: 'website'
@@ -42,7 +42,7 @@ export default function UAELandingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI UAE (United Arab Emirates)',
     'description': 'The safest AI-driven dating and marriage platform built around women\'s privacy and peace of mind in Dubai and the UAE.',
-    'url': 'https://lifepartnerai.in/uae',
+    'url': 'https://www.lifepartnerai.in/uae',
     'areaServed': 'United Arab Emirates',
     'inLanguage': ['en-AE', 'ar-AE'],
     'offers': {

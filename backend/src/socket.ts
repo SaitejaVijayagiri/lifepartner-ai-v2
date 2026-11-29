@@ -1028,6 +1028,13 @@ export const initSocket = (httpServer: HttpServer) => {
                     return;
                 }
 
+                // Require mutual connection unless this is an active Speed Dating live match call
+                if (!isConnected && !_speedDateMode) {
+                    console.warn(`[callUser] Rejected unconnected call attempt: ${from} -> ${userToCall}`);
+                    socket.emit('call_error', { error: 'You must be connected before starting a call.' });
+                    return;
+                }
+
                 const meta = (callerData?.profiles?.metadata as any) || {};
                 const secureName = callerData?.full_name?.trim() || meta.name?.trim() || name?.trim() || 'Someone';
                 const isBlurred = isNotificationPhotoBlurred(meta, isConnected);
@@ -1154,19 +1161,29 @@ export const initSocket = (httpServer: HttpServer) => {
          * BUZZ CALL (Immediate push & socket alert to notify offline/unresponsive partner)
          */
         socket.on("buzz_call", async ({ to, type }) => {
-            if (!to || !userId) return;
+            const activeFrom = getUserId();
+            if (!to || !activeFrom || to === activeFrom) return;
             try {
-                const caller = await prisma.users.findUnique({
-                    where: { id: userId },
-                    select: { full_name: true, avatar_url: true }
-                });
+                if (await areUsersBlocked(activeFrom, to)) return;
+                const [connected, caller] = await Promise.all([
+                    areUsersConnected(prisma, activeFrom, to),
+                    prisma.users.findUnique({
+                        where: { id: activeFrom },
+                        select: { full_name: true, avatar_url: true, profiles: { select: { metadata: true } } }
+                    })
+                ]);
+                if (!connected) return;
                 const callerName = caller?.full_name || 'Your match';
                 const callType = type || 'video';
+                const buzzMeta = (caller?.profiles?.metadata as any) || {};
+                const isBuzzBlurred = isNotificationPhotoBlurred(buzzMeta, connected);
+                const safeCallerAvatar = isBuzzBlurred ? null : caller?.avatar_url;
 
                 io.to(to).emit("call_buzz", {
-                    callerId: userId,
+                    callerId: activeFrom,
                     callerName,
-                    callerAvatar: caller?.avatar_url,
+                    callerAvatar: safeCallerAvatar,
+                    isBlurred: isBuzzBlurred,
                     callType
                 });
 
@@ -1177,7 +1194,7 @@ export const initSocket = (httpServer: HttpServer) => {
                     `${callerName} is calling you. Tap to connect!`,
                     {
                         type: 'call_buzz',
-                        callerId: userId,
+                        callerId: activeFrom,
                         callerName,
                         callType,
                         url: '/dashboard?tab=connections'

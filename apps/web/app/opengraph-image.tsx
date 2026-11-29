@@ -67,8 +67,8 @@ export default async function Image() {
                         alignItems: 'center',
                         gap: 20,
                     }}>
-                        <div style={{ padding: '10px 20px', backgroundColor: '#fff', color: '#4338ca', borderRadius: '20px', fontSize: 24, fontWeight: 'bold' }}>100% Free</div>
-                        <div style={{ padding: '10px 20px', backgroundColor: 'rgba(255,255,255,0.2)', color: '#fff', borderRadius: '20px', fontSize: 24 }}>No Fake Profiles</div>
+                        <div style={{ padding: '10px 20px', backgroundColor: '#fff', color: '#4338ca', borderRadius: '20px', fontSize: 24, fontWeight: 'bold' }}>Queen VIP Free for Women</div>
+                        <div style={{ padding: '10px 20px', backgroundColor: 'rgba(255,255,255,0.2)', color: '#fff', borderRadius: '20px', fontSize: 24 }}>Photo Shield &amp; Selfie Check</div>
                     </div>
                 </div>
             </div>

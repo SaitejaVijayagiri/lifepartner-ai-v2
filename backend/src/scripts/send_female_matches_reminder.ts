@@ -9,7 +9,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
 const resendApiKey = process.env.RESEND_API_KEY;
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
-const FRONTEND_URL = process.env.FRONTEND_URL || 'https://lifepartnerai.in';
+const FRONTEND_URL = process.env.FRONTEND_URL || 'https://www.lifepartnerai.in';
 const FROM = process.env.EMAIL_FROM || 'LifePartner AI <hello@lifepartnerai.in>';
 
 function generateMatchWaitingEmail(firstName: string, waitingCount: number, totalVerifiedMen: number): string {

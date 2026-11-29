@@ -6,7 +6,7 @@ export const metadata: Metadata = {
     description: 'Request the permanent deletion of your LifePartner AI account and all associated personal data in compliance with Google Play Developer Policy and the DPDP Act 2023.',
     keywords: ['delete account', 'data deletion', 'delete lifepartner account', 'privacy rights', 'dpdp act 2023', 'google play compliance'],
     alternates: {
-        canonical: 'https://lifepartnerai.in/delete-account',
+        canonical: 'https://www.lifepartnerai.in/delete-account',
     }
 };
 

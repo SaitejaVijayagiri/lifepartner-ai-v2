@@ -328,7 +328,7 @@ router.get('/map-users', authenticateToken, async (req: any, res) => {
                 name: u.full_name,
                 age: u.age,
                 gender: u.gender,
-                photoUrl: sanitizePhotoUrl(u.avatar_url, u.full_name || u.id),
+                photoUrl: isBlurred ? '/avatar-fallback.svg' : sanitizePhotoUrl(u.avatar_url, u.full_name || u.id),
                 photo_privacy: resolvedPrivacy,
                 isBlurred,
                 location: [u.city, u.state].filter(Boolean).join(', ') || u.location_name || 'Global',
@@ -511,7 +511,7 @@ router.get('/public-preview', async (req: any, res) => {
                 role: meta.career?.profession || "Member",
                 profession: meta.career?.profession || "Member",
                 managed_by: meta.managed_by || meta.managedBy || 'Self',
-                photos: extractPhotosList(row.profiles, meta, row.avatar_url).map((url: string) => sanitizePhotoUrl(url, row.full_name || row.id)),
+                photos: isShielded ? [] : extractPhotosList(row.profiles, meta, row.avatar_url).map((url: string) => sanitizePhotoUrl(url, row.full_name || row.id)),
                 photoUrl: isShielded ? null : sanitizePhotoUrl(row.avatar_url, row.full_name || row.id),
                 photo_privacy: isShielded ? 'blurred_until_accept' : 'public',
                 isBlurred: isShielded,
@@ -626,14 +626,15 @@ router.get('/online-now', authenticateToken, async (req: any, res) => {
             const shieldOn = isPhotoPrivacyShieldEnabled(meta);
             const isConn = connectedOnlineIds.has(u.id);
             const isWaved = pendingSentIds.has(u.id);
+            const isBlurred = shieldOn && !isConn && u.id !== userId;
             return {
                 id: u.id,
                 name: u.full_name || 'Member',
                 age: u.age,
                 gender: u.gender,
                 isVerified: approvedOnlineIds.has(u.id) || hasMetadataIdVerification(meta),
-                photoUrl: photo,
-                avatar_url: photo,
+                photoUrl: isBlurred ? '/avatar-fallback.svg' : photo,
+                avatar_url: isBlurred ? null : photo,
                 location: [meta.location?.city || u.city, meta.location?.state || u.state].filter(Boolean).join(', ') || u.location_name || 'Global',
                 role: meta.career?.profession || 'Member',
                 profession: meta.career?.profession || 'Member',
@@ -646,7 +647,7 @@ router.get('/online-now', authenticateToken, async (req: any, res) => {
                 match_status: isConn ? 'connected' : isWaved ? 'pending' : null,
                 last_seen_at: meta.last_seen_at || u.profiles?.updated_at || new Date().toISOString(),
                 photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
-                isBlurred: shieldOn && !isConn && u.id !== userId
+                isBlurred
             };
         });
 
@@ -833,6 +834,7 @@ router.get('/ai-perfect-match', authenticateToken, async (req: any, res) => {
         const bestMatchStatus = resolveMatchStatus(sentBestReq?.status, receivedBestReq?.status);
         const bestShieldOn = isPhotoPrivacyShieldEnabled(meta);
         const bestIsVerified = await isUserIdVerified(bestCandidate.id, meta);
+        const bestIsBlurred = bestShieldOn && bestMatchStatus !== 'accepted' && bestMatchStatus !== 'connected' && bestCandidate.id !== userId;
 
         const locParts = [meta.location?.city || bestCandidate.city, meta.location?.state || bestCandidate.state].filter(Boolean);
         const locationStr = locParts.length > 0 ? locParts.join(', ') : 'Verified Member';
@@ -844,8 +846,8 @@ router.get('/ai-perfect-match', authenticateToken, async (req: any, res) => {
             location: locationStr,
             profession: meta.career?.profession || 'Professional',
             education: meta.career?.educationLevel || meta.career?.education || '',
-            photoUrl: mainPhoto,
-            photos: finalPhotos,
+            photoUrl: bestIsBlurred ? '/avatar-fallback.svg' : mainPhoto,
+            photos: bestIsBlurred ? [] : finalPhotos,
             bio: meta.bio || meta.aboutMe || (bestCandidate.profiles?.raw_prompt && bestCandidate.profiles.raw_prompt.trim()) || '',
             aboutMe: (bestCandidate.profiles?.raw_prompt && bestCandidate.profiles.raw_prompt.trim()) || meta.aboutMe || meta.bio || '',
             height: meta.height || '',
@@ -865,7 +867,7 @@ router.get('/ai-perfect-match', authenticateToken, async (req: any, res) => {
             isVerified: bestIsVerified,
             match_status: bestMatchStatus,
             photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
-            isBlurred: bestShieldOn && bestMatchStatus !== 'accepted' && bestMatchStatus !== 'connected' && bestCandidate.id !== userId,
+            isBlurred: bestIsBlurred,
             rotationDate: todayDateStr
         };
 
@@ -1449,7 +1451,7 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
                 education: meta.career?.education || meta.career?.educationLevel || "",
                 maritalStatus: meta.maritalStatus || "Single",
                 motherTongue: meta.motherTongue || "",
-                photoUrl: mainPhoto,
+                photoUrl: isBlurred ? '/avatar-fallback.svg' : mainPhoto,
                 photoCount: candidatePhotoCount,
                 hasValidPhoto: candidateHasPhoto,
                 completenessScore: completeness.completenessScore,
@@ -1475,8 +1477,8 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
                     me,
                     c
                 ),
-                reels: meta.reels || [],
-                photos: finalPhotos,
+                reels: isBlurred ? [] : (meta.reels || []),
+                photos: isBlurred ? [] : finalPhotos,
 
                 career: meta.career || {},
                 family: meta.family || {},
@@ -1510,9 +1512,9 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
                 isBlurred,
                 managed_by: meta.managed_by || meta.managedBy || 'Self',
 
-                // Privacy logic
-                phone: me.is_premium ? (c.phone || meta.phone) : null,
-                email: me.is_premium ? (c.email || meta.email) : null,
+                // Privacy logic: only share contact details with mutual connected Premium matches
+                phone: (me.is_premium && (matchStatus === 'accepted' || matchStatus === 'connected')) ? (c.phone || meta.phone) : null,
+                email: (me.is_premium && (matchStatus === 'accepted' || matchStatus === 'connected')) ? (c.email || meta.email) : null,
                 voiceBioUrl: c.voice_bio_url || null,
 
                 // Astrology & Horoscope
@@ -2151,7 +2153,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 education: meta.career?.education || meta.career?.educationLevel || "",
                 maritalStatus: meta.maritalStatus || "Single",
                 motherTongue: meta.motherTongue || "",
-                photoUrl: mainPhoto,
+                photoUrl: isBlurred ? '/avatar-fallback.svg' : mainPhoto,
                 photoCount: candidatePhotoCount,
                 hasValidPhoto: candidateHasPhoto,
                 score: Math.max(1, Math.min(score, 99)),
@@ -2175,8 +2177,8 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                     me,
                     c
                 ),
-                reels: meta.reels || [],
-                photos: finalPhotos,
+                reels: isBlurred ? [] : (meta.reels || []),
+                photos: isBlurred ? [] : finalPhotos,
                 career: meta.career || {},
                 family: meta.family || {},
                 religion: meta.religion || {},
@@ -2219,8 +2221,8 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                     mergeStoriesHelper((c.profiles?.stories as any[]) || [], (meta?.stories as any[]) || []),
                     isBlurred
                 ),
-                phone: me.is_premium ? (c.phone || meta.phone) : null,
-                email: me.is_premium ? (c.email || meta.email) : null,
+                phone: (me.is_premium && connectedUserIds.has(c.id)) ? (c.phone || meta.phone) : null,
+                email: (me.is_premium && connectedUserIds.has(c.id)) ? (c.email || meta.email) : null,
                 voiceBioUrl: c.voice_bio_url || null,
                 kundli: astrologyService.calculateCompatibility(
                     { id: me.id, full_name: me.full_name, dob: meMeta.dob, horoscope: meMeta.horoscope, astrology: meMeta.astrology, religion: meMeta.religion },
@@ -2285,7 +2287,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 education: meta.career?.education || meta.career?.educationLevel || "",
                 maritalStatus: meta.maritalStatus || "Single",
                 motherTongue: meta.motherTongue || "",
-                photoUrl: mainPhoto,
+                photoUrl: isBlurred ? '/avatar-fallback.svg' : mainPhoto,
                 hasValidPhoto: hasValidPhoto(c.avatar_url || (c.profiles?.photos as any)?.[0] || meta.photos?.[0]),
                 score: 99,
                 is_exact_match: true,
@@ -2294,8 +2296,8 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 isOnline: isUserOnline(c.id),
                 last_seen_at: meta.last_seen_at || c.profiles?.updated_at || null,
                 summary: `🎯 **Exact Profile Match** for "${query}".`,
-                reels: meta.reels || [],
-                photos: finalPhotos,
+                reels: isBlurred ? [] : (meta.reels || []),
+                photos: isBlurred ? [] : finalPhotos,
                 career: meta.career || {},
                 family: meta.family || {},
                 religion: meta.religion || {},
@@ -2331,8 +2333,8 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 is_liked: matchRecord?.is_liked || false,
                 isVerified: isIdVerified,
                 isPremium: c.is_premium || false,
-                phone: me.is_premium ? (c.phone || meta.phone) : null,
-                email: me.is_premium ? (c.email || meta.email) : null,
+                phone: (me.is_premium && (matchStatus === 'accepted' || matchStatus === 'connected')) ? (c.phone || meta.phone) : null,
+                email: (me.is_premium && (matchStatus === 'accepted' || matchStatus === 'connected')) ? (c.email || meta.email) : null,
                 voiceBioUrl: c.voice_bio_url || null,
                 kundli: astrologyService.calculateCompatibility(
                     { id: me.id, full_name: me.full_name, dob: meMeta.dob, horoscope: meMeta.horoscope, astrology: meMeta.astrology, religion: meMeta.religion },

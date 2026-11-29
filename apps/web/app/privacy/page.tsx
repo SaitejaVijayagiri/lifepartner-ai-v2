@@ -6,7 +6,7 @@ export const metadata: Metadata = {
     description: 'Read the privacy policy for LifePartner AI. We respect your privacy and protect your personal data in full compliance with the Digital Personal Data Protection (DPDP) Act, 2023.',
     keywords: ['privacy policy', 'data protection', 'lifepartner privacy', 'dpdp act 2023', 'data security', 'gdpr compliance'],
     alternates: {
-        canonical: 'https://lifepartnerai.in/privacy',
+        canonical: 'https://www.lifepartnerai.in/privacy',
     }
 };
 
@@ -44,7 +44,7 @@ export default function PrivacyPage() {
                             <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200/70 dark:border-gray-700/60">
                                 <h3 className="font-bold text-sm text-gray-900 dark:text-white">A. Information You Provide Directly</h3>
                                 <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm text-gray-600 dark:text-gray-300 mt-1.5">
-                                    <li><strong>Registration Details:</strong> Full name, verified email address, phone number (for secure OTP verification), date of birth, and gender.</li>
+                                    <li><strong>Registration Details:</strong> Full name, verified email address (for secure 6-digit OTP verification), date of birth, and gender.</li>
                                     <li><strong>Matrimonial Profile Data:</strong> Education, profession, lifestyle habits, religious/cultural preferences, horoscope details, and partner expectations.</li>
                                     <li><strong>Media Assets:</strong> Photographs, avatar images, and stories you voluntarily upload to your profile.</li>
                                     <li><strong>Direct Communications:</strong> Private text messages and shared media exchanged between mutual matches.</li>

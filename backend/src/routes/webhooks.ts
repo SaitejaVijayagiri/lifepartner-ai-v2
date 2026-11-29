@@ -49,6 +49,9 @@ router.post('/resend', async (req, res) => {
     try {
         const webhookSecret = process.env.RESEND_WEBHOOK_SECRET;
         const isSignatureVerified = webhookSecret ? verifyResendSvixSignature(req) : false;
+        if (process.env.NODE_ENV === 'production' && (!webhookSecret || !isSignatureVerified)) {
+            return res.status(401).send('Webhook secret or signature invalid');
+        }
         if (webhookSecret && !isSignatureVerified) {
             return res.status(401).send('Invalid webhook signature');
         }

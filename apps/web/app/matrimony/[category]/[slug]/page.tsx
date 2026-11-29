@@ -92,12 +92,6 @@ export default async function SEOPage({ params }: PageProps) {
             {
                 "@type": "ListItem",
                 "position": 3,
-                "name": displayCategory,
-                "item": `https://www.lifepartnerai.in/matrimony/${category.toLowerCase()}`
-            },
-            {
-                "@type": "ListItem",
-                "position": 4,
                 "name": displayValue,
                 "item": `https://www.lifepartnerai.in/matrimony/${category.toLowerCase()}/${slug.toLowerCase()}`
             }

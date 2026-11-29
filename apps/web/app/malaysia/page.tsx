@@ -20,16 +20,16 @@ export const metadata: Metadata = {
     'johor dating'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/malaysia',
+    canonical: 'https://www.lifepartnerai.in/malaysia',
     languages: {
-      'ms-MY': 'https://lifepartnerai.in/malaysia',
-      'en': 'https://lifepartnerai.in'
+      'ms-MY': 'https://www.lifepartnerai.in/malaysia',
+      'en': 'https://www.lifepartnerai.in'
     }
   },
   openGraph: {
     title: 'LifePartner AI Malaysia | Cari Jodoh Selamat & 100% VIP Percuma untuk Wanita',
     description: 'Bebas gangguan dan penipuan. Profil disahkan OTP dengan nombor telefon terlindung dan AI pencegahan gangguan.',
-    url: 'https://lifepartnerai.in/malaysia',
+    url: 'https://www.lifepartnerai.in/malaysia',
     siteName: 'LifePartner AI Malaysia',
     locale: 'ms_MY',
     type: 'website'
@@ -42,7 +42,7 @@ export default function MalaysiaLandingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI Malaysia',
     'description': 'Platform cari jodoh dan perkahwinan AI paling selamat khusus untuk wanita di Malaysia dengan status Queen VIP percuma.',
-    'url': 'https://lifepartnerai.in/malaysia',
+    'url': 'https://www.lifepartnerai.in/malaysia',
     'areaServed': 'Malaysia',
     'inLanguage': 'ms-MY',
     'offers': {

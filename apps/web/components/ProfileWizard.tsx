@@ -127,7 +127,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
         partnerAgeRange: '', partnerHeightRange: '', partnerIncome: '', partnerLocation: '', prompt: '', expectations: '',
         // Photos & Privacy
         photos: [],
-        photo_privacy: 'public',
+        photo_privacy: '',
         voiceBioUrl: ''
     });
 
@@ -247,7 +247,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                     partnerHeightRange: prev.partnerHeightRange || me.partnerPreferences?.heightRange || '',
                     partnerIncome: prev.partnerIncome || me.partnerPreferences?.income || '',
                     partnerLocation: prev.partnerLocation || me.partnerPreferences?.location || '',
-                    photo_privacy: prev.photo_privacy || me.photo_privacy || 'public',
+                    photo_privacy: prev.photo_privacy || me.photo_privacy || ((me.gender || u.gender || validPendingGender) === 'Female' ? 'blurred_until_accept' : 'public'),
                     photos: (prev.photos && prev.photos.length > 0)
                         ? prev.photos
                         : (me.photos && me.photos.length > 0 ? me.photos : (me.avatar_url && !String(me.avatar_url).includes('dicebear') ? [me.avatar_url] : []))
@@ -413,7 +413,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                     aboutMe: data.aboutMe || '',
                     maritalStatus: data.maritalStatus || 'Single',
                     managed_by: data.managed_by || 'Self',
-                    photo_privacy: data.photo_privacy || 'public'
+                    photo_privacy: data.photo_privacy || (data.gender === 'Female' ? 'blurred_until_accept' : 'public')
                 }).catch((e: any) => console.warn('Intermediate profile draft auto-save:', e?.message));
             } catch (_) {}
         }
@@ -565,7 +565,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                 </div>
 
                                 {isGenderLocked && (data.gender === 'Female' || data.gender === 'Male') ? (
-                                    <div className="col-span-1 md:col-span-2 space-y-1.5">
+                                    <div className="col-span-1 md:col-span-2 space-y-2">
                                         <label className="text-sm font-bold dark:text-gray-200">Registered Gender</label>
                                         <div className="p-3 bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 rounded-xl flex items-center justify-between">
                                             <div className="flex items-center gap-2.5">
@@ -579,6 +579,12 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                                 🔒 Identity Locked
                                             </span>
                                         </div>
+                                        {data.gender === 'Female' && (
+                                            <div className="p-2.5 rounded-xl bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-900/40 text-xs text-pink-800 dark:text-pink-200 flex items-center gap-2">
+                                                <span>👑</span>
+                                                <span><strong>Queen VIP Safety Active:</strong> Free Unlimited Direct Chat (with photo &amp; selfie check) + Blurred-Photo Lock + Masked Phone Number.</span>
+                                            </div>
+                                        )}
                                     </div>
                                 ) : (
                                     <div className="col-span-1 md:col-span-2 space-y-2">
@@ -592,7 +598,11 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                             <button
                                                 type="button"
                                                 onClick={() => {
-                                                    update('gender', 'Female');
+                                                    setData((prev: any) => ({
+                                                        ...prev,
+                                                        gender: 'Female',
+                                                        photo_privacy: prev.photo_privacy && prev.photo_privacy !== 'public' ? prev.photo_privacy : 'blurred_until_accept'
+                                                    }));
                                                     localStorage.setItem('pendingUserGender', 'Female');
                                                 }}
                                                 className={`h-12 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
@@ -654,7 +664,6 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                     <select className="flex h-10 w-full rounded-md border border-gray-300 dark:border-gray-700 bg-transparent dark:bg-gray-900 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-600" value={data.maritalStatus || ''} onChange={e => update('maritalStatus', e.target.value)}>
                                         <option value="">Select Status</option>
                                         <option value="Single">Single</option>
-                                        <option value="Married">Married</option>
                                         <option value="Divorced">Divorced</option>
                                         <option value="Widowed">Widowed</option>
                                         <option value="Awaiting Divorce">Awaiting Divorce</option>
@@ -1324,7 +1333,12 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                             <Button
                                 variant="ghost"
                                 type="button"
-                                onClick={() => onComplete({ ...data, interests: selectedHobbiesList, hobbies: selectedHobbiesList.join(', ') })}
+                                onClick={() => {
+                                    if (data.gender === 'Female' && (!data.photos || data.photos.length === 0)) {
+                                        toast.info('Photo skipped — add a photo & quick selfie check anytime from Profile to unlock unlimited direct chat.');
+                                    }
+                                    onComplete({ ...data, interests: selectedHobbiesList, hobbies: selectedHobbiesList.join(', ') });
+                                }}
                                 className="text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white font-semibold text-xs sm:text-sm"
                             >
                                 Skip photo &amp; Finish →

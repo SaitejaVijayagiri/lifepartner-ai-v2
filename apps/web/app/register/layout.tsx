@@ -6,7 +6,7 @@ export const metadata: Metadata = {
     description: "Create your free matrimony account today. No paywalls, 100% verified profiles, and AI matchmaking. Join India's safest matchmaking platform.",
     keywords: ["register free matrimony", "create matrimony account", "sign up lifepartner", "free matrimonial registration"],
     alternates: {
-        canonical: 'https://lifepartnerai.in/register',
+        canonical: 'https://www.lifepartnerai.in/register',
     }
 };
 

@@ -36,12 +36,12 @@ export const metadata: Metadata = {
     'global dating without paywall'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/international-men',
+    canonical: 'https://www.lifepartnerai.in/international-men',
   },
   openGraph: {
     title: 'Meet Handsome International Men Worldwide | LifePartner AI',
     description: 'Connect with verified handsome men across Korea, Germany, and 190+ countries. 100% Free chat, HD video, and AI matchmaking.',
-    url: 'https://lifepartnerai.in/international-men',
+    url: 'https://www.lifepartnerai.in/international-men',
     siteName: 'LifePartner AI',
     locale: 'en_US',
     type: 'website',
@@ -119,7 +119,7 @@ export default function InternationalMenPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI - International Bachelors & Handsome Singles Matchmaking',
     'description': 'Premier global dating network featuring verified, attractive international men from South Korea, Germany, and over 190 countries.',
-    'url': 'https://lifepartnerai.in/international-men',
+    'url': 'https://www.lifepartnerai.in/international-men',
     'areaServed': 'Worldwide',
     'inLanguage': 'en',
     'offers': {
@@ -138,19 +138,19 @@ export default function InternationalMenPage() {
         '@type': 'ListItem',
         'position': 1,
         'name': 'Home',
-        'item': 'https://lifepartnerai.in'
+        'item': 'https://www.lifepartnerai.in'
       },
       {
         '@type': 'ListItem',
         'position': 2,
         'name': 'Dating',
-        'item': 'https://lifepartnerai.in/dating'
+        'item': 'https://www.lifepartnerai.in/dating'
       },
       {
         '@type': 'ListItem',
         'position': 3,
         'name': 'International Men',
-        'item': 'https://lifepartnerai.in/international-men'
+        'item': 'https://www.lifepartnerai.in/international-men'
       }
     ]
   };

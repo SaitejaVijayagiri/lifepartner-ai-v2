@@ -120,7 +120,16 @@ export const sanitizePhotoUrl = (url: string | null | undefined, seed: string): 
  */
 export const isPhotoPrivacyShieldEnabled = (meta: any): boolean => {
     const mode = meta?.photo_privacy || meta?.photoPrivacy;
-    return mode === 'blurred_until_accept';
+    const normalized = typeof mode === 'string' ? mode.toLowerCase().trim() : '';
+    return Boolean(
+        mode === 'blurred_until_accept' ||
+        meta?.isBlurred ||
+        meta?.blur ||
+        meta?.blurPhotos ||
+        normalized.includes('blur') ||
+        normalized.includes('private') ||
+        normalized.includes('hidden')
+    );
 };
 
 /**

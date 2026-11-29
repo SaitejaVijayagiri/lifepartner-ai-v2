@@ -85,6 +85,11 @@ function GoogleCallbackContent() {
                 let stateAge: string | undefined;
                 let stateIntent: string | undefined;
                 let stateCountry: string | undefined;
+                let stateLookingFor: string | undefined;
+                let stateReferralCode: string | undefined;
+                let stateUtmSource: string | undefined;
+                let stateUtmMedium: string | undefined;
+                let stateReferrer: string | undefined;
                 let initiatedFromNative = false;
                 const rawState = searchParams.get('state');
                 if (rawState) {
@@ -96,6 +101,11 @@ function GoogleCallbackContent() {
                         if (parsedState?.age) stateAge = String(parsedState.age);
                         if (parsedState?.intent) stateIntent = String(parsedState.intent);
                         if (parsedState?.country) stateCountry = String(parsedState.country);
+                        if (parsedState?.looking_for) stateLookingFor = String(parsedState.looking_for);
+                        if (parsedState?.referralCode) stateReferralCode = String(parsedState.referralCode);
+                        if (parsedState?.utm_source) stateUtmSource = String(parsedState.utm_source);
+                        if (parsedState?.utm_medium) stateUtmMedium = String(parsedState.utm_medium);
+                        if (parsedState?.referrer) stateReferrer = String(parsedState.referrer);
                         if (parsedState?.native === true) initiatedFromNative = true;
                     } catch (_) {}
                 }
@@ -103,7 +113,12 @@ function GoogleCallbackContent() {
                 // Only trust gender explicitly passed in this OAuth session state to prevent stale localStorage cross-contamination
                 const pendingGender = stateGender;
                 const pendingAge = stateAge || undefined;
+                let savedReferral: string | undefined = stateReferralCode;
                 try {
+                    if (!savedReferral) savedReferral = localStorage.getItem('referralCode') || undefined;
+                    if (!stateUtmSource) stateUtmSource = localStorage.getItem('lp_utm_source') || undefined;
+                    if (!stateUtmMedium) stateUtmMedium = localStorage.getItem('lp_utm_medium') || undefined;
+                    if (!stateReferrer) stateReferrer = localStorage.getItem('lp_referrer') || undefined;
                     localStorage.removeItem('pendingUserGender');
                     localStorage.removeItem('pendingUserAge');
                 } catch (_) {}
@@ -114,7 +129,12 @@ function GoogleCallbackContent() {
                     gender: pendingGender,
                     age: pendingAge,
                     ...(stateIntent ? { intent: stateIntent } : {}),
-                    ...(stateCountry ? { country: stateCountry } : {})
+                    ...(stateCountry ? { country: stateCountry } : {}),
+                    ...(stateLookingFor ? { looking_for: stateLookingFor } : {}),
+                    ...(savedReferral ? { referralCode: savedReferral } : {}),
+                    ...(stateUtmSource ? { utm_source: stateUtmSource } : {}),
+                    ...(stateUtmMedium ? { utm_medium: stateUtmMedium } : {}),
+                    ...(stateReferrer ? { referrer: stateReferrer } : {})
                 });
 
                 if (res.data.token) {

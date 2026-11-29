@@ -18,16 +18,16 @@ export const metadata: Metadata = {
     'safe dating app brazil'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/brazil',
+    canonical: 'https://www.lifepartnerai.in/brazil',
     languages: {
-      'pt-BR': 'https://lifepartnerai.in/brazil',
-      'en': 'https://lifepartnerai.in'
+      'pt-BR': 'https://www.lifepartnerai.in/brazil',
+      'en': 'https://www.lifepartnerai.in'
     }
   },
   openGraph: {
     title: 'LifePartner AI Brasil | Namoro Seguro & 100% VIP Grátis para Mulheres',
     description: 'Sem mensalidades caras ou assédio. Perfis humanos verificados por OTP, proteção de fotos que desaparecem e contatos protegidos.',
-    url: 'https://lifepartnerai.in/brazil',
+    url: 'https://www.lifepartnerai.in/brazil',
     siteName: 'LifePartner AI Brasil',
     locale: 'pt_BR',
     type: 'website'
@@ -40,7 +40,7 @@ export default function BrazilLandingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI Brazil (LifePartner AI Brasil)',
     'description': 'Plataforma de relacionamentos sérios e casamento com inteligência artificial pensada para a segurança e privacidade da mulher no Brasil.',
-    'url': 'https://lifepartnerai.in/brazil',
+    'url': 'https://www.lifepartnerai.in/brazil',
     'areaServed': 'Brazil',
     'inLanguage': 'pt-BR',
     'offers': {

@@ -19,29 +19,7 @@ export const metadata: Metadata = {
     'serious relationship uk'
   ],
   alternates: {
-    canonical: 'https://www.lifepartnerai.in/uk',
-    languages: {
-      'x-default': 'https://www.lifepartnerai.in',
-      'en': 'https://www.lifepartnerai.in',
-      'en-IN': 'https://www.lifepartnerai.in/india',
-      'en-US': 'https://www.lifepartnerai.in/usa',
-      'en-GB': 'https://www.lifepartnerai.in/uk',
-      'en-CA': 'https://www.lifepartnerai.in/canada',
-      'en-AU': 'https://www.lifepartnerai.in/australia',
-      'en-SG': 'https://www.lifepartnerai.in/singapore',
-      'en-PH': 'https://www.lifepartnerai.in/philippines',
-      'en-AE': 'https://www.lifepartnerai.in/uae',
-      'ja-JP': 'https://www.lifepartnerai.in/japan',
-      'ko-KR': 'https://www.lifepartnerai.in/korea',
-      'ru-RU': 'https://www.lifepartnerai.in/russia',
-      'id-ID': 'https://www.lifepartnerai.in/indonesia',
-      'ms-MY': 'https://www.lifepartnerai.in/malaysia',
-      'vi-VN': 'https://www.lifepartnerai.in/vietnam',
-      'th-TH': 'https://www.lifepartnerai.in/thailand',
-      'pt-BR': 'https://www.lifepartnerai.in/brazil',
-      'de-DE': 'https://www.lifepartnerai.in/germany',
-      'fr-FR': 'https://www.lifepartnerai.in/france'
-}
+    canonical: 'https://www.lifepartnerai.in/uk'
   },
   openGraph: {
     title: 'LifePartner AI UK | Safe Dating & Matrimony for Women (100% Free VIP)',

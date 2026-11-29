@@ -32,10 +32,18 @@ export default function CoinStoreModal({
     const [isBoosting, setIsBoosting] = useState(false);
     const [boostSuccess, setBoostSuccess] = useState(false);
     const [mounted, setMounted] = useState(false);
+    const [isFemaleVip, setIsFemaleVip] = useState(false);
     const toast = useToast();
 
     useEffect(() => {
         setMounted(true);
+        try {
+            const raw = localStorage.getItem('user');
+            if (raw) {
+                const u = JSON.parse(raw);
+                setIsFemaleVip((u?.gender || '').toLowerCase() === 'female');
+            }
+        } catch (_) {}
     }, []);
 
     // Close on Escape key
@@ -314,7 +322,7 @@ export default function CoinStoreModal({
                                         </div>
                                     )}
                                     <div className="flex items-center gap-4">
-                                        <div className={`w-13 h-13 rounded-2xl flex items-center justify-center text-2xl ${bundle.popular ? 'bg-gradient-to-br from-amber-400 to-yellow-500 shadow-md' : 'bg-amber-100 dark:bg-amber-900/40'}`}>
+                                        <div className={`w-[52px] h-[52px] rounded-2xl flex items-center justify-center text-2xl ${bundle.popular ? 'bg-gradient-to-br from-amber-400 to-yellow-500 shadow-md' : 'bg-amber-100 dark:bg-amber-900/40'}`}>
                                             {bundle.emoji}
                                         </div>
                                         <div>
@@ -347,16 +355,20 @@ export default function CoinStoreModal({
                     {/* Tab 3: VIP Premium */}
                     {!isNativeApp && activeTab === 'premium' && (
                         <div className="space-y-4">
-                            <div className="relative bg-gradient-to-br from-indigo-600 via-purple-600 to-indigo-700 rounded-3xl p-5 text-white overflow-hidden shadow-xl">
+                            <div className={`relative rounded-3xl p-5 text-white overflow-hidden shadow-xl ${isFemaleVip ? 'bg-gradient-to-br from-rose-600 via-pink-600 to-purple-700' : 'bg-gradient-to-br from-indigo-600 via-purple-600 to-indigo-700'}`}>
                                 <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2 pointer-events-none"></div>
 
                                 <div className="relative z-10 text-center space-y-2">
                                     <div className="w-16 h-16 bg-gradient-to-tr from-amber-300 to-yellow-400 rounded-full mx-auto flex items-center justify-center shadow-lg shadow-amber-500/30 ring-4 ring-white/20">
                                         <span className="text-3xl">👑</span>
                                     </div>
-                                    <h3 className="text-xl font-black">VIP Premium Membership</h3>
+                                    <h3 className="text-xl font-black">
+                                        {isFemaleVip ? 'Queen VIP Active — Free Forever' : 'VIP Premium Membership'}
+                                    </h3>
                                     <p className="text-white/80 text-xs max-w-xs mx-auto">
-                                        Unlock unlimited views, priority placement, and connect with zero restrictions.
+                                        {isFemaleVip
+                                            ? 'Women receive complimentary lifetime VIP: unlimited direct messaging (after photo & selfie check), Blurred-Photo Privacy, and priority safety support.'
+                                            : 'Unlock unlimited views, priority placement, and connect with zero restrictions.'}
                                     </p>
                                 </div>
                             </div>
@@ -377,14 +389,25 @@ export default function CoinStoreModal({
                                 ))}
                             </div>
 
-                            <button
-                                onClick={() => !loading && handlePurchase({ price: 499, coins: 0 }, 'PREMIUM')}
-                                disabled={loading}
-                                className="w-full py-3.5 bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-700 hover:to-purple-700 text-white font-black text-sm rounded-2xl shadow-xl shadow-indigo-500/25 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                            >
-                                <Crown size={18} />
-                                <span>Get VIP Premium — ₹499/year (~$6 USD)</span>
-                            </button>
+                            {isFemaleVip ? (
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    className="w-full py-3.5 bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white font-black text-sm rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+                                >
+                                    <CheckCircle size={18} />
+                                    <span>Queen VIP Included Free (₹0)</span>
+                                </button>
+                            ) : (
+                                <button
+                                    onClick={() => !loading && handlePurchase({ price: 499, coins: 0 }, 'PREMIUM')}
+                                    disabled={loading}
+                                    className="w-full py-3.5 bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-700 hover:to-purple-700 text-white font-black text-sm rounded-2xl shadow-xl shadow-indigo-500/25 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                                >
+                                    <Crown size={18} />
+                                    <span>Get VIP Premium — ₹499/year (~$6 USD)</span>
+                                </button>
+                            )}
 
                             <div className="flex items-center justify-center gap-4 text-xs text-gray-400">
                                 <span className="flex items-center gap-1"><CheckCircle size={12} /> Instant Activation</span>

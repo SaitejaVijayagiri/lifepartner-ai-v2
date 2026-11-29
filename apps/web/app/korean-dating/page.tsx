@@ -44,16 +44,16 @@ export const metadata: Metadata = {
     'free international dating app'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/korean-dating',
+    canonical: 'https://www.lifepartnerai.in/korean-dating',
     languages: {
-      'en': 'https://lifepartnerai.in/korean-dating',
-      'ko-KR': 'https://lifepartnerai.in/korean-dating'
+      'en': 'https://www.lifepartnerai.in/korean-dating',
+      'ko-KR': 'https://www.lifepartnerai.in/korean-dating'
     }
   },
   openGraph: {
     title: 'Date Handsome Korean Men & Global Dating | LifePartner AI',
     description: 'Meet verified Korean men and global women looking for authentic love, friendship, and romance. 100% Free with zero paywalls.',
-    url: 'https://lifepartnerai.in/korean-dating',
+    url: 'https://www.lifepartnerai.in/korean-dating',
     siteName: 'LifePartner AI',
     locale: 'en_US',
     type: 'website',
@@ -80,7 +80,7 @@ export default function KoreanDatingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI - Korean Dating & Global Singles Matching',
     'description': 'The premier global dating service connecting handsome Korean men with international women who appreciate Korean culture, language, and meaningful romance.',
-    'url': 'https://lifepartnerai.in/korean-dating',
+    'url': 'https://www.lifepartnerai.in/korean-dating',
     'areaServed': ['South Korea', 'United States', 'United Kingdom', 'Canada', 'Germany', 'Australia', 'Global'],
     'inLanguage': ['en', 'ko-KR'],
     'offers': {
@@ -138,19 +138,19 @@ export default function KoreanDatingPage() {
         '@type': 'ListItem',
         'position': 1,
         'name': 'Home',
-        'item': 'https://lifepartnerai.in'
+        'item': 'https://www.lifepartnerai.in'
       },
       {
         '@type': 'ListItem',
         'position': 2,
         'name': 'Dating',
-        'item': 'https://lifepartnerai.in/dating'
+        'item': 'https://www.lifepartnerai.in/dating'
       },
       {
         '@type': 'ListItem',
         'position': 3,
         'name': 'Korean Dating',
-        'item': 'https://lifepartnerai.in/korean-dating'
+        'item': 'https://www.lifepartnerai.in/korean-dating'
       }
     ]
   };

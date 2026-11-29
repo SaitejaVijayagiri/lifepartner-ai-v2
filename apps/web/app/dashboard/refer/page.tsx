@@ -27,18 +27,28 @@ export default function ReferralPage() {
     }, []);
 
     const handleCopy = () => {
-        const link = `https://lifepartnerai.in/register?ref=${referralData?.referralCode}&utm_source=referral&utm_medium=social&utm_campaign=invite_friend`;
+        if (!referralData?.referralCode) {
+            toast.error("Your referral code is still loading. Please try again.");
+            return;
+        }
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.lifepartnerai.in';
+        const link = `${origin}/register?ref=${referralData.referralCode}&utm_source=referral&utm_medium=social&utm_campaign=invite_friend`;
         navigator.clipboard.writeText(link);
         toast.success("Referral link copied!");
     };
 
     const handleShare = async () => {
-        const link = `https://lifepartnerai.in/register?ref=${referralData?.referralCode}&utm_source=referral&utm_medium=social&utm_campaign=invite_friend`;
+        if (!referralData?.referralCode) {
+            toast.error("Your referral code is still loading. Please try again.");
+            return;
+        }
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.lifepartnerai.in';
+        const link = `${origin}/register?ref=${referralData.referralCode}&utm_source=referral&utm_medium=social&utm_campaign=invite_friend`;
         if (navigator.share) {
             try {
                 await navigator.share({
-                    title: 'Join LifePartner AI',
-                    text: 'Find your perfect match on the world\'s first AI-powered offline-first matrimony app!',
+                    title: 'Join LifePartner AI — Safe Matchmaking for Women & Families',
+                    text: 'Join me on LifePartner AI! Women get complimentary Queen VIP, Blurred-Photo Privacy, and verified matches without telemarketer spam.',
                     url: link,
                 });
             } catch (err) {
@@ -68,15 +78,14 @@ export default function ReferralPage() {
                 <div className="bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-500 rounded-3xl p-8 sm:p-12 text-white shadow-xl relative overflow-hidden mb-8">
                     <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl transform translate-x-1/2 -translate-y-1/2"></div>
                     <Gift size={48} className="mb-6 opacity-90" />
-                    <h1 className="text-3xl sm:text-5xl font-black mb-4">Give Love. Get Love.</h1>
+                    <h1 className="text-3xl sm:text-5xl font-black mb-4">Invite Trusted Friends. Grow Safely.</h1>
                     <p className="text-indigo-100 text-lg mb-8 max-w-lg">
-                        Invite your single friends to LifePartner AI. When they verify their profile, 
-                        you both unlock <span className="font-bold text-white">Premium Compatibility Reports</span> for free!
+                        Invite singles and families to LifePartner AI. Women receive <span className="font-bold text-white">Free Lifetime Queen VIP</span> &amp; Blurred-Photo Privacy, they get <span className="font-bold text-white">20 Coins</span>, and you earn <span className="font-bold text-white">50 Coins</span> per verified signup!
                     </p>
                     
                     <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 border border-white/20">
                         <div className="flex-1 font-mono text-sm sm:text-lg font-bold tracking-wider text-center sm:text-left break-all">
-                            lifepartnerai.in/register?ref={referralData?.referralCode || 'LOAD'}
+                            www.lifepartnerai.in/register?ref={referralData?.referralCode || '...'}
                         </div>
                         <div className="flex gap-2 w-full sm:w-auto">
                             <button onClick={handleCopy} className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-white/20 hover:bg-white/30 rounded-xl transition-all font-bold">
@@ -106,8 +115,8 @@ export default function ReferralPage() {
                             <Award size={28} />
                         </div>
                         <div>
-                            <p className="text-sm text-gray-500 font-bold uppercase tracking-widest">Premium Rewards</p>
-                            <h3 className="text-4xl font-black text-gray-900 dark:text-gray-100">{Math.floor((referralData?.totalReferrals || 0) / 1)}</h3>
+                            <p className="text-sm text-gray-500 font-bold uppercase tracking-widest">Bonus Coins Earned</p>
+                            <h3 className="text-4xl font-black text-gray-900 dark:text-gray-100">{(referralData?.totalReferrals || 0) * 50}</h3>
                         </div>
                     </div>
                 </div>

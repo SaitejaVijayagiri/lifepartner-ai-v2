@@ -85,6 +85,24 @@ router.post('/log', authenticateToken, async (req: any, res) => {
             return res.status(400).json({ error: "Invalid receiver ID" });
         }
 
+        const isSpeedDateCall = typeof status === 'string' && status.toUpperCase().includes('SPEED');
+        const block = await prisma.blocks.findFirst({
+            where: {
+                OR: [
+                    { blocker_id: callerId, blocked_id: receiverId },
+                    { blocker_id: receiverId, blocked_id: callerId }
+                ]
+            }
+        });
+        if (block) return res.status(403).json({ error: "Cannot log call for blocked user" });
+
+        if (!isSpeedDateCall) {
+            const connected = await areUsersConnected(prisma, callerId, receiverId);
+            if (!connected) {
+                return res.status(403).json({ error: "Only connected matches can call each other" });
+            }
+        }
+
         // created_at defaults to NOW(). ended_at = NOW(). started_at = NOW() - duration.
         const now = new Date();
         const startedAt = new Date(now.getTime() - ((duration || 0) * 1000));

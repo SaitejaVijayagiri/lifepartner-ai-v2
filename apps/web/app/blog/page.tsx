@@ -6,7 +6,7 @@ import Footer from '../../components/Footer';
 import GoogleAdBanner from '../../components/GoogleAdBanner';
 import { BLOG_POSTS } from '../../lib/blog-data';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 1800;
 
 export const metadata: Metadata = {
     title: 'Women-First Matchmaking, Safety & Relationship Guides | LifePartner AI',
@@ -65,7 +65,7 @@ async function getBlogPosts(): Promise<{ posts: BlogPost[] }> {
         const fetchUrl = `${apiUrl}/blog?limit=100`;
 
         const res = await fetch(fetchUrl, {
-            cache: 'no-store',
+            next: { revalidate: 1800 },
             signal: AbortSignal.timeout(5000)
         });
 
@@ -102,10 +102,16 @@ export default async function BlogIndexPage() {
                     </p>
                     <div className="mt-6 flex flex-wrap justify-center gap-3">
                         <Link
-                            href="/for-women"
-                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-pink-600 hover:bg-pink-700 text-white text-sm font-bold shadow-sm transition-colors"
+                            href="/register?new=true&gender=Female&utm_source=blog&utm_medium=index"
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white text-sm font-bold shadow-sm transition-colors"
                         >
-                            Women-First Safety &amp; Free VIP →
+                            Join Free as Female (Queen VIP) →
+                        </Link>
+                        <Link
+                            href="/for-women"
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white dark:bg-gray-950 border border-pink-200 dark:border-pink-800 hover:border-pink-400 text-pink-700 dark:text-pink-300 text-sm font-bold transition-colors"
+                        >
+                            Women-First Safety
                         </Link>
                         <Link
                             href="/safety"

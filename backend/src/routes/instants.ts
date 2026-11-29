@@ -84,6 +84,23 @@ router.post('/', authenticateToken, memoryUpload.single('file'), async (req: any
             return res.status(400).json({ error: 'Snap media content is required.' });
         }
 
+        // Targeted 1-on-1 snaps require no block & established connection (prevents unsolicited direct snaps)
+        if (receiverId) {
+            const [block, connected] = await Promise.all([
+                prisma.blocks.findFirst({
+                    where: {
+                        OR: [
+                            { blocker_id: userId, blocked_id: receiverId },
+                            { blocker_id: receiverId, blocked_id: userId }
+                        ]
+                    }
+                }),
+                areUsersConnected(prisma, userId, receiverId)
+            ]);
+            if (block) return res.status(403).json({ error: 'You cannot send snaps to this user.' });
+            if (!connected) return res.status(403).json({ error: 'Connect with this member before sending private Instant snaps.' });
+        }
+
         // Deduplication / Debounce check: Prevent rapid double-upload within 15 seconds
         const recentDuplicate: any[] = await prisma.$queryRawUnsafe(`
             SELECT id, sender_id, receiver_id, caption, created_at, expires_at, is_viewed
@@ -236,7 +253,7 @@ router.get('/feed', authenticateToken, async (req: any, res) => {
                 id: row.id,
                 senderId: row.sender_id,
                 senderName: row.sender_name || 'User',
-                senderAvatar: sanitizePhotoUrl(row.sender_avatar, row.sender_name || row.sender_id),
+                senderAvatar: isBlurred ? '/avatar-fallback.svg' : sanitizePhotoUrl(row.sender_avatar, row.sender_name || row.sender_id),
                 photo_privacy: sMeta.photo_privacy || sMeta.photoPrivacy || 'public',
                 isBlurred,
                 senderGender: row.sender_gender,

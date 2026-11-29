@@ -12,22 +12,21 @@ export default function ReferPage() {
     const toast = useToast();
 
     useEffect(() => {
-        api.profile.getMe().then(res => {
-            setUser(res);
-            setLoading(false);
-        });
+        api.profile.getMe().then(res => { setUser(res); setLoading(false); }).catch(() => { setLoading(false); toast.error("Could not load referral code."); });
     }, []);
 
     const handleShare = async () => {
-        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://lifepartnerai.in';
-        const link = `${origin}/register?code=${user?.referral_code}&utm_source=referral&utm_medium=social&utm_campaign=invite_friend`;
+        if (!user?.referral_code) { toast.error("Referral link is still loading."); return; }
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.lifepartnerai.in';
+        const link = `${origin}/register?ref=${user.referral_code}&utm_source=referral&utm_medium=social&utm_campaign=invite_friend`;
+        const inviteText = `Join me on LifePartner AI — women get Free Lifetime Queen VIP, Blurred-Photo Privacy, and verified matches! Use my invite code ${user.referral_code}:`;
 
         // Mobile Share API handles URL separate from Text
         if (navigator.share) {
             try {
                 await navigator.share({
-                    title: 'Find your Life Partner',
-                    text: `Join me on LifePartner AI! Use my code ${user?.referral_code} or click here:`,
+                    title: 'Join LifePartner AI — Safe Women-First Matchmaking',
+                    text: inviteText,
                     url: link
                 });
             } catch (err) {
@@ -35,9 +34,9 @@ export default function ReferPage() {
             }
         } else {
             // Fallback for desktop copy
-            const text = `Join me on LifePartner AI! Use my code ${user?.referral_code} or click here: ${link}`;
+            const text = `${inviteText} ${link}`;
             navigator.clipboard.writeText(text);
-            toast.success("Link copied to clipboard!");
+            toast.success("Invite link copied to clipboard!");
         }
 
     };
@@ -67,7 +66,7 @@ export default function ReferPage() {
                     <div>
                         <h2 className="text-2xl font-bold text-gray-800">Give 20, Get 50</h2>
                         <p className="text-gray-500 mt-2 text-sm leading-relaxed">
-                            Invite a friend to LifePartner AI.<br />
+                            Invite trusted friends &amp; women to LifePartner AI.<br />Women unlock Free Queen VIP + Blurred-Photo Privacy,<br />
                             They get <span className="font-bold text-indigo-600">20 Coins</span> instantly.<br />
                             You get <span className="font-bold text-green-600">50 Coins</span> when they join.
                         </p>
@@ -78,7 +77,7 @@ export default function ReferPage() {
                         <div className="flex items-center justify-center gap-2">
                             <span className="text-3xl font-black text-gray-800 tracking-wider font-mono">{user?.referral_code || "LOADING"}</span>
                             <button
-                                onClick={() => { navigator.clipboard.writeText(user?.referral_code); toast.success("Code copied!"); }}
+                                onClick={() => { if (!user?.referral_code) { toast.error("Code still loading..."); return; } const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.lifepartnerai.in'; navigator.clipboard.writeText(`${origin}/register?ref=${user.referral_code}&utm_source=referral&utm_medium=social&utm_campaign=invite_friend`); toast.success("Invite link & code copied!"); }}
                                 className="p-2 hover:bg-gray-200 rounded-full transition-colors"
                             >
                                 <Copy size={16} className="text-gray-500" />

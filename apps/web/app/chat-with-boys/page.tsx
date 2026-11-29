@@ -46,12 +46,12 @@ export const metadata: Metadata = {
     'women first safe chat app'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/chat-with-boys',
+    canonical: 'https://www.lifepartnerai.in/chat-with-boys',
   },
   openGraph: {
     title: 'Chat with Cute Boys & Handsome Men Online 100% Free | LifePartner AI',
     description: 'Safe, private, and 100% free messaging with verified handsome men and cute guys worldwide. Zero phone number exposure, anti-screenshot snaps, and AI anti-creep shield.',
-    url: 'https://lifepartnerai.in/chat-with-boys',
+    url: 'https://www.lifepartnerai.in/chat-with-boys',
     siteName: 'LifePartner AI',
     locale: 'en_US',
     type: 'website',
@@ -78,7 +78,7 @@ export default function ChatWithBoysPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI - Safe Chat with Boys and Men for Women',
     'description': 'A safe, women-first communication and dating platform where women can chat with verified, cute, and respectful men without paying fees or sharing personal contact details.',
-    'url': 'https://lifepartnerai.in/chat-with-boys',
+    'url': 'https://www.lifepartnerai.in/chat-with-boys',
     'areaServed': 'Worldwide',
     'inLanguage': 'en',
     'offers': {
@@ -136,19 +136,19 @@ export default function ChatWithBoysPage() {
         '@type': 'ListItem',
         'position': 1,
         'name': 'Home',
-        'item': 'https://lifepartnerai.in'
+        'item': 'https://www.lifepartnerai.in'
       },
       {
         '@type': 'ListItem',
         'position': 2,
         'name': 'For Women',
-        'item': 'https://lifepartnerai.in/for-women'
+        'item': 'https://www.lifepartnerai.in/for-women'
       },
       {
         '@type': 'ListItem',
         'position': 3,
         'name': 'Chat with Boys',
-        'item': 'https://lifepartnerai.in/chat-with-boys'
+        'item': 'https://www.lifepartnerai.in/chat-with-boys'
       }
     ]
   };

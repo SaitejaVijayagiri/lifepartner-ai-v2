@@ -52,7 +52,7 @@ export class EmailService {
 
                             <!-- CTA Button -->
                             <div style="text-align: center; margin: 30px 0;">
-                                <a href="${process.env.FRONTEND_URL || 'https://lifepartnerai.in'}/dashboard" 
+                                <a href="${process.env.FRONTEND_URL || 'https://www.lifepartnerai.in'}/dashboard" 
                                    style="display: inline-block; padding: 16px 48px; background: linear-gradient(135deg, #E11D48, #9333EA); color: #ffffff; text-decoration: none; border-radius: 50px; font-size: 16px; font-weight: 700; box-shadow: 0 4px 15px rgba(225, 29, 72, 0.3);">
                                     Go to Dashboard ✨
                                 </a>
@@ -106,7 +106,7 @@ export class EmailService {
                                 <strong>${senderName}</strong> saw your profile and sent you an interest request. Don't keep them waiting!
                             </p>
                             
-                            <a href="${process.env.FRONTEND_URL || 'https://lifepartnerai.in'}/dashboard" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #4F46E5, #3B82F6); color: white; text-decoration: none; border-radius: 50px; font-size: 16px; font-weight: bold;">View Profile & Respond</a>
+                            <a href="${process.env.FRONTEND_URL || 'https://www.lifepartnerai.in'}/dashboard" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #4F46E5, #3B82F6); color: white; text-decoration: none; border-radius: 50px; font-size: 16px; font-weight: bold;">View Profile & Respond</a>
                         </div>
                         <div style="background-color: #1a1a1a; padding: 20px; text-align: center; border-top: 1px solid #333;">
                             <p style="color: #666; font-size: 12px; margin: 0;">© ${new Date().getFullYear()} LifePartner AI. All rights reserved.</p>
@@ -134,7 +134,7 @@ export class EmailService {
     ) {
         if (!process.env.RESEND_API_KEY) return;
 
-        const frontendUrl = process.env.FRONTEND_URL || 'https://lifepartnerai.in';
+        const frontendUrl = process.env.FRONTEND_URL || 'https://www.lifepartnerai.in';
         const partnerInfo = partnerDetails?.detailsString || '';
 
         try {
@@ -246,7 +246,7 @@ export class EmailService {
                             <p style="font-size: 15px; color: #aaa; line-height: 1.7;">You signed up on LifePartner AI but haven't completed your profile yet. Your perfect match could already be looking for someone exactly like you — don't keep them waiting!</p>
                             <p style="font-size: 15px; color: #aaa; line-height: 1.7;">It only takes <strong style="color: #f5f5f5;">2 minutes</strong> to set up your profile and start getting matched by our AI.</p>
                             <div style="text-align: center; margin: 32px 0;">
-                                <a href="${process.env.FRONTEND_URL || 'https://lifepartnerai.in'}/onboarding" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #E11D48, #9333EA); color: white; text-decoration: none; border-radius: 50px; font-size: 16px; font-weight: bold;">Complete My Profile →</a>
+                                <a href="${process.env.FRONTEND_URL || 'https://www.lifepartnerai.in'}/onboarding" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #E11D48, #9333EA); color: white; text-decoration: none; border-radius: 50px; font-size: 16px; font-weight: bold;">Complete My Profile →</a>
                             </div>
                             <p style="font-size: 13px; color: #666; text-align: center;">LifePartner AI · Hyderabad, India</p>
                         </div>
@@ -278,7 +278,7 @@ export class EmailService {
                             <p style="font-size: 15px; color: #aaa; line-height: 1.7;">Great news — your profile is all set! Our AI has been working hard to find people who truly align with your values, personality, and life goals.</p>
                             <p style="font-size: 15px; color: #aaa; line-height: 1.7;">Genuine connections are waiting for you. Explore your matches and start a conversation today.</p>
                             <div style="text-align: center; margin: 32px 0;">
-                                <a href="${process.env.FRONTEND_URL || 'https://lifepartnerai.in'}/dashboard" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #059669, #0EA5E9); color: white; text-decoration: none; border-radius: 50px; font-size: 16px; font-weight: bold;">See My Matches →</a>
+                                <a href="${process.env.FRONTEND_URL || 'https://www.lifepartnerai.in'}/dashboard" style="display: inline-block; padding: 14px 32px; background: linear-gradient(135deg, #059669, #0EA5E9); color: white; text-decoration: none; border-radius: 50px; font-size: 16px; font-weight: bold;">See My Matches →</a>
                             </div>
                             <p style="font-size: 13px; color: #666; text-align: center;">LifePartner AI · Hyderabad, India</p>
                         </div>
@@ -319,7 +319,7 @@ export class EmailService {
                                 <li>💬 Chat, gifts, and icebreaker games</li>
                             </ul>
                             <div style="text-align: center; margin: 32px 0;">
-                                <a href="${process.env.FRONTEND_URL || 'https://lifepartnerai.in'}/register" style="display: inline-block; padding: 14px 36px; background: linear-gradient(135deg, #E11D48, #9333EA); color: white; text-decoration: none; border-radius: 50px; font-size: 16px; font-weight: bold;">Join Free Today →</a>
+                                <a href="${process.env.FRONTEND_URL || 'https://www.lifepartnerai.in'}/register" style="display: inline-block; padding: 14px 36px; background: linear-gradient(135deg, #E11D48, #9333EA); color: white; text-decoration: none; border-radius: 50px; font-size: 16px; font-weight: bold;">Join Free Today →</a>
                             </div>
                             <p style="font-size: 12px; color: #555; text-align: center;">LifePartner AI · Hyderabad, India<br/>If you didn't expect this email, you can safely ignore it.</p>
                         </div>
@@ -348,6 +348,10 @@ export class EmailService {
                 from: process.env.EMAIL_FROM || 'LifePartner AI <hello@lifepartnerai.in>',
                 to: email,
                 subject: `${firstName}, we miss you 💭 New people are waiting`,
+                headers: {
+                    'List-Unsubscribe': '<https://www.lifepartnerai.in/dashboard?tab=settings&unsubscribe=emails>',
+                    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+                },
                 html: `
                     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #0f0f0f; color: #f5f5f5; border-radius: 16px; overflow: hidden;">
                         <div style="background: linear-gradient(135deg, #1e1b4b, #4c1d95); padding: 48px 32px; text-align: center;">
@@ -361,7 +365,7 @@ export class EmailService {
                                 <p style="margin: 0; font-size: 14px; color: #c4b5fd;">✨ <strong>New matches this week</strong> · 🎙️ New voice profiles · 📸 New story updates</p>
                             </div>
                             <div style="text-align: center; margin: 32px 0;">
-                                <a href="${process.env.FRONTEND_URL || 'https://lifepartnerai.in'}/dashboard" style="display: inline-block; padding: 14px 36px; background: linear-gradient(135deg, #7c3aed, #4f46e5); color: white; text-decoration: none; border-radius: 50px; font-size: 16px; font-weight: bold;">See Who's Waiting →</a>
+                                <a href="${process.env.FRONTEND_URL || 'https://www.lifepartnerai.in'}/dashboard" style="display: inline-block; padding: 14px 36px; background: linear-gradient(135deg, #7c3aed, #4f46e5); color: white; text-decoration: none; border-radius: 50px; font-size: 16px; font-weight: bold;">See Who's Waiting →</a>
                             </div>
                             <p style="font-size: 12px; color: #555; text-align: center;">LifePartner AI · Hyderabad, India<br/>Unsubscribe anytime from your account settings.</p>
                         </div>

@@ -73,7 +73,7 @@ export default function LoginPage() {
             if (err.message?.toLowerCase().includes('verify your email')) {
                 localStorage.setItem('pendingVerificationEmail', form.email.trim().toLowerCase());
                 localStorage.setItem('pendingVerificationJustDispatched', 'true');
-                router.push('/register');
+                router.push('/register?resume_otp=1');
                 return;
             }
             setError(err.message || 'Login failed');
@@ -132,7 +132,7 @@ export default function LoginPage() {
                 <div className="absolute top-[-10%] right-[-10%] w-96 h-96 bg-purple-200/50 rounded-full mix-blend-multiply filter blur-[80px] opacity-70 animate-pulse"></div>
                 <div className="absolute bottom-[-10%] left-[-10%] w-96 h-96 bg-indigo-200/50 rounded-full mix-blend-multiply filter blur-[80px] opacity-70 animate-pulse delay-1000"></div>
 
-                <div className="max-w-md w-full bg-white dark:bg-gray-950 p-10 rounded-3xl shadow-xl space-y-8 relative z-20 border border-gray-100 dark:border-gray-800 animate-in fade-in slide-in-from-right-8 duration-700">
+                <div className="max-w-md w-full bg-white dark:bg-gray-950 p-6 sm:p-10 rounded-3xl shadow-xl space-y-6 sm:space-y-8 relative z-20 border border-gray-100 dark:border-gray-800 animate-in fade-in slide-in-from-right-8 duration-700"><div className="flex items-center justify-between lg:hidden"><Link href="/" className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white transition-colors">← Back to Home</Link></div>
                     <div className="text-center">
                         <div className="flex p-1 bg-gray-100 dark:bg-gray-900 rounded-2xl mb-6 border border-gray-200 dark:border-gray-800">
                             <button

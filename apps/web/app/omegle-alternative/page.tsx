@@ -20,11 +20,11 @@ export const metadata: Metadata = {
     openGraph: {
         title: "Best Free Omegle Alternative - LifePartner AI",
         description: "Talk to strangers & meet verified singles in instant live video roulette.",
-        url: "https://lifepartnerai.in/omegle-alternative",
-        images: ["https://lifepartnerai.in/og-image.jpg"],
+        url: "https://www.lifepartnerai.in/omegle-alternative",
+        images: ["https://www.lifepartnerai.in/og-image.jpg"],
     },
     alternates: {
-        canonical: "https://lifepartnerai.in/omegle-alternative",
+        canonical: "https://www.lifepartnerai.in/omegle-alternative",
     }
 };
 

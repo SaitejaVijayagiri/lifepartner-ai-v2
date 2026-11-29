@@ -6,7 +6,7 @@ export const metadata: Metadata = {
     title: 'Child Safety Standards & CSAE Prevention Policy | LifePartner AI',
     description: 'LifePartner AI maintains strict zero-tolerance policies against child sexual abuse and exploitation (CSAE/CSAM), with proactive reporting, in-app safety tools, and law enforcement cooperation.',
     alternates: {
-        canonical: 'https://lifepartnerai.in/child-safety',
+        canonical: 'https://www.lifepartnerai.in/child-safety',
     }
 };
 

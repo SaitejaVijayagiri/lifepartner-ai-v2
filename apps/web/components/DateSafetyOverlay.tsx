@@ -60,7 +60,7 @@ export default function DateSafetyOverlay() {
         setTimeout(() => {
             // Real implementation would use capacitor native call plugin
             // For now, we simulate a loud ringtone if in browser
-            const audio = new Audio('/fake_ringtone.mp3');
+            const audio = new Audio('/sounds/ringtone.wav');
             audio.loop = true;
             audio.play().catch(() => {
                 toast.success("🚨 FAKE CALL INCOMING 🚨");

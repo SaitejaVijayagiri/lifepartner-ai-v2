@@ -241,6 +241,11 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
                 } catch {}
             }).catch(() => {});
         }
+
+        return res.status(400).json({
+            error: 'Message blocked by AI Safety Shield: harassment or suspicious financial solicitation is not permitted.',
+            reasons: safetyCheck.reasons
+        });
     }
 
     try {
@@ -256,6 +261,33 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
 
         if (block) {
             return res.status(403).json({ error: "You cannot message this user." });
+        }
+
+        // Enforce connection or direct-invite consent when interactions model is available
+        let existingConnBefore: { id: string; status: string | null; from_user_id: string | null } | null = null;
+        if ((prisma as any).interactions && typeof (prisma as any).interactions.findFirst === 'function') {
+            existingConnBefore = await prisma.interactions.findFirst({
+                where: {
+                    OR: [
+                        { from_user_id: senderId, to_user_id: connectionId },
+                        { from_user_id: connectionId, to_user_id: senderId }
+                    ],
+                    status: { in: ['accepted', 'connected', 'direct_pending'] }
+                },
+                select: { id: true, status: true, from_user_id: true }
+            });
+
+            if (!existingConnBefore) {
+                const priorPartnerMsg = await prisma.messages.findFirst({
+                    where: { sender_id: connectionId, receiver_id: senderId },
+                    select: { id: true }
+                });
+                if (!priorPartnerMsg) {
+                    return res.status(403).json({
+                        error: "Please send a connection request or Direct Message invite before messaging this member."
+                    });
+                }
+            }
         }
 
         // DEBOUNCE / IDEMPOTENCY: Prevent rapid duplicate messages (especially multi-sent videos or accidental double clicks)
@@ -355,43 +387,20 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
             expiresAt: shouldDisappear ? ((newMessageRecord.created_at ? new Date(newMessageRecord.created_at).getTime() : Date.now()) + TWENTY_FOUR_HOURS_MS) : undefined
         };
 
-        // Check prior connection before auto-connecting so Privacy Shield stays respected in notifications
-        const existingConnBefore = await prisma.interactions.findFirst({
-            where: {
-                OR: [
-                    { from_user_id: senderId, to_user_id: connectionId },
-                    { from_user_id: connectionId, to_user_id: senderId }
-                ],
-                status: { in: ['accepted', 'connected'] }
-            },
-            select: { id: true }
-        });
-
-        // Skip redundant interactions.upsert write when users are already connected
-        if (!existingConnBefore) {
+        // Mutual unlock: if the recipient replies to a direct_pending DM invite, promote it to connected
+        const isEstablishedConn = Boolean(existingConnBefore && (existingConnBefore.status === 'accepted' || existingConnBefore.status === 'connected'));
+        if (existingConnBefore && existingConnBefore.status === 'direct_pending' && existingConnBefore.from_user_id === connectionId) {
             try {
-                await prisma.interactions.upsert({
-                    where: {
-                        from_user_id_to_user_id_type: {
-                            from_user_id: senderId,
-                            to_user_id: connectionId,
-                            type: 'REQUEST'
-                        }
-                    },
-                    update: {
-                        status: 'connected',
-                        created_at: new Date()
-                    },
-                    create: {
-                        from_user_id: senderId,
-                        to_user_id: connectionId,
-                        type: 'REQUEST',
-                        status: 'connected'
-                    }
+                await prisma.interactions.update({
+                    where: { id: existingConnBefore.id },
+                    data: { status: 'connected', created_at: new Date() }
                 });
-            } catch (connErr) {
-                // Ignore if already connected
-            }
+                try {
+                    const { matchCache } = require('./matches');
+                    matchCache?.deletePrefix(senderId);
+                    matchCache?.deletePrefix(connectionId);
+                } catch {}
+            } catch {}
         }
 
         // Pre-fetch sender profile once for both Socket.io broadcast and Push notification
@@ -400,7 +409,7 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
             select: { full_name: true, avatar_url: true, profiles: { select: { metadata: true } } }
         });
         const { sanitizePhotoUrl, isNotificationPhotoBlurred } = require('../utils/photoUrl');
-        const senderShielded = isNotificationPhotoBlurred(senderProfile?.profiles?.metadata, Boolean(existingConnBefore));
+        const senderShielded = isNotificationPhotoBlurred(senderProfile?.profiles?.metadata, isEstablishedConn);
         const senderPhotoUrl = senderShielded
             ? null
             : sanitizePhotoUrl(senderProfile?.avatar_url ?? null, senderProfile?.full_name || 'User');

@@ -236,7 +236,8 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                         <Button
                             variant="outline"
                             onClick={async () => {
-                                const familyUrl = `${window.location.origin}/profile/${displayProfileId || profile.id || profile.user_id}?family=1`;
+                                const refSuffix = profile.referral_code ? `&ref=${encodeURIComponent(profile.referral_code)}` : '';
+                                const familyUrl = `${window.location.origin}/profile/${displayProfileId || profile.id || profile.user_id}?family=1${refSuffix}`;
                                 const summaryText = `📋 Family Biodata Summary for ${profile.name} (${profile.age ? `${profile.age} yrs` : ''}${profile.career?.profession ? ` • ${profile.career.profession}` : ''}) on LifePartner AI:`;
                                 if (navigator.share) {
                                     try {
@@ -270,7 +271,8 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                                 const relStr = profile.religion?.religion || profile.religion?.faith || '';
                                 const detailChips = [ageStr, profStr, locStr, relStr].filter(Boolean).join(' • ');
                                 const shareText = `✨ Check out ${profile.name}${detailChips ? ` (${detailChips})` : ''} on LifePartner AI! (ID: ${displayProfileId})`.trim();
-                                const shareUrl = `${window.location.origin}/profile/${displayProfileId || profile.id || profile.user_id}?utm_source=share&utm_medium=social&utm_campaign=profile_view_share`;
+                                const shareRef = profile.referral_code ? `&ref=${encodeURIComponent(profile.referral_code)}` : '';
+                                const shareUrl = `${window.location.origin}/profile/${displayProfileId || profile.id || profile.user_id}?utm_source=share&utm_medium=social&utm_campaign=profile_view_share${shareRef}`;
 
                                 if (navigator.share) {
                                     try {

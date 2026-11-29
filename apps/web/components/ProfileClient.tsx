@@ -31,6 +31,13 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
     const { onlineUsers } = useSocket();
     const isUserOnline = profile ? Boolean(profile.isOnline || (Array.isArray(onlineUsers) && (onlineUsers.includes(profile.id) || (profile.userId && onlineUsers.includes(profile.userId))))) : false;
 
+    useEffect(() => {
+        try {
+            const refCode = searchParams?.get('ref') || searchParams?.get('code');
+            if (refCode) localStorage.setItem('referralCode', refCode.trim().toUpperCase());
+        } catch (_) {}
+    }, [searchParams]);
+
     // Effect: Refetch profile if user is logged in (to get full details + match info)
     // or if initial load failed but user might have access
     useEffect(() => {
@@ -145,9 +152,11 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
 
         const detailChips = [ageStr, profStr, eduStr, locStr, relStr, heightStr].filter(Boolean).join(' • ');
         const shareText = `✨ Check out ${profile.name}${detailChips ? ` (${detailChips})` : ''} on LifePartner AI!`.trim();
+        const activeRef = (user as any)?.referral_code || profile?.referral_code;
+        const refSuffix = activeRef ? `&ref=${encodeURIComponent(activeRef)}` : '';
         const shareUrl = typeof window !== 'undefined' 
-            ? `${window.location.origin}/profile/${profileId}?utm_source=share&utm_medium=social&utm_campaign=profile_share`
-            : `https://www.lifepartnerai.in/profile/${profileId}`;
+            ? `${window.location.origin}/profile/${profileId}?utm_source=share&utm_medium=social&utm_campaign=profile_share${refSuffix}`
+            : `https://www.lifepartnerai.in/profile/${profileId}${activeRef ? `?ref=${encodeURIComponent(activeRef)}` : ''}`;
 
         const shareData = {
             title: `${profile.name} • LifePartner AI Profile`,

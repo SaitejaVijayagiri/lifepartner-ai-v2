@@ -19,16 +19,16 @@ export const metadata: Metadata = {
     'safe dating app vietnam'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/vietnam',
+    canonical: 'https://www.lifepartnerai.in/vietnam',
     languages: {
-      'vi-VN': 'https://lifepartnerai.in/vietnam',
-      'en': 'https://lifepartnerai.in'
+      'vi-VN': 'https://www.lifepartnerai.in/vietnam',
+      'en': 'https://www.lifepartnerai.in'
     }
   },
   openGraph: {
     title: 'LifePartner AI Việt Nam | Kết Đôi & Kết Hôn An Toàn 100% Miễn Phí Cho Nữ',
     description: 'Không lo spam hay quấy rối. Hồ sơ xác thực OTP, bảo mật thông tin liên lạc và hỗ trợ ảnh tự xóa chống chụp màn hình.',
-    url: 'https://lifepartnerai.in/vietnam',
+    url: 'https://www.lifepartnerai.in/vietnam',
     siteName: 'LifePartner AI Vietnam',
     locale: 'vi_VN',
     type: 'website'
@@ -41,7 +41,7 @@ export default function VietnamLandingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI Vietnam (LifePartner AI Việt Nam)',
     'description': 'Nền tảng hẹn hò và kết hôn AI an toàn nhất dành riêng cho phụ nữ tại Việt Nam với quyền lợi Queen VIP trọn đời.',
-    'url': 'https://lifepartnerai.in/vietnam',
+    'url': 'https://www.lifepartnerai.in/vietnam',
     'areaServed': 'Vietnam',
     'inLanguage': 'vi-VN',
     'offers': {

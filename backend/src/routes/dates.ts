@@ -44,6 +44,23 @@ router.post('/propose', authenticateToken, async (req: any, res) => {
         if (!receiver_id || !location_name || !date_time) {
             return res.status(400).json({ error: 'Receiver, location, and time are required' });
         }
+        if (senderId === receiver_id) {
+            return res.status(400).json({ error: 'Cannot propose a date to yourself' });
+        }
+
+        const [block, connected] = await Promise.all([
+            prisma.blocks.findFirst({
+                where: {
+                    OR: [
+                        { blocker_id: senderId, blocked_id: receiver_id },
+                        { blocker_id: receiver_id, blocked_id: senderId }
+                    ]
+                }
+            }),
+            areUsersConnected(prisma, senderId, receiver_id)
+        ]);
+        if (block) return res.status(403).json({ error: 'You cannot propose a date to this user.' });
+        if (!connected) return res.status(403).json({ error: 'You must be connected before proposing a meetup date.' });
 
         const dateObj = new Date(date_time);
         if (isNaN(dateObj.getTime()) || dateObj <= new Date()) {
@@ -243,7 +260,7 @@ router.get('/active', authenticateToken, async (req: any, res) => {
             const isBlurred = isPhotoPrivacyShieldEnabled(pMeta) && !connectedIds.has(d.partner_id);
             return {
                 ...d,
-                partner_photo: sanitizePhotoUrl(d.partner_photo, d.partner_name || d.partner_id),
+                partner_photo: isBlurred ? '/avatar-fallback.svg' : sanitizePhotoUrl(d.partner_photo, d.partner_name || d.partner_id),
                 photo_privacy: pMeta.photo_privacy || pMeta.photoPrivacy || 'public',
                 isBlurred
             };
@@ -283,7 +300,7 @@ router.get('/:id', authenticateToken, async (req: any, res) => {
             success: true,
             date: {
                 ...row,
-                partner_photo: sanitizePhotoUrl(row.partner_photo, row.partner_name || row.partner_id),
+                partner_photo: isBlurred ? '/avatar-fallback.svg' : sanitizePhotoUrl(row.partner_photo, row.partner_name || row.partner_id),
                 photo_privacy: pMeta.photo_privacy || pMeta.photoPrivacy || 'public',
                 isBlurred
             }

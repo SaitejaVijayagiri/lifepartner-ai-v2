@@ -38,16 +38,16 @@ export const metadata: Metadata = {
     'european bachelor matrimony'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/german-dating',
+    canonical: 'https://www.lifepartnerai.in/german-dating',
     languages: {
-      'en': 'https://lifepartnerai.in/german-dating',
-      'de-DE': 'https://lifepartnerai.in/german-dating'
+      'en': 'https://www.lifepartnerai.in/german-dating',
+      'de-DE': 'https://www.lifepartnerai.in/german-dating'
     }
   },
   openGraph: {
     title: 'Meet Handsome German Men & European Gentlemen | LifePartner AI',
     description: 'Connect with verified German men and global women looking for authentic love, mutual respect, and lifelong partnership. 100% Free with zero paywalls.',
-    url: 'https://lifepartnerai.in/german-dating',
+    url: 'https://www.lifepartnerai.in/german-dating',
     siteName: 'LifePartner AI Deutschland',
     locale: 'en_US',
     type: 'website',
@@ -74,7 +74,7 @@ export default function GermanDatingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI - German Gentlemen & International Dating',
     'description': 'Premium free international dating service connecting handsome German men and European bachelors with sincere, family-oriented women worldwide.',
-    'url': 'https://lifepartnerai.in/german-dating',
+    'url': 'https://www.lifepartnerai.in/german-dating',
     'areaServed': ['Germany', 'Austria', 'Switzerland', 'United States', 'United Kingdom', 'Canada', 'Global'],
     'inLanguage': ['en', 'de-DE'],
     'offers': {
@@ -132,19 +132,19 @@ export default function GermanDatingPage() {
         '@type': 'ListItem',
         'position': 1,
         'name': 'Home',
-        'item': 'https://lifepartnerai.in'
+        'item': 'https://www.lifepartnerai.in'
       },
       {
         '@type': 'ListItem',
         'position': 2,
         'name': 'Dating',
-        'item': 'https://lifepartnerai.in/dating'
+        'item': 'https://www.lifepartnerai.in/dating'
       },
       {
         '@type': 'ListItem',
         'position': 3,
         'name': 'German Dating',
-        'item': 'https://lifepartnerai.in/german-dating'
+        'item': 'https://www.lifepartnerai.in/german-dating'
       }
     ]
   };

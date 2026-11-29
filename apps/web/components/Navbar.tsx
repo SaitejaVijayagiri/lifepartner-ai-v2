@@ -147,7 +147,7 @@ export default function Navbar() {
                             <Link href="/login" className="text-sm font-bold text-gray-700 dark:text-gray-300 hover:text-indigo-600 transition-colors px-2 py-1">
                                 {t('navLogin')}
                             </Link>
-                            <Link href="/register">
+                            <Link href="/register?new=true">
                                 <button className="group relative px-5 py-2 font-bold text-white rounded-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 shadow-md hover:shadow-indigo-500/30 transition-all active:scale-95">
                                     <span className="relative flex items-center gap-1.5 text-xs uppercase tracking-wide">
                                         {t('navGetStarted')} <ArrowRight size={14} />
@@ -174,7 +174,7 @@ export default function Navbar() {
                             </span>
                         </Link>
                     ) : (
-                        <Link href="/register" className="hidden sm:inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-bold text-white rounded-full bg-gradient-to-r from-indigo-600 to-purple-600">
+                        <Link href="/register?new=true" className="hidden sm:inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-bold text-white rounded-full bg-gradient-to-r from-indigo-600 to-purple-600">
                             <span>{t('navGetStarted')}</span>
                         </Link>
                     )}
@@ -325,7 +325,7 @@ export default function Navbar() {
                                 >
                                     {t('navLogin')}
                                 </Link>
-                                <Link href="/register" onClick={() => setIsMobileMenuOpen(false)}>
+                                <Link href="/register?new=true" onClick={() => setIsMobileMenuOpen(false)}>
                                     <button className="w-full py-3.5 font-bold text-white rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2">
                                         <span>{t('navGetStarted')}</span>
                                         <ArrowRight size={16} />

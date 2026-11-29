@@ -9,6 +9,15 @@ jest.mock('../src/prisma', () => ({
             findMany: jest.fn(),
             create: jest.fn(),
         },
+        blocks: {
+            findFirst: jest.fn(),
+        },
+        interactions: {
+            findFirst: jest.fn(),
+        },
+        matches: {
+            findFirst: jest.fn(),
+        },
     }
 }));
 
@@ -66,7 +75,10 @@ describe('Calls Routes', () => {
     });
 
     describe('POST /calls/log', () => {
-        it('should create call log', async () => {
+        it('should create call log for connected matches', async () => {
+            (prisma.blocks.findFirst as jest.Mock).mockResolvedValue(null);
+            (prisma.interactions.findFirst as jest.Mock).mockResolvedValue({ id: 'int-1', status: 'accepted' });
+            (prisma.matches.findFirst as jest.Mock).mockResolvedValue(null);
             (prisma.call_logs.create as jest.Mock).mockResolvedValue({ id: 'c2' });
 
             const res = await request(app).post('/calls/log').send({
@@ -75,6 +87,19 @@ describe('Calls Routes', () => {
 
             expect(res.status).toBe(200);
             expect(prisma.call_logs.create).toHaveBeenCalled();
+        });
+
+        it('should reject call log when users are not connected', async () => {
+            (prisma.blocks.findFirst as jest.Mock).mockResolvedValue(null);
+            (prisma.interactions.findFirst as jest.Mock).mockResolvedValue(null);
+            (prisma.matches.findFirst as jest.Mock).mockResolvedValue(null);
+
+            const res = await request(app).post('/calls/log').send({
+                receiverId: 'stranger-id', type: 'VIDEO', duration: 30
+            });
+
+            expect(res.status).toBe(403);
+            expect(prisma.call_logs.create).not.toHaveBeenCalled();
         });
     });
 });

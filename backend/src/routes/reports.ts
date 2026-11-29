@@ -63,8 +63,27 @@ router.post('/', authenticateToken, async (req: any, res) => {
                 if (distinctReporters.size >= 3 && usersModel && typeof usersModel.update === 'function') {
                     await usersModel.update({
                         where: { id: reportedId },
-                        data: { is_deactivated: true }
+                        data: { is_deactivated: true, deactivated_until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) }
                     });
+                    // Mark explicit moderation quarantine flag so offender cannot self-reactivate on login
+                    try {
+                        const existingProf = await prisma.profiles.findUnique({
+                            where: { user_id: reportedId },
+                            select: { metadata: true }
+                        });
+                        const prevMeta = (existingProf?.metadata as any) || {};
+                        await prisma.profiles.upsert({
+                            where: { user_id: reportedId },
+                            create: { user_id: reportedId, metadata: { safety_quarantined: true, quarantined_at: new Date().toISOString() }, photos: [], stories: [], reels: [] },
+                            update: { metadata: { ...prevMeta, safety_quarantined: true, quarantined_at: new Date().toISOString() } }
+                        });
+                    } catch {}
+                    try {
+                        const { invalidateAuthCache } = require('../middleware/auth');
+                        const { matchCache } = require('./matches');
+                        invalidateAuthCache?.(reportedId);
+                        matchCache?.clear();
+                    } catch {}
                     autoQuarantined = true;
                 }
             }

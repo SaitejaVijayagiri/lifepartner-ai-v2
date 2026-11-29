@@ -225,6 +225,25 @@ export default function HomeTab({
                 </div>
             ) : null}
 
+            {/* Women-First Trusted Circle Referral Banner */}
+            <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-pink-50 via-purple-50 to-indigo-50 dark:from-pink-950/30 dark:via-purple-950/30 dark:to-indigo-950/30 border border-pink-200/80 dark:border-pink-900/50 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-extrabold text-gray-900 dark:text-white flex items-center gap-1.5">
+                        <span>👑 Invite Trusted Friends &amp; Family</span>
+                    </p>
+                    <p className="text-[11px] text-gray-600 dark:text-gray-300 mt-0.5 truncate">
+                        Women get Free Lifetime VIP &amp; Blurred-Photo Privacy — earn 50 Coins per verified invite!
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => onNavigateTab('refer')}
+                    className="shrink-0 px-3.5 py-2 rounded-xl bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white text-xs font-extrabold shadow-sm cursor-pointer transition-all"
+                >
+                    Invite &amp; Earn
+                </button>
+            </div>
+
             {/* 4. Today's #1 AI Match Spotlight */}
             <AISoulmateSpotlight
                 currentUser={currentUser}

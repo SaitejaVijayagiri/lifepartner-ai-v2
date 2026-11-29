@@ -18,16 +18,16 @@ export const metadata: Metadata = {
     'safe dating app germany'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/germany',
+    canonical: 'https://www.lifepartnerai.in/germany',
     languages: {
-      'de-DE': 'https://lifepartnerai.in/germany',
-      'en': 'https://lifepartnerai.in'
+      'de-DE': 'https://www.lifepartnerai.in/germany',
+      'en': 'https://www.lifepartnerai.in'
     }
   },
   openGraph: {
     title: 'LifePartner AI Deutschland | Seriöse Partnersuche 100% Gratis für Frauen',
     description: 'Ohne teure Abos oder Belästigungen. Echte Profile mit OTP-Verifizierung, DSGVO-konformer Datenschutz und selbstlöschende Fotos.',
-    url: 'https://lifepartnerai.in/germany',
+    url: 'https://www.lifepartnerai.in/germany',
     siteName: 'LifePartner AI Deutschland',
     locale: 'de_DE',
     type: 'website'
@@ -40,7 +40,7 @@ export default function GermanyLandingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI Germany (LifePartner AI Deutschland)',
     'description': 'Sichere KI-gestützte Plattform für ernsthafte Partnersuche und Ehe, abgestimmt auf Datenschutz und Sicherheit von Frauen in Deutschland.',
-    'url': 'https://lifepartnerai.in/germany',
+    'url': 'https://www.lifepartnerai.in/germany',
     'areaServed': 'Germany',
     'inLanguage': 'de-DE',
     'offers': {

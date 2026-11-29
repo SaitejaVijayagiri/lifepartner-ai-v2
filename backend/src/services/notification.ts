@@ -148,7 +148,7 @@ export class NotificationService {
         const senderPhoto = data?.fromUserPhoto || data?.senderPhoto || data?.avatarUrl || data?.callerPhoto || null;
         let bannerUrl = data?.bannerUrl || null;
         if (bannerUrl && bannerUrl.startsWith('/')) {
-            const frontendUrl = process.env.FRONTEND_URL || 'https://lifepartnerai.in';
+            const frontendUrl = process.env.FRONTEND_URL || 'https://www.lifepartnerai.in';
             const cleanBase = frontendUrl.endsWith('/') ? frontendUrl.slice(0, -1) : frontendUrl;
             bannerUrl = `${cleanBase}${bannerUrl}`;
         }
@@ -264,7 +264,7 @@ export class NotificationService {
         // ==========================================
         if (this.initialized) {
             try {
-                const defaultAppLogo = 'https://lifepartnerai.in/icon-512x512.png';
+                const defaultAppLogo = 'https://www.lifepartnerai.in/icon-512x512.png';
                 const displayImage = bannerUrl || senderPhoto || defaultAppLogo;
                 const mappedData = data ? Object.keys(data).reduce((acc, k) => ({ ...acc, [k]: String(data[k]) }), {}) : {};
 

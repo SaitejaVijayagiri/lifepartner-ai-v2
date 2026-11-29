@@ -21,16 +21,16 @@ export const metadata: Metadata = {
     '안전한 소개팅 앱'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/korea',
+    canonical: 'https://www.lifepartnerai.in/korea',
     languages: {
-      'ko-KR': 'https://lifepartnerai.in/korea',
-      'en': 'https://lifepartnerai.in'
+      'ko-KR': 'https://www.lifepartnerai.in/korea',
+      'en': 'https://www.lifepartnerai.in'
     }
   },
   openGraph: {
     title: 'LifePartner AI 한국 | 100% 무료 AI 데이팅 & 결혼 매칭',
     description: '결제 강요 없는 무제한 다이렉트 채팅과 HD 영상통화. 철저한 본인 인증과 AI 성향 분석으로 믿을 수 있는 인연을 찾으세요.',
-    url: 'https://lifepartnerai.in/korea',
+    url: 'https://www.lifepartnerai.in/korea',
     siteName: 'LifePartner AI',
     locale: 'ko_KR',
     type: 'website'
@@ -43,7 +43,7 @@ export default function KoreaLandingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI Korea (라이프파트너 AI 한국)',
     'description': '한국 싱글을 위한 100% 무료 AI 데이팅 및 결혼 매칭 서비스.',
-    'url': 'https://lifepartnerai.in/korea',
+    'url': 'https://www.lifepartnerai.in/korea',
     'areaServed': 'South Korea',
     'inLanguage': 'ko-KR',
     'offers': {

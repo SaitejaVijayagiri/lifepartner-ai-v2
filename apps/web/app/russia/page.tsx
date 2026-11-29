@@ -20,16 +20,16 @@ export const metadata: Metadata = {
     'russia matrimony'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/russia',
+    canonical: 'https://www.lifepartnerai.in/russia',
     languages: {
-      'ru-RU': 'https://lifepartnerai.in/russia',
-      'en': 'https://lifepartnerai.in'
+      'ru-RU': 'https://www.lifepartnerai.in/russia',
+      'en': 'https://www.lifepartnerai.in'
     }
   },
   openGraph: {
     title: 'LifePartner AI Россия | Знакомства для серьезных отношений и брака 100% Бесплатно для женщин',
     description: 'Без спама, ботов и навязчивых предложений. Все профили проверены через OTP. Скрытые контакты и защита фото.',
-    url: 'https://lifepartnerai.in/russia',
+    url: 'https://www.lifepartnerai.in/russia',
     siteName: 'LifePartner AI Russia',
     locale: 'ru_RU',
     type: 'website'
@@ -42,7 +42,7 @@ export default function RussiaLandingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI Russia (ЛайфПартнер AI Россия)',
     'description': 'Безопасная платформа для серьезных знакомств и создания семьи на основе искусственного интеллекта. Пожизненный бесплатный VIP для женщин.',
-    'url': 'https://lifepartnerai.in/russia',
+    'url': 'https://www.lifepartnerai.in/russia',
     'areaServed': 'Russia',
     'inLanguage': 'ru-RU',
     'offers': {

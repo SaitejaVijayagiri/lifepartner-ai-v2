@@ -6,7 +6,7 @@ export const metadata: Metadata = {
     description: "Access your LifePartner AI account to view curated matches, reply to messages, and manage your profile securely.",
     keywords: ["matrimony login", "sign in lifepartner", "access matchmaking account"],
     alternates: {
-        canonical: 'https://lifepartnerai.in/login',
+        canonical: 'https://www.lifepartnerai.in/login',
     }
 };
 

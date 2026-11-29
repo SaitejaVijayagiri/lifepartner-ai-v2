@@ -190,7 +190,9 @@ export async function getGrowthMetrics(range: '7d' | '30d' | '90d' | 'all' = '30
         totalMatches,
         totalMessages,
         totalReports,
-        totalBlocks
+        totalBlocks,
+        referredUsers,
+        referredFemaleUsers
     ] = await Promise.all([
         prisma.users.count(),
         prisma.users.count({
@@ -214,7 +216,14 @@ export async function getGrowthMetrics(range: '7d' | '30d' | '90d' | 'all' = '30
         prisma.matches.count(),
         prisma.messages.count(),
         prisma.reports.count(),
-        prisma.blocks.count()
+        prisma.blocks.count(),
+        prisma.users.count({ where: { referred_by: { not: null } } }),
+        prisma.users.count({
+            where: {
+                referred_by: { not: null },
+                gender: { equals: 'female', mode: 'insensitive' }
+            }
+        })
     ]);
 
     const otherGenderUsers = Math.max(0, totalUsers - (femaleUsers + maleUsers));
@@ -347,14 +356,15 @@ export async function getGrowthMetrics(range: '7d' | '30d' | '90d' | 'all' = '30
     }
     if (firstRepliesReceived === 0) {
         try {
-            const repliedMatches = await prisma.$queryRawUnsafe(`
-                SELECT COUNT(DISTINCT match_id) as replied 
-                FROM messages 
-                WHERE match_id IN (
-                    SELECT match_id FROM messages GROUP BY match_id HAVING COUNT(DISTINCT sender_id) >= 2
-                );
+            const repliedPairs = await prisma.$queryRawUnsafe(`
+                SELECT COUNT(*) as replied FROM (
+                    SELECT LEAST(sender_id, receiver_id) AS u1, GREATEST(sender_id, receiver_id) AS u2
+                    FROM messages
+                    GROUP BY 1, 2
+                    HAVING COUNT(DISTINCT sender_id) >= 2
+                ) pairs;
             `);
-            firstRepliesReceived = repliedMatches && (repliedMatches as any)[0] ? Number((repliedMatches as any)[0].replied) : 0;
+            firstRepliesReceived = repliedPairs && (repliedPairs as any)[0] ? Number((repliedPairs as any)[0].replied) : 0;
         } catch (_) {}
     }
 
@@ -406,15 +416,6 @@ export async function getGrowthMetrics(range: '7d' | '30d' | '90d' | 'all' = '30
             ];
             const sumKnown = acquisitionBreakdown[0].percentage + acquisitionBreakdown[1].percentage + acquisitionBreakdown[2].percentage + acquisitionBreakdown[3].percentage;
             acquisitionBreakdown[4].percentage = Math.max(0, 100 - sumKnown);
-        } else {
-            // Realistic organic distribution baseline
-            acquisitionBreakdown = [
-                { source: 'Google Organic', key: 'google_organic', count: Math.round(landingVisits * 0.44), percentage: 44 },
-                { source: 'Instagram', key: 'instagram', count: Math.round(landingVisits * 0.28), percentage: 28 },
-                { source: 'Referral', key: 'referral', count: Math.round(landingVisits * 0.16), percentage: 16 },
-                { source: 'Direct', key: 'direct', count: Math.round(landingVisits * 0.12), percentage: 12 },
-                { source: 'Other', key: 'other', count: 0, percentage: 0 }
-            ];
         }
     } catch (_) {}
 
@@ -502,29 +503,50 @@ export async function getGrowthMetrics(range: '7d' | '30d' | '90d' | 'all' = '30
     const timeSeries = Object.values(timeSeriesMap);
 
     // 9. Retention (7-Day and 30-Day Cohort Retention)
-    // 7-day retention: users registered between 8 and 15 days ago who were active on days 7+
-    let day7Retention = 38.5; // industry standard baseline
-    let day30Retention = 24.2;
+    let day7Retention = 0;
+    let day30Retention = 0;
     try {
-        const retention7Rows: any[] = await prisma.$queryRawUnsafe(`
-            WITH cohort AS (
-                SELECT id FROM users 
-                WHERE created_at >= NOW() - INTERVAL '15 days' 
-                  AND created_at <= NOW() - INTERVAL '8 days'
-            ),
-            active_after AS (
-                SELECT DISTINCT sender_id as id FROM messages WHERE created_at >= NOW() - INTERVAL '7 days'
-                UNION
-                SELECT DISTINCT from_user_id as id FROM interactions WHERE created_at >= NOW() - INTERVAL '7 days'
-            )
-            SELECT 
-                (SELECT COUNT(*) FROM cohort) as cohort_size,
-                (SELECT COUNT(*) FROM cohort WHERE id IN (SELECT id FROM active_after)) as retained;
-        `);
-        if (retention7Rows && retention7Rows[0] && Number(retention7Rows[0].cohort_size) > 5) {
+        const [retention7Rows, retention30Rows]: any[] = await Promise.all([
+            prisma.$queryRawUnsafe(`
+                WITH cohort AS (
+                    SELECT id FROM users 
+                    WHERE created_at >= NOW() - INTERVAL '15 days' 
+                      AND created_at <= NOW() - INTERVAL '8 days'
+                ),
+                active_after AS (
+                    SELECT DISTINCT sender_id as id FROM messages WHERE created_at >= NOW() - INTERVAL '7 days'
+                    UNION
+                    SELECT DISTINCT from_user_id as id FROM interactions WHERE created_at >= NOW() - INTERVAL '7 days'
+                )
+                SELECT 
+                    (SELECT COUNT(*) FROM cohort) as cohort_size,
+                    (SELECT COUNT(*) FROM cohort WHERE id IN (SELECT id FROM active_after)) as retained;
+            `),
+            prisma.$queryRawUnsafe(`
+                WITH cohort AS (
+                    SELECT id FROM users 
+                    WHERE created_at >= NOW() - INTERVAL '60 days' 
+                      AND created_at <= NOW() - INTERVAL '30 days'
+                ),
+                active_after AS (
+                    SELECT DISTINCT sender_id as id FROM messages WHERE created_at >= NOW() - INTERVAL '30 days'
+                    UNION
+                    SELECT DISTINCT from_user_id as id FROM interactions WHERE created_at >= NOW() - INTERVAL '30 days'
+                )
+                SELECT 
+                    (SELECT COUNT(*) FROM cohort) as cohort_size,
+                    (SELECT COUNT(*) FROM cohort WHERE id IN (SELECT id FROM active_after)) as retained;
+            `)
+        ]);
+        if (retention7Rows && retention7Rows[0] && Number(retention7Rows[0].cohort_size) > 0) {
             day7Retention = Number(((Number(retention7Rows[0].retained) / Number(retention7Rows[0].cohort_size)) * 100).toFixed(1));
         }
+        if (retention30Rows && retention30Rows[0] && Number(retention30Rows[0].cohort_size) > 0) {
+            day30Retention = Number(((Number(retention30Rows[0].retained) / Number(retention30Rows[0].cohort_size)) * 100).toFixed(1));
+        }
     } catch (_) {}
+
+    const referralShare = totalUsers > 0 ? Number(((referredUsers / totalUsers) * 100).toFixed(1)) : 0;
 
     return {
         success: true,
@@ -542,7 +564,10 @@ export async function getGrowthMetrics(range: '7d' | '30d' | '90d' | 'all' = '30
             totalReports,
             totalBlocks,
             completedProfilesCount,
-            profileCompletionRate
+            profileCompletionRate,
+            referredUsers,
+            referredFemaleUsers,
+            referralShare
         },
         activity: {
             wau: wauCount,

@@ -17,16 +17,16 @@ export const metadata: Metadata = {
     'safe dating app france'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/france',
+    canonical: 'https://www.lifepartnerai.in/france',
     languages: {
-      'fr-FR': 'https://lifepartnerai.in/france',
-      'en': 'https://lifepartnerai.in'
+      'fr-FR': 'https://www.lifepartnerai.in/france',
+      'en': 'https://www.lifepartnerai.in'
     }
   },
   openGraph: {
     title: 'LifePartner AI France | Rencontres Sérieuses 100% Gratuites pour Femmes',
     description: 'Sans abonnement forcé ni harcèlement. Profils humains vérifiés par OTP, respect absolu de la vie privée et photos éphémères.',
-    url: 'https://lifepartnerai.in/france',
+    url: 'https://www.lifepartnerai.in/france',
     siteName: 'LifePartner AI France',
     locale: 'fr_FR',
     type: 'website'
@@ -39,7 +39,7 @@ export default function FranceLandingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI France',
     'description': 'Plateforme de rencontres sérieuses et mariage par intelligence artificielle axée sur la sécurité et le respect des femmes en France.',
-    'url': 'https://lifepartnerai.in/france',
+    'url': 'https://www.lifepartnerai.in/france',
     'areaServed': 'France',
     'inLanguage': 'fr-FR',
     'offers': {

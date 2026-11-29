@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     description: 'Join the LifePartner AI team and help us build the future of human connection and matchmaking in India.',
     keywords: ['startup jobs', 'lifepartner ai careers', 'matrimony jobs'],
     alternates: {
-        canonical: 'https://lifepartnerai.in/careers',
+        canonical: 'https://www.lifepartnerai.in/careers',
     }
 };
 

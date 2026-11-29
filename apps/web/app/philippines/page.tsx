@@ -19,16 +19,16 @@ export const metadata: Metadata = {
     'international dating for filipinas'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/philippines',
+    canonical: 'https://www.lifepartnerai.in/philippines',
     languages: {
-      'en-PH': 'https://lifepartnerai.in/philippines',
-      'en': 'https://lifepartnerai.in'
+      'en-PH': 'https://www.lifepartnerai.in/philippines',
+      'en': 'https://www.lifepartnerai.in'
     }
   },
   openGraph: {
     title: 'LifePartner AI Philippines | Safe Matchmaking & 100% Free VIP for Filipinas',
     description: 'No predatory fees or creeps. Real human profiles verified via OTP, real-time AI harassment interception, and disappearing photos.',
-    url: 'https://lifepartnerai.in/philippines',
+    url: 'https://www.lifepartnerai.in/philippines',
     siteName: 'LifePartner AI Philippines',
     locale: 'en_PH',
     type: 'website'
@@ -41,7 +41,7 @@ export default function PhilippinesLandingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI Philippines',
     'description': 'The safest AI-driven dating and marriage platform built around women\'s privacy and peace of mind in the Philippines.',
-    'url': 'https://lifepartnerai.in/philippines',
+    'url': 'https://www.lifepartnerai.in/philippines',
     'areaServed': 'Philippines',
     'inLanguage': 'en-PH',
     'offers': {

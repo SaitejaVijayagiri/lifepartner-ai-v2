@@ -43,7 +43,7 @@ export class OneSignalService {
             const senderPhoto = data?.fromUserPhoto || data?.senderPhoto || data?.avatarUrl || data?.callerPhoto || null;
             let bannerUrl = data?.bannerUrl || null;
             if (bannerUrl && bannerUrl.startsWith('/')) {
-                const frontendUrl = process.env.FRONTEND_URL || 'https://lifepartnerai.in';
+                const frontendUrl = process.env.FRONTEND_URL || 'https://www.lifepartnerai.in';
                 const cleanBase = frontendUrl.endsWith('/') ? frontendUrl.slice(0, -1) : frontendUrl;
                 bannerUrl = `${cleanBase}${bannerUrl}`;
             }
@@ -51,7 +51,7 @@ export class OneSignalService {
             const rawUrl = data?.url || 
                 (data?.callerId ? `/chat/${data.callerId}?action=answer_call&callType=${data?.callType || 'video'}` : 
                 (data?.senderId ? `/chat/${data.senderId}` : '/dashboard'));
-            const frontendUrl = process.env.FRONTEND_URL || 'https://lifepartnerai.in';
+            const frontendUrl = process.env.FRONTEND_URL || 'https://www.lifepartnerai.in';
             const cleanBase = frontendUrl.endsWith('/') ? frontendUrl.slice(0, -1) : frontendUrl;
             const targetUrl = rawUrl.startsWith('http') ? rawUrl : `${cleanBase}${rawUrl.startsWith('/') ? rawUrl : '/' + rawUrl}`;
 
@@ -142,7 +142,7 @@ export class OneSignalService {
                 payload.include_subscription_ids = subIds;
             }
 
-            const defaultAppLogo = 'https://lifepartnerai.in/icon-512x512.png';
+            const defaultAppLogo = 'https://www.lifepartnerai.in/icon-512x512.png';
             const iconUrl = senderPhoto || defaultAppLogo;
             payload.large_icon = iconUrl;
             payload.chrome_web_icon = iconUrl;

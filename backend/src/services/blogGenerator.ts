@@ -192,8 +192,10 @@ export const HIGH_VALUE_SEO_TOPICS: SeoTopicItem[] = [
 
 const EVERGREEN_LOCATIONS = [
     "Bengaluru", "Hyderabad", "Mumbai", "Pune", "Chennai", "Delhi NCR", "Kolkata", "Ahmedabad",
-    "Kochi", "Chandigarh", "Jaipur", "London", "New York", "San Francisco Bay Area",
-    "Toronto", "Dubai", "Singapore", "Sydney", "Melbourne"
+    "Kochi", "Chandigarh", "Jaipur", "Indore", "Nagpur", "Surat", "Lucknow", "Coimbatore",
+    "Thiruvananthapuram", "Bhubaneswar", "Visakhapatnam", "London", "Manchester", "New York",
+    "San Francisco Bay Area", "Seattle", "Houston", "Chicago", "Toronto", "Vancouver",
+    "Dubai", "Abu Dhabi", "Singapore", "Sydney", "Melbourne", "Auckland"
 ];
 
 const EVERGREEN_ANGLES: Array<{
@@ -220,6 +222,36 @@ const EVERGREEN_ANGLES: Array<{
         titleTemplate: (loc) => `Pre-Marriage Compatibility Checklist for Couples in ${loc}`,
         category: "women-first",
         keywords: (loc) => [`compatibility checklist ${loc}`, `pre marriage questions ${loc}`, "modern matrimony guide", "LifePartner AI"]
+    },
+    {
+        titleTemplate: (loc) => `Free VIP Matchmaking Without Matrimony Middlemen in ${loc}`,
+        category: "women-first",
+        keywords: (loc) => [`free matrimony for women ${loc}`, `no middleman matrimony ${loc}`, "LifePartner AI"]
+    },
+    {
+        titleTemplate: (loc) => `Safe First Coffee & Video Date Rules for Singles in ${loc}`,
+        category: "safety",
+        keywords: (loc) => [`first meetup safety ${loc}`, `video call matrimony ${loc}`, "safe dating india", "LifePartner AI"]
+    },
+    {
+        titleTemplate: (loc) => `Finding a Career-Supportive Life Partner in ${loc}`,
+        category: "women-first",
+        keywords: (loc) => [`career supportive partner ${loc}`, `modern arranged marriage ${loc}`, "LifePartner AI"]
+    },
+    {
+        titleTemplate: (loc) => `Blur-Until-Accept Photo Privacy: How Women in ${loc} Stay Control-First`,
+        category: "safety",
+        keywords: (loc) => [`photo privacy matrimony ${loc}`, `blur photo matrimony ${loc}`, "LifePartner AI"]
+    },
+    {
+        titleTemplate: (loc) => `How Families & Professionals Connect Transparently in ${loc}`,
+        category: "indian-metros",
+        keywords: (loc) => [`verified biodata ${loc}`, `modern matrimony ${loc}`, "LifePartner AI"]
+    },
+    {
+        titleTemplate: (loc) => `Questions to Discuss Before Saying Yes to a Match in ${loc}`,
+        category: "general",
+        keywords: (loc) => [`marriage questions ${loc}`, `partner compatibility ${loc}`, "LifePartner AI"]
     }
 ];
 
@@ -457,9 +489,19 @@ export async function generateBlogPost(topicInput?: string): Promise<boolean> {
 
         console.log(`\n🤖 Generating SEO Blog Post for: "${topic}" (Slug: ${slug})...`);
 
-        const articleData =
+        const rawArticleData =
             (await generateArticleWithAI(topic, category, keywords)) ||
             buildFallbackArticleContent(topic, category, keywords);
+
+        // Deterministically ensure a UTM-tagged Women-First CTA banner is always present
+        const registerHref = `https://www.lifepartnerai.in/register?new=true&gender=Female&utm_source=blog&utm_medium=seo&utm_campaign=${encodeURIComponent(slug)}`;
+        const hasRegisterCta = rawArticleData.content.includes('/register');
+        const articleData = hasRegisterCta
+            ? rawArticleData
+            : {
+                ...rawArticleData,
+                content: `${rawArticleData.content}\n<h3>Experience Women-First Verified Matchmaking</h3>\n<p>Verified women receive 100% free Queen VIP access with photo-blur protection and zero sales calls. <a href="${registerHref}">Create your free verified profile</a> or review our <a href="https://www.lifepartnerai.in/for-women">Women-First Safety Standard</a>.</p>`
+            };
 
         await prisma.blog_posts.create({
             data: {

@@ -20,16 +20,16 @@ export const metadata: Metadata = {
     'serious relationship singapore'
   ],
   alternates: {
-    canonical: 'https://lifepartnerai.in/singapore',
+    canonical: 'https://www.lifepartnerai.in/singapore',
     languages: {
-      'en-SG': 'https://lifepartnerai.in/singapore',
-      'en': 'https://lifepartnerai.in'
+      'en-SG': 'https://www.lifepartnerai.in/singapore',
+      'en': 'https://www.lifepartnerai.in'
     }
   },
   openGraph: {
     title: 'LifePartner AI Singapore | Safe Matchmaking & 100% Free VIP for Women',
     description: 'Zero subscriptions. Verified OTP human profiles. AI Anti-Creep Shield protecting your privacy and phone number. Connect with quality singles in Singapore.',
-    url: 'https://lifepartnerai.in/singapore',
+    url: 'https://www.lifepartnerai.in/singapore',
     siteName: 'LifePartner AI Singapore',
     locale: 'en_SG',
     type: 'website'
@@ -42,7 +42,7 @@ export default function SingaporeLandingPage() {
     '@type': 'DatingService',
     'name': 'LifePartner AI Singapore',
     'description': 'Singapore\'s premier 100% Free AI Dating and Matrimony platform with dedicated women\'s safety guarantees.',
-    'url': 'https://lifepartnerai.in/singapore',
+    'url': 'https://www.lifepartnerai.in/singapore',
     'areaServed': 'Singapore',
     'inLanguage': 'en-SG',
     'offers': {

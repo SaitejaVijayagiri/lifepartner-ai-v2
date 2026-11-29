@@ -68,18 +68,31 @@ export async function generateMetadata(
         return { title: 'Post Not Found | LifePartner AI' };
     }
 
+    const postTitle = post.meta_title || post.title;
+    const postDesc = post.meta_description || post.excerpt;
+    const postImage = (post as any).image || 'https://www.lifepartnerai.in/opengraph-image';
+    const canonicalUrl = `https://www.lifepartnerai.in/blog/${params.slug}`;
+
     return {
-        title: post.meta_title || post.title,
-        description: post.meta_description || post.excerpt,
+        title: postTitle,
+        description: postDesc,
         keywords: post.keywords,
         openGraph: {
-            title: post.meta_title || post.title,
-            description: post.meta_description || post.excerpt,
+            title: postTitle,
+            description: postDesc,
+            url: canonicalUrl,
             type: 'article',
             publishedTime: post.created_at,
+            images: [{ url: postImage, width: 1200, height: 630, alt: postTitle }],
+        },
+        twitter: {
+            card: 'summary_large_image',
+            title: postTitle,
+            description: postDesc,
+            images: [postImage],
         },
         alternates: {
-            canonical: `https://www.lifepartnerai.in/blog/${params.slug}`,
+            canonical: canonicalUrl,
         }
     };
 }
@@ -203,7 +216,7 @@ export default async function BlogPostPage({ params }: Props) {
                             </p>
                             <div className="flex flex-wrap justify-center gap-3">
                                 <a
-                                    href="/register?gender=Female"
+                                    href={`/register?new=true&gender=Female&utm_source=blog&utm_medium=article&utm_campaign=${encodeURIComponent(params.slug)}`}
                                     className="px-6 py-2.5 rounded-full bg-pink-600 hover:bg-pink-700 text-white text-sm font-bold shadow-sm transition-colors"
                                 >
                                     Join Free as Female →

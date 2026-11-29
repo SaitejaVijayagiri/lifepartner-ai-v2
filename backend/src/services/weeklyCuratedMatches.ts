@@ -10,7 +10,7 @@ import { sanitizePhotoUrl, extractPhotosList, hasValidPhoto, isPhotoPrivacyShiel
 
 const resendApiKey = process.env.RESEND_API_KEY;
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
-const FRONTEND_URL = process.env.FRONTEND_URL || 'https://lifepartnerai.in';
+const FRONTEND_URL = process.env.FRONTEND_URL || 'https://www.lifepartnerai.in';
 const FROM = process.env.EMAIL_FROM || 'LifePartner AI <hello@lifepartnerai.in>';
 
 // Maximum campaign emails per batch to strictly preserve OTP budget
@@ -112,11 +112,14 @@ export async function getCuratedMatchesForFemale(
 
     return topThree.map(({ male, analysis, totalScore }) => {
         const meta = (male.profiles?.metadata as any) || {};
+        const isPhotoProtected = isPhotoPrivacyShieldEnabled(meta);
         const rawPhotos = extractPhotosList(male.profiles, meta, male.avatar_url);
         const validPhotos = rawPhotos.filter((p: any) => typeof p === 'string' && hasValidPhoto(p));
-        const mainPhoto = validPhotos[0]
-            ? sanitizePhotoUrl(validPhotos[0], male.full_name || male.id)
-            : sanitizePhotoUrl(male.avatar_url, male.full_name || male.id);
+        const mainPhoto = isPhotoProtected
+            ? `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(male.full_name || male.id)}`
+            : (validPhotos[0]
+                ? sanitizePhotoUrl(validPhotos[0], male.full_name || male.id)
+                : sanitizePhotoUrl(male.avatar_url, male.full_name || male.id));
 
         const locParts = [meta.location?.city || male.city, meta.location?.state || male.state].filter(Boolean);
         const locationStr = locParts.length > 0 ? locParts.join(', ') : (meta.location?.country || male.location_name || 'Verified Member');
@@ -355,6 +358,9 @@ export async function runWeeklyCuratedMatchesCampaign(options?: {
         }
 
         const meta = (female.profiles?.metadata as any) || {};
+        if (meta.email_opt_out) {
+            continue;
+        }
         if (!forceSend && meta.last_weekly_curated_email_at) {
             const lastSent = new Date(meta.last_weekly_curated_email_at);
             if (lastSent > sixDaysAgo) {
@@ -363,12 +369,12 @@ export async function runWeeklyCuratedMatchesCampaign(options?: {
             }
         }
 
-        // Fetch blocked or connected IDs for this female
+        // Fetch blocked or connected/already-acted IDs for this female (do NOT exclude VIEWs)
         const blockedIds = await getBlockedUserIdSet(prisma, female.id);
         const interactions = await prisma.interactions.findMany({
             where: {
                 OR: [
-                    { from_user_id: female.id },
+                    { from_user_id: female.id, type: { not: 'VIEW' } },
                     { to_user_id: female.id, status: { in: ['accepted', 'connected'] } }
                 ]
             },
@@ -424,7 +430,11 @@ export async function runWeeklyCuratedMatchesCampaign(options?: {
                             from: FROM,
                             to: female.email,
                             subject: emailData.subject,
-                            html: emailData.html
+                            html: emailData.html,
+                            headers: {
+                                'List-Unsubscribe': `<${FRONTEND_URL}/dashboard?tab=settings&unsubscribe=emails>`,
+                                'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+                            }
                         });
 
                         await emailTracker.recordCampaignSent(female.email, 'weekly_curated_matches', emailData.subject);

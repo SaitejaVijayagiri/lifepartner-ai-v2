@@ -92,12 +92,6 @@ export default async function SEODatingPage({ params }: PageProps) {
             {
                 "@type": "ListItem",
                 "position": 3,
-                "name": displayCategory,
-                "item": `https://www.lifepartnerai.in/dating/${category.toLowerCase()}`
-            },
-            {
-                "@type": "ListItem",
-                "position": 4,
                 "name": displayValue,
                 "item": `https://www.lifepartnerai.in/dating/${category.toLowerCase()}/${slug.toLowerCase()}`
             }

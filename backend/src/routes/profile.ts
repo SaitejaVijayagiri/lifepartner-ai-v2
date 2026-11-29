@@ -885,10 +885,9 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
 
         const meta: any = user.profiles?.metadata || {};
 
-        // Contact Info Logic: Only show if requester is Premium
-        // Mask details for free users AND guests
-        const isProtectedUser = user.email === 'saitejavijayagiri123@gmail.com';
-        const canViewContact = isRequesterPremium && !isProtectedUser && requesterId !== user.id; // Hide if protected (but they can view their own via /me)
+        // Contact Info Logic: Only mutually connected Premium matches may view contact details
+        const isMutuallyConnected = matchStatus === 'accepted' || matchStatus === 'connected';
+        const canViewContact = Boolean(isRequesterPremium && isMutuallyConnected && requesterId !== user.id);
 
         const contactInfo = canViewContact ? {
             email: user.email,
@@ -946,8 +945,8 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
             isPremium: user.is_premium,
             isVerified: isIdVerified,
             isIdVerified,
-            photoUrl: sanitizePhotoUrl(user.avatar_url, user.full_name || user.id),
-            avatar_url: sanitizePhotoUrl(user.avatar_url, user.full_name || user.id),
+            photoUrl: isBlurred ? '/avatar-fallback.svg' : sanitizePhotoUrl(user.avatar_url, user.full_name || user.id),
+            avatar_url: isBlurred ? null : sanitizePhotoUrl(user.avatar_url, user.full_name || user.id),
             location: {
                 city: meta?.location?.city || user.city || user.location_name || "",
                 district: meta?.location?.district || user.district || "",
@@ -967,8 +966,8 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
             height: meta.height || "",
             profession: meta.career?.profession || "",
             education: meta.career?.education || meta.career?.educationLevel || "",
-            photos: extractPhotosList(user.profiles, meta, user.avatar_url).map((url: string) => sanitizePhotoUrl(url, user.full_name || user.id)),
-            reels: meta.reels || [],
+            photos: isBlurred ? [] : extractPhotosList(user.profiles, meta, user.avatar_url).map((url: string) => sanitizePhotoUrl(url, user.full_name || user.id)),
+            reels: isBlurred ? [] : (meta.reels || []),
             total_gifts: 0,
             total_likes: user._count.matches_matches_user_b_idTousers || 0,
             // Explicit meta fields — NO blind ...meta spread (prevents location/country duplication)
@@ -1345,9 +1344,10 @@ router.put('/me', authenticateToken, async (req: any, res) => {
             savedStickers: savedStickers || undefined,
             interests: normalizedInterests,
             emergency_contact: emergencyContact || undefined,
-            photo_privacy: photo_privacy || photoPrivacy || rawMetadata?.photo_privacy || undefined,
+            photo_privacy: photo_privacy || photoPrivacy || rawMetadata?.photo_privacy || (!isDraftSave && finalGender?.toLowerCase() === 'female' && !existingMeta?.photo_privacy && !existingMeta?.photoPrivacy ? 'blurred_until_accept' : undefined),
             managed_by: managed_by || managedBy || rawMetadata?.managed_by || undefined,
             onboarding_completed: resolvedOnboardingCompleted,
+            profile_completed_tracked: Boolean(existingMeta?.profile_completed_tracked || (finalAge && finalGender)),
             age: finalAge || undefined,
             gender: finalGender || undefined,
             timezone: timezone || rawMetadata?.timezone || (location?.timezone || undefined)
@@ -1442,7 +1442,10 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                         where: {
                             user_id: userId,
                             type: 'REWARD',
-                            description: { contains: 'Welcome bonus' }
+                            OR: [
+                                { description: { contains: 'Welcome bonus' } },
+                                { description: { contains: 'Welcome Queen VIP bonus' } }
+                            ]
                         }
                     });
 
@@ -1469,9 +1472,11 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                     console.error("Welcome bonus processing error:", welcomeBonusErr.message);
                 }
 
-                // --- REFERRAL BONUS DEFERMENT LOGIC ---
-                // If the user just completed core onboarding (Age & Gender provided)
+                // --- PROFILE COMPLETION FUNNEL EVENT & REFERRAL BONUS DEFERMENT ---
                 if (finalAge && finalGender) {
+                    if (!existingMeta.profile_completed_tracked) {
+                        trackGrowthEvent('profile_completed', { userId, gender: finalGender }).catch(() => {});
+                    }
                     const currentUser = await tx.users.findUnique({
                         where: { id: userId },
                         select: { referred_by: true, id: true }
@@ -1487,25 +1492,36 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                         });
 
                         if (!existingBonus) {
-                            trackGrowthEvent('profile_completed', { userId: currentUser.id, gender: finalGender }).catch(() => {});
                             console.log(`🎉 Onboarding complete for User ${currentUser.id}. Minting Deferred Referral Coins...`);
 
                             try {
-                                // 1. Credit Referrer (+50 Coins)
-                                await tx.users.update({
-                                    where: { id: currentUser.referred_by },
-                                    data: { coins: { increment: 50 } }
-                                });
-                                await tx.transactions.create({
-                                    data: {
+                                const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+                                const referrerRewardsToday = await tx.transactions.count({
+                                    where: {
                                         user_id: currentUser.referred_by,
-                                        amount: 50,
                                         type: 'REFERRAL_REWARD',
-                                        status: 'SUCCESS',
-                                        description: 'Referral Bonus',
-                                        metadata: { referredUser: currentUser.id }
+                                        created_at: { gte: dayAgo }
                                     }
                                 });
+
+                                // Enforce max 10 paid referral rewards per 24h per referrer
+                                if (referrerRewardsToday < 10) {
+                                    // 1. Credit Referrer (+50 Coins)
+                                    await tx.users.update({
+                                        where: { id: currentUser.referred_by },
+                                        data: { coins: { increment: 50 } }
+                                    });
+                                    await tx.transactions.create({
+                                        data: {
+                                            user_id: currentUser.referred_by,
+                                            amount: 50,
+                                            type: 'REFERRAL_REWARD',
+                                            status: 'SUCCESS',
+                                            description: 'Referral Bonus',
+                                            metadata: { referredUser: currentUser.id }
+                                        }
+                                    });
+                                }
 
                                 // 2. Credit New User (+20 Coins)
                                 await tx.users.update({

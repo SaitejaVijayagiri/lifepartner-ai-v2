@@ -133,7 +133,10 @@ describe('Repeat-Report Auto-Quarantine & Women Cold-DM Guard', () => {
             expect(res.body.autoQuarantined).toBe(true);
             expect(prisma.users.update).toHaveBeenCalledWith({
                 where: { id: 'bad-user-1' },
-                data: { is_deactivated: true },
+                data: expect.objectContaining({
+                    is_deactivated: true,
+                    deactivated_until: expect.any(Date),
+                }),
             });
             expect(mockEmit).toHaveBeenCalledWith(
                 'admin:urgentAbuseAlert',

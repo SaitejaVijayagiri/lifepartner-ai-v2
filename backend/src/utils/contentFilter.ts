@@ -55,11 +55,17 @@ export function analyzeMessageSafety(text: string, options: ContentFilterOptions
         }
     }
 
+    let leadingBracketPrefix = '';
     if (
         coreText.startsWith('[IMAGE]') ||
         coreText.startsWith('[VIDEO]') ||
         coreText.startsWith('[AUDIO]') ||
-        coreText.startsWith('[STICKER]') ||
+        coreText.startsWith('[STICKER]')
+    ) {
+        return { sanitized: text, isFlagged: false, reasons: [] };
+    }
+
+    if (
         coreText.startsWith('[STORY_REPLY:') ||
         coreText.startsWith('[DATE_INVITE:') ||
         coreText.startsWith('[DATE_RESPONSE:') ||
@@ -69,7 +75,16 @@ export function analyzeMessageSafety(text: string, options: ContentFilterOptions
         coreText.startsWith('[GAME:') ||
         coreText.startsWith('[CALL:')
     ) {
-        return { sanitized: text, isFlagged: false, reasons: [] };
+        const endBracketIdx = text.indexOf(']', text.startsWith('[REPLY:') ? text.indexOf(']') + 1 : 0);
+        if (endBracketIdx === -1) {
+            return { sanitized: text, isFlagged: false, reasons: [] };
+        }
+        const remainder = text.substring(endBracketIdx + 1).trim();
+        if (!remainder) {
+            return { sanitized: text, isFlagged: false, reasons: [] };
+        }
+        leadingBracketPrefix = text.substring(0, endBracketIdx + 1) + ' ';
+        text = remainder;
     }
 
     let sanitized = text;
@@ -78,7 +93,7 @@ export function analyzeMessageSafety(text: string, options: ContentFilterOptions
     const urls: string[] = [];
     const urlPattern = /(?:https?:\/\/[^\s"'`<>]+|https?%3A%2F%2F[^\s"'`<>]+|data:(?:image|audio|video)\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+)/g;
     sanitized = sanitized.replace(urlPattern, (url) => {
-        const isOffPlatformDirect = /^(?:https?:\/\/)?(?:t\.me|telegram\.me|wa\.me|api\.whatsapp\.com|instagram\.com)\/[a-zA-Z0-9_+.\-]+/i.test(url);
+        const isOffPlatformDirect = /^(?:https?:\/\/)?(?:www\.)?(?:t\.me|telegram\.me|wa\.me|api\.whatsapp\.com|instagram\.com|snapchat\.com)\/[a-zA-Z0-9_+.\-]+/i.test(url);
         if (isOffPlatformDirect && !options.isPremium && !options.allowContact && !options.skipContactMasking) {
             return '[Hidden Contact - Upgrade to Share]';
         }
@@ -92,12 +107,12 @@ export function analyzeMessageSafety(text: string, options: ContentFilterOptions
         const emailRegex = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g;
         sanitized = sanitized.replace(emailRegex, '[Hidden Contact - Upgrade to Share]');
 
-        const directLinkRegex = /(?:https?:\/\/)?(?:t\.me|telegram\.me|wa\.me|api\.whatsapp\.com|instagram\.com)\/[a-zA-Z0-9_+.\-]+/gi;
+        const directLinkRegex = /(?:https?:\/\/)?(?:www\.)?(?:t\.me|telegram\.me|wa\.me|api\.whatsapp\.com|instagram\.com|snapchat\.com)\/[a-zA-Z0-9_+.\-]+/gi;
         sanitized = sanitized.replace(directLinkRegex, '[Hidden Contact - Upgrade to Share]');
 
         sanitized = sanitized.replace(/\B@[a-zA-Z0-9_.]{4,}\b/g, '[Hidden Contact - Upgrade to Share]');
 
-        const socialPrefixRegex = /\b(telegram|tg|whatsapp|insta|instagram)\s*(?:id|handle|username)?\s*[:=-]?\s*@?([a-zA-Z0-9_.]{3,})\b/gi;
+        const socialPrefixRegex = /\b(telegram|tg|whatsapp|insta|instagram|snapchat|snap)\s*(?:id|handle|username)?\s*[:=-]?\s*@?([a-zA-Z0-9_.]{3,})\b/gi;
         sanitized = sanitized.replace(socialPrefixRegex, (match, _platform, candidate) => {
             const cleanCandidate = (candidate || '').toLowerCase().trim();
             if (COMMON_CONVERSATIONAL_WORDS.has(cleanCandidate)) {
@@ -136,7 +151,7 @@ export function analyzeMessageSafety(text: string, options: ContentFilterOptions
     });
 
     return {
-        sanitized,
+        sanitized: leadingBracketPrefix ? `${leadingBracketPrefix}${sanitized}` : sanitized,
         isFlagged: reasons.size > 0,
         reasons: Array.from(reasons)
     };

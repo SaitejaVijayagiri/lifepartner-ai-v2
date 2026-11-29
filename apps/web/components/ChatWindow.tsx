@@ -288,7 +288,7 @@ const ChatSharedMediaCard = ({
                         <video src={effectiveVideoUrl} controls autoPlay playsInline className="w-full h-full object-contain bg-black" />
                     ) : resolvedYtId ? (
                         <iframe
-                            src={`https://www.youtube.com/embed/${resolvedYtId}?autoplay=1&enablejsapi=1&fs=1&origin=${encodeURIComponent(typeof window !== 'undefined' && window.location.origin.startsWith('http') && !window.location.origin.includes('localhost') ? window.location.origin : 'https://lifepartnerai.in')}&playsinline=1&rel=0`}
+                            src={`https://www.youtube.com/embed/${resolvedYtId}?autoplay=1&enablejsapi=1&fs=1&origin=${encodeURIComponent(typeof window !== 'undefined' && window.location.origin.startsWith('http') && !window.location.origin.includes('localhost') ? window.location.origin : 'https://www.lifepartnerai.in')}&playsinline=1&rel=0`}
                             className="w-full h-full border-0"
                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; webkitfullscreen; fullscreen"
                             allowFullScreen
@@ -3856,7 +3856,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                     </button>
                     <div className="w-full sm:max-w-4xl aspect-video bg-black rounded-none sm:rounded-2xl overflow-hidden shadow-[0_25px_60px_rgba(0,0,0,0.8)] border-0 sm:border sm:border-white/10" onClick={(e) => e.stopPropagation()}>
                         <iframe
-                            src={`https://www.youtube.com/embed/${fullscreenYoutubeId}?autoplay=1&enablejsapi=1&origin=${encodeURIComponent(typeof window !== 'undefined' && window.location.origin.startsWith('http') && !window.location.origin.includes('localhost') ? window.location.origin : 'https://lifepartnerai.in')}&playsinline=1&rel=0`}
+                            src={`https://www.youtube.com/embed/${fullscreenYoutubeId}?autoplay=1&enablejsapi=1&origin=${encodeURIComponent(typeof window !== 'undefined' && window.location.origin.startsWith('http') && !window.location.origin.includes('localhost') ? window.location.origin : 'https://www.lifepartnerai.in')}&playsinline=1&rel=0`}
                             className="w-full h-full border-0"
                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                             allowFullScreen

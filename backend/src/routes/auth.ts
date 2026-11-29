@@ -108,6 +108,15 @@ router.post('/register', async (req, res) => {
                 ? await bcrypt.compare(password, existingUser.password_hash)
                 : false;
 
+            if (existingUser.is_deactivated) {
+                try {
+                    const prof = await prisma.profiles.findUnique({ where: { user_id: existingUser.id }, select: { metadata: true } });
+                    if ((prof?.metadata as any)?.safety_quarantined) {
+                        return res.status(403).json({ error: "Your account has been suspended for safety review. Contact safety@lifepartnerai.in." });
+                    }
+                } catch {}
+            }
+
             // Self-Healing / Idempotent Retry Logic:
             // Only activate & log in an existing account when the submitted password matches the stored hash
             // (prevents unauthorized password overwrite on unverified accounts).
@@ -443,6 +452,10 @@ router.post('/login', async (req, res) => {
         }
 
         if (user.is_deactivated) {
+            const loginMeta = (user.profiles?.metadata as any) || {};
+            if (loginMeta.safety_quarantined) {
+                return res.status(403).json({ error: "Your account has been suspended for safety review. Contact safety@lifepartnerai.in." });
+            }
             console.log(`🔄 Reactivating deactivated user: ${user.email}`);
             await prisma.users.update({
                 where: { id: user.id },
@@ -746,7 +759,17 @@ function isClearlyFemaleName(name?: string | null): boolean {
 
 router.post('/google', async (req, res) => {
     try {
-        const { code, gender: pendingGender, age: pendingAge, intent: pendingIntent, country: pendingCountry } = req.body;
+        const {
+            code,
+            gender: pendingGender,
+            age: pendingAge,
+            intent: pendingIntent,
+            country: pendingCountry,
+            referralCode: rawRefCode,
+            referrer: rawReferrer,
+            utm_source: rawUtmSource,
+            utm_medium: rawUtmMedium
+        } = req.body;
         const parsedGoogleAge = pendingAge ? parseInt(String(pendingAge), 10) : undefined;
         const validGoogleAge = (parsedGoogleAge && !isNaN(parsedGoogleAge) && parsedGoogleAge >= 18 && parsedGoogleAge <= 99) ? parsedGoogleAge : undefined;
         const cleanGoogleGender = pendingGender
@@ -756,6 +779,7 @@ router.post('/google', async (req, res) => {
         const cleanGoogleCountry = (typeof pendingCountry === 'string' && pendingCountry.trim() && pendingCountry.trim() !== 'Worldwide')
             ? pendingCountry.trim()
             : undefined;
+        const cleanRefCode = rawRefCode ? String(rawRefCode).trim().toUpperCase() : '';
 
         const cleanGoogleClientId = process.env.GOOGLE_CLIENT_ID?.trim() || DEFAULT_GOOGLE_CLIENT_ID;
         const cleanGoogleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
@@ -828,6 +852,10 @@ router.post('/google', async (req, res) => {
             }
 
             if (user.is_deactivated) {
+                const existingProfCheck = await prisma.profiles.findUnique({ where: { user_id: user.id }, select: { metadata: true } });
+                if ((existingProfCheck?.metadata as any)?.safety_quarantined) {
+                    return res.status(403).json({ error: "Your account has been suspended for safety review. Contact safety@lifepartnerai.in." });
+                }
                 console.log(`🔄 Google Login: Reactactivating deactivated user - ${email}`);
                 await prisma.users.update({
                     where: { id: user.id },
@@ -901,6 +929,17 @@ router.post('/google', async (req, res) => {
             const isFemale = resolvedGender === 'Female';
 
             user = await prisma.$transaction(async (tx: any) => {
+                let referredByUserId: string | null = null;
+                if (cleanRefCode) {
+                    const referrerUser = await tx.users.findUnique({
+                        where: { referral_code: cleanRefCode },
+                        select: { id: true }
+                    });
+                    if (referrerUser) {
+                        referredByUserId = referrerUser.id;
+                        console.log(`🤝 [Google OAuth] Referred by: ${referredByUserId}`);
+                    }
+                }
                 const myReferralCode = await generateUniqueReferralCode(tx, name);
                 const newUser = await tx.users.create({
                     data: {
@@ -911,6 +950,7 @@ router.post('/google', async (req, res) => {
                         password_hash: 'google_auth_placeholder',
                         avatar_url: picture,
                         referral_code: myReferralCode,
+                        referred_by: referredByUserId,
                         gender: resolvedGender,
                         age: validGoogleAge || null,
                         ...(cleanGoogleCountry ? { location_name: cleanGoogleCountry } : {}),
@@ -952,7 +992,8 @@ router.post('/google', async (req, res) => {
                 userId: user!.id,
                 gender: (user as any).gender || googleMeta.gender || null,
                 country: cleanGoogleCountry || (user as any).location_name || null,
-                metadata: { method: 'google_oauth' }
+                trafficSource: parseTrafficSource(rawReferrer, rawUtmSource || (cleanRefCode ? 'referral' : undefined), rawUtmMedium),
+                metadata: { method: 'google_oauth', referred: Boolean((user as any).referred_by) }
             }).catch(() => {});
         }
         const googleHasAge = Boolean((user as any).age || googleMeta.age || googleMeta.dob);

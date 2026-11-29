@@ -47,16 +47,10 @@ export default function Footer() {
                 <div>
                     <h4 className="font-bold text-lg mb-4 text-gray-100">Connect</h4>
                     <div className="flex gap-4 mb-6">
-                        <a href="https://twitter.com" target="_blank" rel="noopener noreferrer" className="p-2 bg-gray-800 rounded-full hover:bg-indigo-600 transition-colors group">
-                            <Twitter size={20} className="text-gray-300 group-hover:text-white" />
-                        </a>
-                        <a href="https://www.instagram.com/lifepartnerai.in?utm_source=qr&igsh=MXVrdGhpeWd0ZHNkMw==" target="_blank" rel="noopener noreferrer" className="p-2 bg-gray-800 rounded-full hover:bg-pink-600 transition-colors group">
+                        <a href="https://www.instagram.com/lifepartnerai.in?utm_source=qr&igsh=MXVrdGhpeWd0ZHNkMw==" target="_blank" rel="noopener noreferrer" aria-label="LifePartner AI on Instagram" className="p-2 bg-gray-800 rounded-full hover:bg-pink-600 transition-colors group">
                             <Instagram size={20} className="text-gray-300 group-hover:text-white" />
                         </a>
-                        <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" className="p-2 bg-gray-800 rounded-full hover:bg-blue-600 transition-colors group">
-                            <Linkedin size={20} className="text-gray-300 group-hover:text-white" />
-                        </a>
-                        <a href="https://www.youtube.com/@lifepartnerai" target="_blank" rel="noopener noreferrer" className="p-2 bg-gray-800 rounded-full hover:bg-red-600 transition-colors group">
+                        <a href="https://www.youtube.com/@lifepartnerai" target="_blank" rel="noopener noreferrer" aria-label="LifePartner AI on YouTube" className="p-2 bg-gray-800 rounded-full hover:bg-red-600 transition-colors group">
                             <Youtube size={20} className="text-gray-300 group-hover:text-white" />
                         </a>
                     </div>

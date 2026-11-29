@@ -8,7 +8,7 @@ import { resolveUserTimezone, getUserLocalTime } from './timezoneHelper';
 
 const resendApiKey = process.env.RESEND_API_KEY;
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
-const FRONTEND_URL = process.env.FRONTEND_URL || 'https://lifepartnerai.in';
+const FRONTEND_URL = process.env.FRONTEND_URL || 'https://www.lifepartnerai.in';
 const FROM = process.env.EMAIL_FROM || 'LifePartner AI <hello@lifepartnerai.in>';
 
 // Maximum promotional reminder emails allowed per day (Strictly protects 90 emails for OTPs & transactional emails)
@@ -68,11 +68,11 @@ function generateProfileTeaserEmail(
         ${firstName}, someone just viewed your profile! 👀
       </h1>
       <p style="margin:0;font-size:15px;color:rgba(255,255,255,0.92);font-weight:400;">
-        A verified member in <strong>${loc}</strong> is interested in your bio & photos
+        Curated verified profiles in <strong>${loc}</strong> match your values &amp; preferences
       </p>
     </div>
 
-    <!-- Intriguing Teaser Profile Card -->
+    <!-- Curated Match Discovery Card -->
     <div style="padding:32px 24px;">
       <div style="background:#27272a;border-radius:20px;padding:24px;border:1px solid #3f3f46;text-align:center;margin-bottom:24px;">
         
@@ -82,11 +82,11 @@ function generateProfileTeaserEmail(
         </div>
 
         <div style="display:inline-block;padding:4px 12px;background:rgba(225,29,72,0.15);border:1px solid rgba(225,29,72,0.4);border-radius:12px;color:#fb7185;font-size:12px;font-weight:700;margin-bottom:8px;">
-          🔥 94% COMPATIBILITY MATCH
+          🛡️ VERIFIED MATCH DISCOVERY
         </div>
 
         <h3 style="margin:8px 0 4px 0;font-size:18px;color:#ffffff;font-weight:700;">
-          Verified ${oppositeLabel.replace('verified ', '').slice(0, -1)} • ${sampleAge} yrs
+          Verified ${oppositeLabel.toLowerCase().includes('women') ? 'Woman' : (oppositeLabel.toLowerCase().includes('men') ? 'Man' : 'Member')} • ${sampleAge}+ yrs
         </h3>
         <p style="margin:0 0 16px 0;font-size:14px;color:#a1a1aa;">
           📍 ${sampleLoc} &nbsp;•&nbsp; 💼 ${sampleJob}
@@ -94,28 +94,28 @@ function generateProfileTeaserEmail(
 
         <!-- Compatibility Badges -->
         <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-          <span style="display:inline-block;background:#3f3f46;color:#e4e4e7;padding:4px 10px;border-radius:8px;font-size:12px;margin:2px;">🛡️ 100% ID Verified</span>
-          <span style="display:inline-block;background:#3f3f46;color:#e4e4e7;padding:4px 10px;border-radius:8px;font-size:12px;margin:2px;">🏡 Family Values</span>
-          <span style="display:inline-block;background:#3f3f46;color:#e4e4e7;padding:4px 10px;border-radius:8px;font-size:12px;margin:2px;">✈️ Loves Travelling</span>
+          <span style="display:inline-block;background:#3f3f46;color:#e4e4e7;padding:4px 10px;border-radius:8px;font-size:12px;margin:2px;">🛡️ Selfie &amp; Profile Checked</span>
+          <span style="display:inline-block;background:#3f3f46;color:#e4e4e7;padding:4px 10px;border-radius:8px;font-size:12px;margin:2px;">🔒 Photos Privacy-Protected</span>
         </div>
       </div>
 
       <p style="font-size:15px;color:#d4d4d8;line-height:1.6;margin:0 0 24px 0;text-align:center;">
-        Don't leave them waiting on read! Log in to see who checked out your profile and discover what our AI found in common.
+        Log in to review your AI compatibility scores, partner values, and recent profile visitors at your own pace.
       </p>
 
       <!-- Action Button -->
       <div style="text-align:center;margin:28px 0 16px 0;">
         <a href="${FRONTEND_URL}/dashboard?tab=matches&utm_source=email&utm_campaign=profile_teaser"
            style="display:inline-block;padding:16px 42px;background:linear-gradient(135deg,#e11d48,#7c3aed);color:#ffffff;text-decoration:none;border-radius:50px;font-size:16px;font-weight:700;box-shadow:0 8px 25px rgba(225,29,72,0.35);letter-spacing:0.3px;">
-          See Who Viewed You →
+          Explore Your Matches →
         </a>
       </div>
     </div>
 
     <!-- Footer -->
     <div style="padding:18px 24px;text-align:center;background:#141417;border-top:1px solid #27272a;">
-      <p style="margin:0;font-size:12px;color:#71717a;">LifePartner AI · Finding your life partner, safely and smartly.</p>
+      <p style="margin:0 0 4px 0;font-size:12px;color:#71717a;">LifePartner AI · Women-first verified matchmaking.</p>
+      <p style="margin:0;font-size:11px;color:#52525b;">Prefer fewer emails? Reply or manage notifications from Settings.</p>
     </div>
 
   </div>
@@ -533,6 +533,10 @@ export async function runFemaleMatchesReminderCampaign() {
                         continue;
                     }
 
+                    if (meta.email_opt_out) {
+                        continue;
+                    }
+
                     if (meta.last_campaign_email_at) {
                         const lastEmailDate = new Date(meta.last_campaign_email_at);
                         if (now - lastEmailDate.getTime() < 5 * 24 * 60 * 60 * 1000) {
@@ -558,7 +562,7 @@ export async function runFemaleMatchesReminderCampaign() {
                             variantId = 'variant_teaser';
                             emailData = generateProfileTeaserEmail(firstName, userCity, oppositeLabel, {
                                 age: isMale ? 24 : 27,
-                                profession: isMale ? 'Software Professional' : 'Business Professional',
+                                profession: isMale ? 'Verified Professional' : 'Verified Career Match',
                                 city: userCity
                             });
                         }
@@ -569,7 +573,11 @@ export async function runFemaleMatchesReminderCampaign() {
                             from: FROM,
                             to: user.email,
                             subject: emailData.subject,
-                            html: emailData.html
+                            html: emailData.html,
+                            headers: {
+                                'List-Unsubscribe': `<${FRONTEND_URL}/dashboard?tab=settings&unsubscribe=emails>`,
+                                'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+                            }
                         });
 
                         await emailTracker.recordCampaignSent(user.email, variantId, emailData.subject);

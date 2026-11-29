@@ -153,7 +153,7 @@ export default function PublicMatchCard({
                     {/* Upper Identity */}
                     <div className="relative z-10 flex items-center gap-3 my-1">
                         <div className="relative shrink-0">
-                            <div className="w-13 h-13 rounded-full p-[2px] bg-gradient-to-tr from-amber-400 via-rose-500 to-purple-600 shadow-lg shadow-purple-950/50">
+                            <div className="w-[52px] h-[52px] rounded-full p-[2px] bg-gradient-to-tr from-amber-400 via-rose-500 to-purple-600 shadow-lg shadow-purple-950/50">
                                 <div className="w-11 h-11 rounded-full bg-[#121626] flex items-center justify-center">
                                     <span className="text-sm font-black text-transparent bg-clip-text bg-gradient-to-br from-amber-200 to-pink-200">
                                         {initials}

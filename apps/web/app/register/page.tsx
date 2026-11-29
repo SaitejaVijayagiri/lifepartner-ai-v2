@@ -25,7 +25,7 @@ function RegisterForm() {
     const intentParam = searchParams.get('intent') || 'matrimony';
     const isDating = intentParam.toLowerCase() === 'dating';
 
-    const [form, setForm] = useState({ full_name: '', email: '', password: '', referralCode: '', gender: '', age: '' });
+    const [form, setForm] = useState({ full_name: '', email: '', password: '', referralCode: '', gender: '', looking_for: searchParams.get('looking_for') || '', age: '' });
     const [loading, setLoading] = useState(false);
     const [activeTestimonial, setActiveTestimonial] = useState(0);
     const [showPassword, setShowPassword] = useState(false);
@@ -90,7 +90,7 @@ function RegisterForm() {
             return;
         }
         const pendingEmail = localStorage.getItem('pendingVerificationEmail');
-        if (pendingEmail) {
+        if (pendingEmail && searchParams.get('resume_otp') === '1') {
             setForm(prev => ({ ...prev, email: pendingEmail }));
             setShowOtp(true);
             if (localStorage.getItem('pendingVerificationJustDispatched') === 'true') {
@@ -174,7 +174,7 @@ function RegisterForm() {
                     full_name: trimmedName,
                     age: parsedAge,
                     gender: form.gender,
-                    intent: intentParam,
+                    intent: intentParam, utm_source: searchParams.get('utm_source') || localStorage.getItem('lp_utm_source') || undefined, utm_medium: searchParams.get('utm_medium') || localStorage.getItem('lp_utm_medium') || undefined, referrer: (typeof document !== 'undefined' ? document.referrer : '') || localStorage.getItem('lp_referrer') || undefined,
                     ...(savedCountry && savedCountry !== 'Worldwide' ? { location_name: savedCountry } : {}),
                     email: cleanEmail,
                     password: form.password.trim()
@@ -212,8 +212,8 @@ function RegisterForm() {
         } catch (err: any) {
             console.error("Registration Error", err);
             const errorMsg = err.message || "Registration failed. Please check your network or try again.";
-            if (errorMsg.includes("User already exists")) {
-                toast.error("An account with this email already exists.");
+            if (errorMsg.toLowerCase().includes("already exists") || errorMsg.toLowerCase().includes("already registered")) {
+                toast.error("An account with this email already exists — please Sign In instead.");
             } else {
                 toast.error(errorMsg);
             }
@@ -242,7 +242,9 @@ function RegisterForm() {
                     id: res.userId,
                     name: res.user?.name || savedName,
                     gender: savedGender,
-                    age: savedAge
+                    age: savedAge,
+                    is_premium: Boolean(res.user?.is_premium ?? (savedGender === 'Female')),
+                    onboarding_completed: false
                 }));
 
                 // Background sync to ensure profile has gender and age persisted
@@ -250,7 +252,9 @@ function RegisterForm() {
                     api.profile.updateProfile({
                         name: res.user?.name || savedName,
                         gender: savedGender,
-                        age: savedAge
+                        age: savedAge,
+                    is_premium: Boolean(res.user?.is_premium ?? (savedGender === 'Female')),
+                    onboarding_completed: false
                     }).catch(() => {});
                 } catch (_) {}
 
@@ -643,7 +647,7 @@ function RegisterForm() {
                                     localStorage.setItem('pendingUserAge', selectedAge);
                                 }
                                 const selectedCountry = localStorage.getItem('pendingUserCountry') || '';
-                                startGoogleOAuthFlow({ gender: selectedGender, age: selectedAge, intent: intentParam, country: selectedCountry });
+                                startGoogleOAuthFlow({ gender: selectedGender, looking_for: form.looking_for || (selectedGender === 'Female' ? 'Male' : 'Female'), age: selectedAge, intent: intentParam, country: selectedCountry, referralCode: form.referralCode });
                             }}
                             className="w-full flex items-center justify-center h-12 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800 transition-all group shadow-sm hover:shadow-md hover:border-gray-300 dark:hover:border-gray-600"
                         >

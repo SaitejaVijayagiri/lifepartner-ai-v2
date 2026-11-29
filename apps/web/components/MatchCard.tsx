@@ -260,7 +260,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
         const shareText = `✨ Check out ${displayName}${detailChips ? ` (${detailChips})` : ''} on LifePartner AI! ${scorePart}`.trim();
         const shareUrl = typeof window !== 'undefined'
             ? `${window.location.origin}/profile/${match.id}?utm_source=share&utm_medium=social&utm_campaign=matchcard_share`
-            : `https://lifepartnerai.in/profile/${match.id}`;
+            : `https://www.lifepartnerai.in/profile/${match.id}`;
 
         const shareData = {
             title: `${displayName} • LifePartner AI Profile`,

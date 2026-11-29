@@ -313,7 +313,7 @@ function detectCountry(req: Request, body: any): string {
     if (lang.includes('en-AU')) return 'AU';
     if (lang.includes('en-US')) return 'US';
 
-    return 'US';
+    return 'GLOBAL';
 }
 
 // Helper: Ensure site_views_counter & daily_site_analytics DB tables exist once per boot

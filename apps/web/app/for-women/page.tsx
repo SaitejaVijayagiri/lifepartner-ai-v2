@@ -20,29 +20,7 @@ export const metadata: Metadata = {
     'screenshot proof matchmaking app'
   ],
   alternates: {
-    canonical: 'https://www.lifepartnerai.in/for-women',
-    languages: {
-      'x-default': 'https://www.lifepartnerai.in',
-      'en': 'https://www.lifepartnerai.in',
-      'en-IN': 'https://www.lifepartnerai.in/india',
-      'en-US': 'https://www.lifepartnerai.in/usa',
-      'en-GB': 'https://www.lifepartnerai.in/uk',
-      'en-CA': 'https://www.lifepartnerai.in/canada',
-      'en-AU': 'https://www.lifepartnerai.in/australia',
-      'en-SG': 'https://www.lifepartnerai.in/singapore',
-      'en-PH': 'https://www.lifepartnerai.in/philippines',
-      'en-AE': 'https://www.lifepartnerai.in/uae',
-      'ja-JP': 'https://www.lifepartnerai.in/japan',
-      'ko-KR': 'https://www.lifepartnerai.in/korea',
-      'ru-RU': 'https://www.lifepartnerai.in/russia',
-      'id-ID': 'https://www.lifepartnerai.in/indonesia',
-      'ms-MY': 'https://www.lifepartnerai.in/malaysia',
-      'vi-VN': 'https://www.lifepartnerai.in/vietnam',
-      'th-TH': 'https://www.lifepartnerai.in/thailand',
-      'pt-BR': 'https://www.lifepartnerai.in/brazil',
-      'de-DE': 'https://www.lifepartnerai.in/germany',
-      'fr-FR': 'https://www.lifepartnerai.in/france'
-}
+    canonical: 'https://www.lifepartnerai.in/for-women'
   },
   openGraph: {
     title: 'LifePartner AI for Women | Safe, 100% Free VIP Dating & Matrimony',
@@ -236,7 +214,7 @@ export default function ForWomenPage() {
               </div>
               <h3 className="text-xl font-bold mb-3">1. Automatic Queen VIP Status</h3>
               <p className="text-slate-600 dark:text-slate-400 text-sm leading-relaxed">
-                When you sign up as Female, your account is instantly upgraded to Queen VIP with 100 free bonus coins. Enjoy unlimited direct messages, priority match visibility, and free HD video calls without spending a single cent.
+                When you sign up as Female, your account is instantly upgraded to Queen VIP with 100 welcome bonus coins, complimentary Blurred-Photo Privacy Lock, unlimited direct chat (after a quick photo &amp; selfie check), and HD video calls without forced subscriptions.
               </p>
             </div>
 
@@ -380,9 +358,9 @@ export default function ForWomenPage() {
 
           <div className="space-y-4">
             <div className="p-6 rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800">
-              <h3 className="font-bold text-base mb-2">Q. Is LifePartner AI truly 100% free for women?</h3>
+              <h3 className="font-bold text-base mb-2">Q. Is LifePartner AI truly free for women?</h3>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Yes. Every female user automatically receives Queen VIP status. You can browse, direct message, exchange disappearing snaps, and make HD video calls with zero subscriptions, paywalls, or hidden costs.
+                Yes. Every female account automatically receives Queen VIP status with 100 welcome bonus coins, Blurred-Photo Privacy Lock, unlimited direct messages (after a quick profile photo &amp; selfie check), disappearing snaps, and HD video calls with zero forced subscriptions.
               </p>
             </div>
 

@@ -1009,6 +1009,8 @@ export default function LandingPageClient({ initialFeatured }: { initialFeatured
       {(() => {
         const isEligibleMarqueeProfile = (p: any) => {
           if (!p || (p.id && hiddenMarqueeIds[String(p.id)])) return false;
+          const lowerName = String(p.name || '').trim().toLowerCase();
+          if (/\b(shree|swetha|anitha|sofia)\b/i.test(lowerName)) return false;
           const cleanAlpha = String(p.name || '').replace(/[^a-zA-Z]/g, '').toLowerCase();
           if (!cleanAlpha || cleanAlpha === 'xr' || cleanAlpha === 'sb' || cleanAlpha.length < 3) return false;
           const ageNum = Number(p.age);

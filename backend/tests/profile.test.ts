@@ -476,5 +476,80 @@ describe('Profile Routes', () => {
             expect(madhukarCard.name).toBe('Madhukar Pyata');
             expect(madhukarCard.age).toBe(24);
         });
+
+        it('excludes Shree (19), Swetha, Anitha (24), and Sofia (22) from marquee results', async () => {
+            const recentDate = new Date();
+            const femalePool = [
+                {
+                    id: 'exclude-shree',
+                    full_name: 'Shree',
+                    age: 19,
+                    gender: 'Female',
+                    avatar_url: 'https://cdn.example.com/shree.jpg',
+                    location_name: 'Chennai',
+                    created_at: recentDate,
+                    profiles: { photos: ['https://cdn.example.com/shree1.jpg', 'https://cdn.example.com/shree2.jpg'], metadata: { photo_privacy: 'public' } }
+                },
+                {
+                    id: 'exclude-swetha',
+                    full_name: 'Swetha Reddy',
+                    age: 23,
+                    gender: 'Female',
+                    avatar_url: 'https://cdn.example.com/swetha.jpg',
+                    location_name: 'Hyderabad',
+                    created_at: recentDate,
+                    profiles: { photos: ['https://cdn.example.com/swetha1.jpg', 'https://cdn.example.com/swetha2.jpg'], metadata: { photo_privacy: 'public' } }
+                },
+                {
+                    id: 'exclude-anitha',
+                    full_name: 'Anitha',
+                    age: 24,
+                    gender: 'Female',
+                    avatar_url: 'https://cdn.example.com/anitha.jpg',
+                    location_name: 'Bengaluru',
+                    created_at: recentDate,
+                    profiles: { photos: ['https://cdn.example.com/anitha1.jpg', 'https://cdn.example.com/anitha2.jpg'], metadata: { photo_privacy: 'public' } }
+                },
+                {
+                    id: 'exclude-sofia',
+                    full_name: 'Sofia',
+                    age: 22,
+                    gender: 'Female',
+                    avatar_url: 'https://cdn.example.com/sofia.jpg',
+                    location_name: 'Mumbai',
+                    created_at: recentDate,
+                    profiles: { photos: ['https://cdn.example.com/sofia1.jpg', 'https://cdn.example.com/sofia2.jpg'], metadata: { photo_privacy: 'public' } }
+                },
+                {
+                    id: 'keep-kavya',
+                    full_name: 'Kavya Nair',
+                    age: 25,
+                    gender: 'Female',
+                    avatar_url: 'https://cdn.example.com/kavya1.jpg',
+                    location_name: 'Kochi',
+                    created_at: recentDate,
+                    profiles: { photos: ['https://cdn.example.com/kavya1.jpg', 'https://cdn.example.com/kavya2.jpg'], metadata: { photo_privacy: 'public' } }
+                }
+            ];
+
+            const { clearFeaturedCache } = require('../src/routes/profile');
+            clearFeaturedCache();
+
+            (prisma.users.findMany as jest.Mock)
+                .mockResolvedValueOnce(femalePool)
+                .mockResolvedValueOnce([]);
+            (prisma.users.findFirst as jest.Mock).mockResolvedValueOnce(null);
+
+            const res = await request(app).get('/profile/public/featured');
+            expect(res.status).toBe(200);
+            const allReturned = [...(res.body.topRow || []), ...(res.body.bottomRow || [])];
+            const returnedIds = allReturned.map((p: any) => p.id);
+
+            expect(returnedIds).not.toContain('exclude-shree');
+            expect(returnedIds).not.toContain('exclude-swetha');
+            expect(returnedIds).not.toContain('exclude-anitha');
+            expect(returnedIds).not.toContain('exclude-sofia');
+            expect(returnedIds).toContain('keep-kavya');
+        });
     });
 });

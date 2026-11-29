@@ -109,11 +109,13 @@ export default function PublicMatchCard({
         return () => clearInterval(interval);
     }, [photos.length, isHovered, hasUploadedPhoto]);
 
+    const lowerDisplayName = displayName.trim().toLowerCase();
     const cleanNameAlpha = displayName.replace(/[^a-zA-Z]/g, '').toLowerCase();
     const isBlockedPlaceholderMember =
         cleanNameAlpha === 'xr' ||
         cleanNameAlpha === 'sb' ||
-        cleanNameAlpha.length < 3;
+        cleanNameAlpha.length < 3 ||
+        /\b(shree|swetha|anitha|sofia)\b/i.test(lowerDisplayName);
 
     if (
         isBlockedPlaceholderMember ||

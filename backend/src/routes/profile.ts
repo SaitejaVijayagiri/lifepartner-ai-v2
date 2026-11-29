@@ -536,6 +536,10 @@ router.get('/public/featured', async (req, res) => {
         const excludeConditions = [
             { full_name: { contains: 'archana', mode: 'insensitive' as const } },
             { full_name: { contains: 'archna', mode: 'insensitive' as const } },
+            { full_name: { contains: 'shree', mode: 'insensitive' as const } },
+            { full_name: { contains: 'swetha', mode: 'insensitive' as const } },
+            { full_name: { contains: 'anitha', mode: 'insensitive' as const } },
+            { full_name: { contains: 'sofia', mode: 'insensitive' as const } },
             { full_name: { equals: 'sb', mode: 'insensitive' as const } },
             { full_name: { equals: 'xr', mode: 'insensitive' as const } },
             { full_name: { startsWith: 'xr ', mode: 'insensitive' as const } },
@@ -637,7 +641,7 @@ router.get('/public/featured', async (req, res) => {
             'g.k.': 'Giridhar Kumar',
         };
         const blockedFirstNames = new Set([
-            'xr', 'sb', 'test', 'demo', 'admin', 'user', 'guest', 'member', 'unknown', 'fake', 'asdf', 'qwer'
+            'xr', 'sb', 'shree', 'swetha', 'anitha', 'sofia', 'test', 'demo', 'admin', 'user', 'guest', 'member', 'unknown', 'fake', 'asdf', 'qwer'
         ]);
         const countryOverrideMap: Record<string, string> = {
             'hamoudi': 'Indonesia',

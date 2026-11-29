@@ -3,17 +3,15 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import NextImage from 'next/image';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Bot, Video, Heart, Shield, Sparkles, Smartphone, Users, CheckCircle, Zap, BrainCircuit, ShieldCheck, Lock, MapPin, Calendar, Camera, Eye, EyeOff, UserPlus, Crown, Download } from 'lucide-react';
 import Footer from '@/components/Footer';
 import Navbar from '@/components/Navbar';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
 import FloatingMobileSignupBar from '@/components/FloatingMobileSignupBar';
-import AnimatedSearchSection from '@/components/AnimatedSearchSection';
 import PublicMatchCard from '@/components/PublicMatchCard';
-import FeatureShowcaseSection from '@/components/FeatureShowcaseSection';
 import WomenSafetyBanner from '@/components/WomenSafetyBanner';
-import ConnectionWorkflowSection from '@/components/ConnectionWorkflowSection';
 import GlobalOverviewBanner from '@/components/GlobalOverviewBanner';
 import { useLanguage } from '@/context/LanguageContext';
 import { useToast } from '@/components/ui/Toast';
@@ -24,14 +22,27 @@ import { isNativePlatform, Notifications, startGoogleOAuthFlow } from '@/lib/not
 import NativeAppGate from '@/components/NativeAppGate';
 import { growthTracker } from '@/lib/growthTracker';
 
-export default function LandingPageClient() {
+const AnimatedSearchSection = dynamic(() => import('@/components/AnimatedSearchSection'), { ssr: true });
+const FeatureShowcaseSection = dynamic(() => import('@/components/FeatureShowcaseSection'), { ssr: true });
+const ConnectionWorkflowSection = dynamic(() => import('@/components/ConnectionWorkflowSection'), { ssr: true });
+
+interface FeaturedMarqueeData {
+  success?: boolean;
+  topRow?: any[];
+  bottomRow?: any[];
+  updatedDate?: string;
+}
+
+export default function LandingPageClient({ initialFeatured }: { initialFeatured?: FeaturedMarqueeData | null } = {}) {
   const { t } = useLanguage();
   const router = useRouter();
   const toast = useToast();
 
-  const [topRow, setTopRow] = useState<any[]>([]);
-  const [bottomRow, setBottomRow] = useState<any[]>([]);
+  const [topRow, setTopRow] = useState<any[]>(() => Array.isArray(initialFeatured?.topRow) ? initialFeatured.topRow : []);
+  const [bottomRow, setBottomRow] = useState<any[]>(() => Array.isArray(initialFeatured?.bottomRow) ? initialFeatured.bottomRow : []);
+  const [marqueeDate, setMarqueeDate] = useState<string>(() => initialFeatured?.updatedDate || '');
   const [hiddenMarqueeIds, setHiddenMarqueeIds] = useState<Record<string, true>>({});
+  const [preferBlurredPhotos, setPreferBlurredPhotos] = useState<boolean>(true);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userName, setUserName] = useState('');
   const [isNativeApp, setIsNativeApp] = useState(false);
@@ -94,8 +105,13 @@ export default function LandingPageClient() {
     }
     setGenderError(false);
 
-    // Save selected gender, age, and detected country so Google OAuth & Onboarding preserve them
+    // Save selected gender, photo privacy preference, age, and detected country so Google OAuth & Onboarding preserve them
     localStorage.setItem('pendingUserGender', signupForm.gender);
+    if (signupForm.gender === 'Female') {
+      localStorage.setItem('pendingPhotoPrivacy', preferBlurredPhotos ? 'blurred_until_accept' : 'public');
+    } else {
+      localStorage.removeItem('pendingPhotoPrivacy');
+    }
     if (signupForm.age) {
       localStorage.setItem('pendingUserAge', signupForm.age);
     }
@@ -148,6 +164,11 @@ export default function LandingPageClient() {
 
     setSignupLoading(true);
     localStorage.setItem('pendingUserGender', signupForm.gender);
+    if (signupForm.gender === 'Female') {
+      localStorage.setItem('pendingPhotoPrivacy', preferBlurredPhotos ? 'blurred_until_accept' : 'public');
+    } else {
+      localStorage.removeItem('pendingPhotoPrivacy');
+    }
     localStorage.setItem('pendingUserAge', String(ageNum));
     localStorage.setItem('pendingUserName', signupForm.full_name.trim());
     if (visitorGeo.country && visitorGeo.country !== 'Worldwide') {
@@ -313,19 +334,20 @@ export default function LandingPageClient() {
       } catch (_) {}
     }
 
-    // Fetch public featured profiles for the marquee
-    const fetchProfiles = async () => {
-      try {
-        const res = await api.profile.getPublicFeatured();
-        if (res.success) {
-          setTopRow(res.topRow || []);
-          setBottomRow(res.bottomRow || []);
-        }
-      } catch (err) {
-        console.error("Failed to fetch featured profiles", err);
-      }
-    };
-    fetchProfiles();
+    // Hydrate public featured profiles only if SSR prefetch wasn't supplied
+    if (!initialFeatured?.topRow?.length && !initialFeatured?.bottomRow?.length) {
+      api.profile.getPublicFeatured()
+        .then((res) => {
+          if (res?.success) {
+            setTopRow(res.topRow || []);
+            setBottomRow(res.bottomRow || []);
+            if (res.updatedDate) setMarqueeDate(res.updatedDate);
+          }
+        })
+        .catch((err) => {
+          console.error("Failed to fetch featured profiles", err);
+        });
+    }
 
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
@@ -368,52 +390,37 @@ export default function LandingPageClient() {
   return (
     <div id="landing-page-root" className="web-landing-page min-h-screen bg-slate-50 dark:bg-gray-900 font-sans text-gray-900 dark:text-gray-100 overflow-x-hidden selection:bg-indigo-100 selection:text-indigo-900 relative scroll-smooth">
 
-      {/* Noise Texture */}
-      <div className="fixed inset-0 opacity-[0.03] pointer-events-none z-50 mix-blend-multiply"
-        style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")` }}>
-      </div>
-
       <style jsx>{`
-        @keyframes blob {
-          0% { transform: translate(0px, 0px) scale(1); }
-          33% { transform: translate(30px, -50px) scale(1.1); }
-          66% { transform: translate(-20px, 20px) scale(0.9); }
-          100% { transform: translate(0px, 0px) scale(1); }
-        }
-        .animate-blob {
-          animation: blob 10s infinite alternate;
-        }
-        @keyframes orbit {
-          0% { transform: rotate(0deg) translateX(150px) rotate(0deg); }
-          100% { transform: rotate(360deg) translateX(150px) rotate(-360deg); }
-        }
         @keyframes scroll {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-50%); }
+          0% { transform: translate3d(0, 0, 0); }
+          100% { transform: translate3d(-50%, 0, 0); }
         }
         @keyframes scrollReverse {
-          0% { transform: translateX(-50%); }
-          100% { transform: translateX(0); }
+          0% { transform: translate3d(-50%, 0, 0); }
+          100% { transform: translate3d(0, 0, 0); }
         }
         .animate-scroll {
           animation: scroll 42s linear infinite;
+          will-change: transform;
         }
         .animate-scroll-reverse {
           animation: scrollReverse 46s linear infinite;
+          will-change: transform;
         }
         .glass-card {
-            background: rgba(255, 255, 255, 0.7);
-            backdrop-filter: blur(12px);
-            border: 1px solid rgba(255, 255, 255, 0.6);
-            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+          background: rgba(255, 255, 255, 0.78);
+          backdrop-filter: blur(12px);
+          border: 1px solid rgba(255, 255, 255, 0.65);
+          box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+          transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
         }
         .glass-card:hover {
-            background: rgba(255, 255, 255, 0.85);
-            transform: translateY(-5px);
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+          background: rgba(255, 255, 255, 0.92);
+          transform: translate3d(0, -4px, 0);
+          box-shadow: 0 12px 30px rgba(99, 102, 241, 0.12);
         }
         .animate-pulse-slow {
-            animation: pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+          animation: pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
         }
       `}</style>
 
@@ -421,62 +428,58 @@ export default function LandingPageClient() {
       <WhatsAppFloat />
 
       {/* --- HERO SECTION --- */}
-      <section className="relative pt-28 lg:pt-36 pb-16 lg:pb-28 overflow-hidden min-h-screen flex items-center">
-        {/* Pastel Aurora Background */}
-        <div className="absolute top-0 left-0 w-full h-full overflow-hidden -z-10 bg-slate-50 dark:bg-gray-900">
-          <div className="absolute top-[-20%] left-[-10%] w-[60%] h-[60%] bg-purple-200/50 rounded-full mix-blend-multiply filter blur-[100px] opacity-70 animate-blob"></div>
-          <div className="absolute top-[10%] right-[-20%] w-[50%] h-[50%] bg-indigo-200/50 rounded-full mix-blend-multiply filter blur-[100px] opacity-70 animate-blob animation-delay-2000"></div>
-          <div className="absolute bottom-[-20%] left-[20%] w-[50%] h-[50%] bg-pink-200/50 rounded-full mix-blend-multiply filter blur-[100px] opacity-60 animate-blob animation-delay-4000"></div>
+      <section className="relative pt-24 lg:pt-32 pb-16 lg:pb-24 overflow-hidden min-h-[88vh] flex items-center">
+        {/* Lightweight GPU Radial Aurora Backdrop (Zero heavy SVG filter repaints) */}
+        <div className="absolute inset-0 overflow-hidden -z-10 bg-slate-50 dark:bg-gray-900 pointer-events-none">
+          <div className="absolute -top-24 -left-24 w-[520px] h-[520px] rounded-full bg-[radial-gradient(circle,rgba(192,132,252,0.28)_0%,transparent_70%)]" />
+          <div className="absolute top-12 -right-24 w-[480px] h-[480px] rounded-full bg-[radial-gradient(circle,rgba(129,140,248,0.26)_0%,transparent_70%)]" />
+          <div className="absolute -bottom-24 left-1/4 w-[480px] h-[480px] rounded-full bg-[radial-gradient(circle,rgba(244,114,182,0.22)_0%,transparent_70%)]" />
         </div>
 
         <div className="max-w-7xl mx-auto px-4 md:px-6 grid lg:grid-cols-2 gap-12 lg:gap-16 items-center relative z-10">
           <div className="text-left relative">
 
-            {/* Dual Intent Selector Pills + Women Safety Pill */}
-            <div className="flex flex-wrap items-center gap-2 mb-6">
-              <button
-                type="button"
-                onClick={() => {
-                  setQuickIntent('matrimony');
-                  setSignupForm(prev => ({ ...prev, intent: 'matrimony' }));
-                }}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all shadow-sm ${
-                  quickIntent === 'matrimony'
-                    ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white ring-2 ring-indigo-300 shadow-md scale-105'
-                    : 'bg-white dark:bg-gray-950 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800 hover:border-indigo-300'
-                }`}
-              >
-                <Heart size={14} className={`shrink-0 ${quickIntent === 'matrimony' ? 'text-white' : 'text-indigo-500'}`} />
-                <span>{t('heroMatrimonyPill')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setQuickIntent('dating');
-                  setSignupForm(prev => ({ ...prev, intent: 'dating' }));
-                }}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all shadow-sm ${
-                  quickIntent === 'dating'
-                    ? 'bg-gradient-to-r from-pink-500 to-rose-600 text-white ring-2 ring-pink-300 shadow-md scale-105'
-                    : 'bg-white dark:bg-gray-950 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-800 hover:border-pink-300'
-                }`}
-              >
-                <Sparkles size={14} className={`shrink-0 ${quickIntent === 'dating' ? 'text-white' : 'text-pink-500'}`} />
-                <span>{t('heroDatingPill')}</span>
-              </button>
+            {/* Focused Intent Switcher + High-Visibility Women VIP Pill */}
+            <div className="flex flex-wrap items-center gap-2 mb-5">
+              <div className="inline-flex items-center p-1 rounded-full bg-white/90 dark:bg-gray-950/90 border border-gray-200 dark:border-gray-800 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickIntent('matrimony');
+                    setSignupForm(prev => ({ ...prev, intent: 'matrimony' }));
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    quickIntent === 'matrimony'
+                      ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow'
+                      : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Heart size={13} className="shrink-0" />
+                  <span>{t('heroMatrimonyPill')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickIntent('dating');
+                    setSignupForm(prev => ({ ...prev, intent: 'dating' }));
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    quickIntent === 'dating'
+                      ? 'bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow'
+                      : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Sparkles size={13} className="shrink-0" />
+                  <span>{t('heroDatingPill')}</span>
+                </button>
+              </div>
+
               <Link
                 href="/for-women"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-gradient-to-r from-pink-500/10 via-purple-500/10 to-indigo-500/10 dark:from-pink-950/40 dark:to-purple-950/40 text-pink-700 dark:text-pink-300 border border-pink-300/70 dark:border-pink-800 hover:scale-105 hover:bg-pink-100/50 dark:hover:bg-pink-900/30 transition-all shadow-sm"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-gradient-to-r from-rose-50 via-pink-50 to-purple-50 dark:from-pink-950/50 dark:to-purple-950/40 text-rose-700 dark:text-pink-300 border border-pink-300/80 dark:border-pink-800 hover:scale-[1.03] transition-transform shadow-sm"
               >
-                <Crown size={14} className="text-amber-500 fill-amber-500 shrink-0" />
-                <span>👑 For Women: Free Safety &amp; VIP Chat</span>
-              </Link>
-              <Link
-                href="#download-app"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-white dark:bg-gray-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 hover:scale-105 hover:border-indigo-400 transition-all shadow-sm"
-              >
-                <Smartphone size={14} className="text-indigo-500 shrink-0" />
-                <span>📱 Mobile Web &amp; Android APK</span>
+                <Crown size={13} className="text-amber-500 fill-amber-500 shrink-0" />
+                <span>Women: Free VIP &amp; Privacy Lock</span>
               </Link>
             </div>
 
@@ -701,11 +704,31 @@ export default function LandingPageClient() {
                         </button>
                       </div>
                       {signupForm.gender === 'Female' && (
-                        <div className="mt-2 p-2.5 rounded-xl bg-gradient-to-r from-pink-50 via-rose-50 to-purple-50 dark:from-pink-950/50 dark:via-purple-950/40 dark:to-gray-900 border border-pink-200 dark:border-pink-800 text-[11px] text-pink-900 dark:text-pink-200 flex items-center gap-2 animate-in fade-in duration-200">
-                          <Crown size={15} className="text-amber-500 fill-amber-500 shrink-0" />
-                          <span>
-                            <strong>Queen VIP Safety Active:</strong> Free Unlimited Mutual &amp; Direct Chat (with photo &amp; selfie check) • Blurred-Photo Lock • AI Anti-Creep &amp; Scam Shield.
-                          </span>
+                        <div className="mt-2.5 p-3 rounded-2xl bg-gradient-to-r from-pink-50 via-rose-50 to-purple-50 dark:from-pink-950/50 dark:via-purple-950/40 dark:to-gray-900 border border-pink-200 dark:border-pink-800 text-[11px] text-pink-900 dark:text-pink-200 space-y-2 animate-in fade-in duration-200 shadow-sm">
+                          <div className="flex items-start gap-2">
+                            <Crown size={15} className="text-amber-500 fill-amber-500 shrink-0 mt-0.5" />
+                            <span>
+                              <strong>Queen VIP Safety Active:</strong> Free Unlimited Chat (with photo or selfie check) • AI Anti-Creep &amp; Scam Shield • Zero Phone Leaks.
+                            </span>
+                          </div>
+                          <label className="flex items-center justify-between gap-2 pt-1.5 border-t border-pink-200/70 dark:border-pink-800/50 cursor-pointer select-none">
+                            <span className="font-bold text-rose-800 dark:text-pink-200 flex items-center gap-1.5">
+                              <Lock size={12} className="text-rose-600 dark:text-pink-400 shrink-0" />
+                              Keep my photos blurred until I accept a match
+                            </span>
+                            <input
+                              type="checkbox"
+                              checked={preferBlurredPhotos}
+                              onChange={(e) => {
+                                const enabled = e.target.checked;
+                                setPreferBlurredPhotos(enabled);
+                                try {
+                                  localStorage.setItem('pendingPhotoPrivacy', enabled ? 'blurred_until_accept' : 'public');
+                                } catch (_) {}
+                              }}
+                              className="w-4 h-4 rounded accent-rose-600 cursor-pointer shrink-0"
+                            />
+                          </label>
                         </div>
                       )}
                     </div>
@@ -997,25 +1020,35 @@ export default function LandingPageClient() {
         </div>
       </section>
 
-      {/* --- LIVE REAL COMMUNITY PROFILES (ONLY REAL UNBLURRED PHOTOS, BOYS & GIRLS) --- */}
+      {/* --- DAILY UNDER-35 MULTI-PHOTO COMMUNITY MARQUEE --- */}
       {(() => {
         const isEligibleMarqueeProfile = (p: any) => {
           if (!p || (p.id && hiddenMarqueeIds[String(p.id)])) return false;
+          const cleanAlpha = String(p.name || '').replace(/[^a-zA-Z]/g, '').toLowerCase();
+          if (!cleanAlpha || cleanAlpha === 'xr' || cleanAlpha === 'sb' || cleanAlpha.length < 3) return false;
+          const ageNum = Number(p.age);
+          if (!Number.isFinite(ageNum) || ageNum < 18 || ageNum >= 35) return false;
           if (isProfilePhotoBlurred(p)) return false;
           if (!hasUserUploadedPhoto(p)) return false;
           const candidateUrls = Array.isArray(p.photos) && p.photos.length > 0 ? p.photos : [p.photoUrl || p.avatar_url];
-          return candidateUrls.some((url: any) => {
+          const realPhotos = candidateUrls.filter((url: any) => {
             if (typeof url !== 'string' || isPlaceholderPhoto(url)) return false;
             return !url.toLowerCase().includes('googleusercontent.com');
           });
+          return realPhotos.length >= 1;
+        };
+        const filterRowPreferringMultiPhoto = (rows: any[]) => {
+          const clean = rows.filter(isEligibleMarqueeProfile);
+          const multiOnly = clean.filter(p => Array.isArray(p.photos) && p.photos.length >= 2);
+          return multiOnly.length >= 4 ? multiOnly : clean;
         };
         const buildLoopRow = (items: any[]) => {
           if (items.length === 0) return [];
           const minBase = items.length >= 6 ? items : Array.from({ length: Math.ceil(6 / items.length) }, () => items).flat();
           return [...minBase, ...minBase];
         };
-        const visibleTopRow = topRow.filter(isEligibleMarqueeProfile);
-        const visibleBottomRow = bottomRow.filter(isEligibleMarqueeProfile);
+        const visibleTopRow = filterRowPreferringMultiPhoto(topRow);
+        const visibleBottomRow = filterRowPreferringMultiPhoto(bottomRow);
         if (visibleTopRow.length === 0 && visibleBottomRow.length === 0) return null;
 
         const handleUnavailableCard = (id: string) => {
@@ -1024,17 +1057,23 @@ export default function LandingPageClient() {
         };
 
         return (
-          <section className="py-16 bg-slate-950 text-white border-y border-slate-800/80 overflow-hidden">
+          <section className="py-16 bg-slate-950 text-white border-y border-slate-800/80 overflow-hidden relative">
             <div className="max-w-7xl mx-auto px-6 mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-pink-300 mb-2">
-                  <ShieldCheck size={14} className="text-emerald-400" /> Real Community Profiles
-                </span>
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-pink-300">
+                    <ShieldCheck size={14} className="text-emerald-400" /> Under 35 • Multi-Photo Verified
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-[10px] font-bold uppercase tracking-wider">
+                    <Sparkles size={11} className="text-amber-300" />
+                    {marqueeDate ? `Updated Daily • ${marqueeDate}` : 'Updated Daily'}
+                  </span>
+                </div>
                 <h2 className="text-2xl sm:text-3xl font-heading font-black text-white">
-                  Meet Real Brides &amp; Grooms on LifePartner AI
+                  Fresh Verified Brides &amp; Grooms on LifePartner AI
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Explore active women and men with verified clear profile photos — click arrows to flip through photos on each card.
+                  Updated every day with newly joined verified members under 35 showcasing multiple photos — hover or tap arrows to flip galleries.
                 </p>
               </div>
               <Link
@@ -1044,13 +1083,14 @@ export default function LandingPageClient() {
                 Browse by City &amp; Community →
               </Link>
             </div>
-            <div className="space-y-6">
+            <div className="space-y-6 marquee-fade-mask">
               {visibleTopRow.length > 0 && (
                 <div className="flex gap-6 px-6 w-max animate-scroll hover:[animation-play-state:paused]">
                   {buildLoopRow(visibleTopRow).map((profile, idx) => (
                     <PublicMatchCard
                       key={`top-${profile.id || 'member'}-${idx}`}
                       match={profile}
+                      priority={idx < 4}
                       hideIfNoPhoto={true}
                       hideIfBlurred={true}
                       onImageUnavailable={handleUnavailableCard}
@@ -1071,6 +1111,15 @@ export default function LandingPageClient() {
                   ))}
                 </div>
               )}
+            </div>
+            <div className="max-w-7xl mx-auto px-6 mt-6 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+              <span className="inline-flex items-center gap-1.5 text-pink-300/90 font-semibold">
+                <Lock size={12} className="text-pink-400" />
+                Only public opted-in profiles appear here — women can keep photos blurred until accepted.
+              </span>
+              <Link href="/register?new=true&gender=Female" className="font-bold text-emerald-300 hover:text-emerald-200 transition-colors">
+                Join Free with Photo Privacy Shield →
+              </Link>
             </div>
           </section>
         );

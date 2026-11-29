@@ -3,6 +3,27 @@ import { headers } from 'next/headers';
 import LandingPageClient from '@/components/LandingPageClient';
 import NativeAppGate from '@/components/NativeAppGate';
 
+const BACKEND_PUBLIC_API =
+  process.env.NEXT_PUBLIC_API_URL ||
+  'https://lifepartner-backend-295663053086.asia-south1.run.app';
+
+async function fetchInitialFeaturedProfiles() {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1200);
+    const res = await fetch(`${BACKEND_PUBLIC_API}/profile/public/featured`, {
+      next: { revalidate: 120 },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.success ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 // 1. GENERATE METADATA FOR GLOBAL BROWSER RANKINGS (Server Side)
 export const metadata: Metadata = {
   title: 'LifePartner AI | Privacy-First Free Matrimony & Women-Safe Matchmaking',
@@ -72,7 +93,7 @@ export const metadata: Metadata = {
   }
 };
 
-export default function LandingPage({
+export default async function LandingPage({
   searchParams
 }: {
   searchParams?: { [key: string]: string | string[] | undefined };
@@ -90,6 +111,8 @@ export default function LandingPage({
   if (isNativeApp) {
     return <NativeAppGate />;
   }
+
+  const initialFeatured = await fetchInitialFeaturedProfiles();
 
   // Structured Data for Search Crawlers
   const jsonLdOrg = {
@@ -299,7 +322,7 @@ export default function LandingPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdFaq) }}
       />
-      <LandingPageClient />
+      <LandingPageClient initialFeatured={initialFeatured} />
     </>
   );
 }

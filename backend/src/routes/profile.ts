@@ -504,18 +504,32 @@ router.get('/me', authenticateToken, async (req: any, res) => {
     }
 });
 
-let featuredCache: { data: any, timestamp: number } | null = null;
+let featuredCache: { data: any; timestamp: number; dateKey: string } | null = null;
 
 export const clearFeaturedCache = () => {
     featuredCache = null;
 };
 
-// Get Featured Public Profiles (For Landing Page - Balanced Boys & Girls, Multi-Photo First)
+const getDailyISTDateKey = (nowMs = Date.now()): string => {
+    return new Date(nowMs + 330 * 60 * 1000).toISOString().slice(0, 10);
+};
+
+const deterministicDailyHash = (input: string): number => {
+    let hash = 2166136261;
+    for (let i = 0; i < input.length; i++) {
+        hash ^= input.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+};
+
+// Get Featured Public Profiles (For Landing Page - Daily Rotation of <35 Multi-Photo Verified Members)
 router.get('/public/featured', async (req, res) => {
     try {
         const now = Date.now();
-        if (featuredCache && (now - featuredCache.timestamp < 60000)) {
-            res.setHeader('Cache-Control', 'public, max-age=60');
+        const todayKey = getDailyISTDateKey(now);
+        if (featuredCache && featuredCache.dateKey === todayKey && (now - featuredCache.timestamp < 60000)) {
+            res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
             return res.json(featuredCache.data);
         }
 
@@ -523,12 +537,14 @@ router.get('/public/featured', async (req, res) => {
             { full_name: { contains: 'archana', mode: 'insensitive' as const } },
             { full_name: { contains: 'archna', mode: 'insensitive' as const } },
             { full_name: { equals: 'sb', mode: 'insensitive' as const } },
+            { full_name: { equals: 'xr', mode: 'insensitive' as const } },
+            { full_name: { startsWith: 'xr ', mode: 'insensitive' as const } },
             { full_name: { contains: 'sidham', mode: 'insensitive' as const } }
         ];
 
         const basePublicWhere = {
             is_verified: true,
-            age: { not: null },
+            age: { gte: 18, lt: 35 },
             avatar_url: { not: null },
             is_banned: false,
             OR: [
@@ -544,14 +560,14 @@ router.get('/public/featured', async (req, res) => {
             }
         };
 
-        // Fetch balanced real female & male pools in parallel so both girls and boys always appear
+        // Fetch balanced real <35 female & male pools in parallel (newest first so recent joiners always surface)
         const [femaleCandidates, maleCandidates] = await Promise.all([
             prisma.users.findMany({
                 where: {
                     ...basePublicWhere,
                     gender: { equals: 'Female', mode: 'insensitive' as const }
                 },
-                take: 80,
+                take: 120,
                 include: { profiles: true },
                 orderBy: { created_at: 'desc' }
             }),
@@ -560,7 +576,7 @@ router.get('/public/featured', async (req, res) => {
                     ...basePublicWhere,
                     gender: { equals: 'Male', mode: 'insensitive' as const }
                 },
-                take: 80,
+                take: 120,
                 include: { profiles: true },
                 orderBy: { created_at: 'desc' }
             })
@@ -573,6 +589,9 @@ router.get('/public/featured', async (req, res) => {
             'gk': 'Giridhar Kumar',
             'g.k.': 'Giridhar Kumar',
         };
+        const blockedFirstNames = new Set([
+            'xr', 'sb', 'test', 'demo', 'admin', 'user', 'guest', 'member', 'unknown', 'fake', 'asdf', 'qwer'
+        ]);
         const countryOverrideMap: Record<string, string> = {
             'hamoudi': 'Indonesia',
             'awais': 'United Arab Emirates',
@@ -614,6 +633,25 @@ router.get('/public/featured', async (req, res) => {
         };
 
         const formatCandidate = (user: any) => {
+            const ageVal = Number(user?.age);
+            if (!Number.isFinite(ageVal) || ageVal < 18 || ageVal >= 35) {
+                return null;
+            }
+
+            const rawFullName = String(user?.full_name || '').trim();
+            const rawFirstToken = (rawFullName.split(/\s+/)[0] || '').trim();
+            const rawFirstName = rawFirstToken.toLowerCase();
+            if (!rawFirstName || blockedFirstNames.has(rawFirstName) || rawFirstName.startsWith('test')) {
+                return null;
+            }
+
+            const aliasedName = nameAliasMap[rawFirstName];
+            const cleanAlphaFull = rawFullName.replace(/[^a-zA-Z]/g, '');
+            const cleanAlphaFirst = rawFirstToken.replace(/[^a-zA-Z]/g, '');
+            if (!aliasedName && (cleanAlphaFirst.length < 3 || cleanAlphaFull.length < 3)) {
+                return null;
+            }
+
             const meta = (user.profiles?.metadata as any) || {};
             if (isProfileBlurredOrPrivate(user, meta)) {
                 return null;
@@ -627,8 +665,7 @@ router.get('/public/featured', async (req, res) => {
                 return null;
             }
 
-            const rawFirstName = (user.full_name?.split(' ')[0] || 'Member').toLowerCase();
-            const displayName = nameAliasMap[rawFirstName] || (user.full_name?.split(' ')[0] || 'Member');
+            const displayName = aliasedName || rawFirstToken || 'Member';
             const country = countryOverrideMap[rawFirstName] || meta.location?.country || (user.state && user.state !== 'India' ? user.state : null) || 'India';
 
             let locationStr = 'India';
@@ -645,10 +682,14 @@ router.get('/public/featured', async (req, res) => {
                 locationStr = userCity || cleanCountry || 'Worldwide';
             }
 
+            const createdAtMs = user?.created_at ? new Date(user.created_at).getTime() : 0;
+            const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
+            const isNewJoiner = Boolean(createdAtMs && (now - createdAtMs <= fourteenDaysMs));
+
             return {
                 id: user.id,
                 name: displayName,
-                age: user.age,
+                age: ageVal,
                 gender: user.gender,
                 photoUrl: uniqueRealPhotos[0],
                 photos: uniqueRealPhotos,
@@ -656,22 +697,41 @@ router.get('/public/featured', async (req, res) => {
                 profession: meta.career?.profession || 'Professional',
                 managed_by: user.profiles?.managed_by || meta.managed_by || 'Self',
                 isVerified: approvedFeaturedIds.has(user.id) || hasMetadataIdVerification(meta),
+                isNew: isNewJoiner,
                 photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
-                isBlurred: false
+                isBlurred: false,
+                _createdAtMs: createdAtMs
             };
         };
 
-        const rankByMultiPhoto = (pool: any[]) => {
+        const rankByMultiPhotoDaily = (pool: any[]) => {
             const formatted = pool.map(formatCandidate).filter(Boolean) as any[];
-            const multiPhoto = formatted.filter(p => p.photos.length >= 2)
-                .sort((a, b) => (b.photos.length - a.photos.length) || (Number(b.isVerified) - Number(a.isVerified)));
-            const singlePhoto = formatted.filter(p => p.photos.length === 1);
-            // Strictly prioritize multi-photo members; only backfill single-photo members if fewer than 6 multi-photo exist
-            return [...multiPhoto, ...(multiPhoto.length < 6 ? singlePhoto : [])].slice(0, 14);
+            const multiPhoto = formatted.filter(p => p.photos.length >= 2);
+            const freshMulti = multiPhoto
+                .filter(p => p.isNew)
+                .sort((a, b) => (b._createdAtMs - a._createdAtMs) || (b.photos.length - a.photos.length) || (Number(b.isVerified) - Number(a.isVerified)));
+            const rotatingMulti = multiPhoto
+                .filter(p => !p.isNew)
+                .sort((a, b) => {
+                    const hashA = deterministicDailyHash(`${todayKey}:${a.id}`);
+                    const hashB = deterministicDailyHash(`${todayKey}:${b.id}`);
+                    return hashA - hashB;
+                });
+
+            const singlePhoto = formatted
+                .filter(p => p.photos.length === 1)
+                .sort((a, b) => {
+                    if (a.isNew !== b.isNew) return a.isNew ? -1 : 1;
+                    return deterministicDailyHash(`${todayKey}:${a.id}`) - deterministicDailyHash(`${todayKey}:${b.id}`);
+                });
+
+            const combinedMulti = [...freshMulti, ...rotatingMulti];
+            const selected = [...combinedMulti, ...(combinedMulti.length < 6 ? singlePhoto : [])].slice(0, 14);
+            return selected.map(({ _createdAtMs, ...rest }) => rest);
         };
 
-        const girls = rankByMultiPhoto(femaleCandidates || []);
-        const boys = rankByMultiPhoto(maleCandidates || []);
+        const girls = rankByMultiPhotoDaily(femaleCandidates || []);
+        const boys = rankByMultiPhotoDaily(maleCandidates || []);
 
         // Interleave girls & boys so both appear prominently in topRow and bottomRow
         const interleaved: any[] = [];
@@ -685,10 +745,10 @@ router.get('/public/featured', async (req, res) => {
         const topRow = interleaved.slice(0, mid);
         const bottomRow = interleaved.slice(mid);
 
-        const responseData = { success: true, topRow, bottomRow };
-        featuredCache = { data: responseData, timestamp: now };
+        const responseData = { success: true, topRow, bottomRow, updatedDate: todayKey };
+        featuredCache = { data: responseData, timestamp: now, dateKey: todayKey };
 
-        res.setHeader('Cache-Control', 'public, max-age=60');
+        res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
         res.json(responseData);
 
 
@@ -1593,8 +1653,9 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                 }
             }
 
-            // Invalidate match cache so updated profile immediately reflects everywhere
+            // Invalidate match & featured marquee caches so updated profile/photos reflect immediately
             try { require('./matches').matchCache.clear(); } catch (_) {}
+            clearFeaturedCache();
 
             // Fetch freshly updated user with profile to return full consistent shape to frontend
             const updatedUser = await prisma.users.findUnique({

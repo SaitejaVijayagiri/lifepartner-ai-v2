@@ -461,4 +461,32 @@ html, body {
   -ms-overflow-style: none !important;
 }
 
+/* Modern GPU-Composited Landing Effects & Performance */
+.landing-section-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 680px;
+}
+
+.landing-card-surface {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease;
+  will-change: transform;
+}
+
+.landing-card-surface:hover {
+  transform: translate3d(0, -4px, 0);
+}
+
+.marquee-fade-mask {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-scroll,
+  .animate-scroll-reverse,
+  .animate-blob,
+  .animate-pulse-slow {
+    animation: none !important;
+  }
+}
 

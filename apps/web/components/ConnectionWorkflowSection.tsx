@@ -44,7 +44,7 @@ export default function ConnectionWorkflowSection() {
   ];
 
   return (
-    <section id="how-life-partner-connects" className="py-28 bg-white dark:bg-gray-950 relative overflow-hidden">
+    <section id="how-life-partner-connects" className="landing-section-deferred py-24 lg:py-28 bg-white dark:bg-gray-950 relative overflow-hidden">
       {/* Background Decorative Rings */}
       <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-50 dark:bg-indigo-950/30 rounded-full filter blur-3xl -z-10"></div>
       <div className="absolute bottom-0 left-0 w-96 h-96 bg-pink-50 dark:bg-pink-950/30 rounded-full filter blur-3xl -z-10"></div>

@@ -21,7 +21,7 @@ export default function GlobalOverviewBanner() {
   ];
 
   return (
-    <section className="py-16 bg-gradient-to-b from-slate-50 via-white to-slate-50 dark:from-gray-900 dark:via-gray-950 dark:to-gray-900 border-y border-gray-100 dark:border-gray-800">
+    <section className="landing-section-deferred py-16 bg-gradient-to-b from-slate-50 via-white to-slate-50 dark:from-gray-900 dark:via-gray-950 dark:to-gray-900 border-y border-gray-100 dark:border-gray-800">
       <div className="max-w-7xl mx-auto px-6">
 
         {/* 1. Global Reach Live Ticker */}

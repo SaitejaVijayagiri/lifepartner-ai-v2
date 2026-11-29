@@ -29,7 +29,7 @@ export default function WomenSafetyBanner() {
   ];
 
   return (
-    <section id="women-safety-first" className="py-20 relative overflow-hidden bg-gradient-to-b from-slate-900 via-indigo-950/40 to-slate-950 text-white border-y border-pink-900/30">
+    <section id="women-safety-first" className="landing-section-deferred py-20 relative overflow-hidden bg-gradient-to-b from-slate-900 via-indigo-950/40 to-slate-950 text-white border-y border-pink-900/30">
       {/* Decorative ambient glows */}
       <div className="absolute top-0 right-1/4 w-96 h-96 bg-pink-500/10 rounded-full blur-[100px] pointer-events-none" />
       <div className="absolute bottom-0 left-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-[100px] pointer-events-none" />

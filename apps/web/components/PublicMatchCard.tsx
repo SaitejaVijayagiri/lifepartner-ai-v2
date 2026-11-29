@@ -10,6 +10,7 @@ interface PublicMatchCardProps {
     match: any;
     hideIfNoPhoto?: boolean;
     hideIfBlurred?: boolean;
+    priority?: boolean;
     onImageUnavailable?: (matchId: string) => void;
 }
 
@@ -17,10 +18,12 @@ export default function PublicMatchCard({
     match,
     hideIfNoPhoto = false,
     hideIfBlurred = false,
+    priority = false,
     onImageUnavailable,
 }: PublicMatchCardProps) {
     const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
     const [isHovered, setIsHovered] = useState(false);
+    const [imageLoaded, setImageLoaded] = useState(false);
     const [brokenUrls, setBrokenUrls] = useState<string[]>([]);
     const isPhotoBlurred = isProfilePhotoBlurred(match);
 
@@ -106,13 +109,23 @@ export default function PublicMatchCard({
         return () => clearInterval(interval);
     }, [photos.length, isHovered, hasUploadedPhoto]);
 
-    if ((hideIfBlurred && isPhotoBlurred) || (hideIfNoPhoto && (!hasUploadedPhoto || photos.length === 0))) {
+    const cleanNameAlpha = displayName.replace(/[^a-zA-Z]/g, '').toLowerCase();
+    const isBlockedPlaceholderMember =
+        cleanNameAlpha === 'xr' ||
+        cleanNameAlpha === 'sb' ||
+        cleanNameAlpha.length < 3;
+
+    if (
+        isBlockedPlaceholderMember ||
+        (hideIfBlurred && isPhotoBlurred) ||
+        (hideIfNoPhoto && (!hasUploadedPhoto || photos.length === 0))
+    ) {
         return null;
     }
 
     return (
         <div 
-            className="group relative w-72 h-96 flex-shrink-0 rounded-[2rem] overflow-hidden shadow-xl hover:shadow-2xl transition-all duration-500 hover:-translate-y-2 border border-white/20 dark:border-white/10 hover:border-purple-500/40 bg-gray-900 will-change-transform transform-gpu touch-manipulation select-none"
+            className="group relative w-72 h-96 flex-shrink-0 rounded-[2rem] overflow-hidden shadow-xl hover:shadow-[0_24px_48px_-12px_rgba(236,72,153,0.28)] transition-[transform,box-shadow,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-2 border border-white/20 dark:border-white/10 hover:border-pink-400/50 bg-gray-900 will-change-transform transform-gpu touch-manipulation select-none"
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
         >
@@ -223,13 +236,14 @@ export default function PublicMatchCard({
                     </div>
                 </div>
             ) : (
-                /* Background Image (Immersive) */
+                /* Background Image (Immersive with smooth progressive load & GPU hover) */
                 <div className="absolute inset-0 bg-gray-950">
                     <img
                         src={photos[currentPhotoIndex] || photos[0] || fallbackAvatar}
                         alt={match.name || 'Member'}
-                        className={`w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 will-change-transform transform-gpu ${isPhotoBlurred ? 'blur-2xl scale-110 filter' : ''}`}
-                        loading="lazy"
+                        onLoad={() => setImageLoaded(true)}
+                        className={`w-full h-full object-cover transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 will-change-transform transform-gpu ${imageLoaded ? 'opacity-100' : 'opacity-0'} ${isPhotoBlurred ? 'blur-2xl scale-110 filter' : ''}`}
+                        loading={priority ? "eager" : "lazy"}
                         decoding="async"
                         onError={(e) => {
                             const target = e.target as HTMLImageElement;
@@ -245,6 +259,7 @@ export default function PublicMatchCard({
                                 }
                                 return;
                             }
+                            setImageLoaded(true);
                             target.onerror = () => { target.onerror = null; target.src = '/avatar-fallback.svg'; };
                             target.src = fallbackAvatar;
                         }}
@@ -269,6 +284,22 @@ export default function PublicMatchCard({
                         </>
                     )}
 
+                    {/* Top Left Badges: New Member Pill & Photo Count */}
+                    {!isPhotoBlurred && (
+                        <div className={`absolute ${photos.length > 1 ? 'top-6' : 'top-4'} left-3 z-30 flex items-center gap-1.5 flex-wrap`}>
+                            {photos.length > 1 && (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/20 text-white text-[10px] font-bold shadow">
+                                    📸 {currentPhotoIndex + 1}/{photos.length} Photos
+                                </span>
+                            )}
+                            {match.isNew && (
+                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 text-white text-[9px] font-black uppercase tracking-wider shadow border border-white/25">
+                                    ✨ New
+                                </span>
+                            )}
+                        </div>
+                    )}
+
                     {/* Photo Progress Bar + Multi-Photo Controls */}
                     {!isPhotoBlurred && photos.length > 1 && (
                         <>
@@ -290,13 +321,6 @@ export default function PublicMatchCard({
                                         />
                                     </button>
                                 ))}
-                            </div>
-
-                            {/* Photo Count Pill (Top Left) */}
-                            <div className="absolute top-6 left-3 z-30">
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/20 text-white text-[10px] font-bold shadow">
-                                    📸 {currentPhotoIndex + 1}/{photos.length} Photos
-                                </span>
                             </div>
 
                             {/* Left / Right Tap & Click Controls for Flipping Photos */}

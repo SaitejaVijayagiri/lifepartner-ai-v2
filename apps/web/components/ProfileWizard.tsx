@@ -170,6 +170,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
             const pendingAge = localStorage.getItem('pendingUserAge');
             const pendingName = localStorage.getItem('pendingUserName');
             const pendingCountry = localStorage.getItem('pendingUserCountry');
+            const pendingPhotoPrivacy = localStorage.getItem('pendingPhotoPrivacy');
             const detectedGeo = detectVisitorGeo();
             const resolvedCountry = pendingCountry || (detectedGeo.country !== 'Worldwide' ? detectedGeo.country : 'India');
 
@@ -189,7 +190,8 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                 name: prev.name || u.name || u.full_name || pendingName || '',
                 gender: u.gender || validPendingGender || savedGender || prev.gender || '',
                 age: prev.age || (u.age && u.age >= 18 ? String(u.age) : '') || pendingAge || '',
-                country: prev.country && prev.country !== 'India' ? prev.country : resolvedCountry
+                country: prev.country && prev.country !== 'India' ? prev.country : resolvedCountry,
+                photo_privacy: prev.photo_privacy || pendingPhotoPrivacy || (validPendingGender === 'Female' || u.gender === 'Female' ? 'blurred_until_accept' : '')
             }));
 
             api.profile.getMe().then((me: any) => {

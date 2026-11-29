@@ -214,5 +214,122 @@ describe('Profile Routes', () => {
             expect(girlCard.photos.length).toBe(3);
             expect(boyCard.photos.length).toBe(2);
         });
+
+        it('excludes "Xr, 25", short placeholder names, and members >= 35 while prioritizing newly joined <35 multi-photo users for the daily marquee', async () => {
+            const recentDate = new Date();
+            const olderDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+            const femalePool = [
+                {
+                    id: 'bad-xr-user',
+                    full_name: 'Xr',
+                    age: 25,
+                    gender: 'Female',
+                    avatar_url: 'https://cdn.example.com/xr1.jpg',
+                    location_name: 'Mumbai',
+                    created_at: recentDate,
+                    profiles: {
+                        photos: ['https://cdn.example.com/xr1.jpg', 'https://cdn.example.com/xr2.jpg'],
+                        metadata: { photo_privacy: 'public' }
+                    }
+                },
+                {
+                    id: 'older-female-user',
+                    full_name: 'Meera Menon',
+                    age: 38,
+                    gender: 'Female',
+                    avatar_url: 'https://cdn.example.com/m1.jpg',
+                    location_name: 'Kochi',
+                    created_at: recentDate,
+                    profiles: {
+                        photos: ['https://cdn.example.com/m1.jpg', 'https://cdn.example.com/m2.jpg'],
+                        metadata: { photo_privacy: 'public' }
+                    }
+                },
+                {
+                    id: 'new-girl-multi',
+                    full_name: 'Saanvi Kapoor',
+                    age: 26,
+                    gender: 'Female',
+                    avatar_url: 'https://cdn.example.com/s1.jpg',
+                    location_name: 'Hyderabad',
+                    created_at: recentDate,
+                    profiles: {
+                        photos: ['https://cdn.example.com/s1.jpg', 'https://cdn.example.com/s2.jpg'],
+                        metadata: { photo_privacy: 'public', career: { profession: 'Product Manager' } }
+                    }
+                },
+                {
+                    id: 'older-joiner-girl-multi',
+                    full_name: 'Neha Verma',
+                    age: 29,
+                    gender: 'Female',
+                    avatar_url: 'https://cdn.example.com/n1.jpg',
+                    location_name: 'Bengaluru',
+                    created_at: olderDate,
+                    profiles: {
+                        photos: ['https://cdn.example.com/n1.jpg', 'https://cdn.example.com/n2.jpg', 'https://cdn.example.com/n3.jpg'],
+                        metadata: { photo_privacy: 'public', career: { profession: 'Architect' } }
+                    }
+                }
+            ];
+
+            const malePool = [
+                {
+                    id: 'new-boy-multi',
+                    full_name: 'Aditya Nair',
+                    age: 29,
+                    gender: 'Male',
+                    avatar_url: 'https://cdn.example.com/a1.jpg',
+                    location_name: 'Chennai',
+                    created_at: recentDate,
+                    profiles: {
+                        photos: ['https://cdn.example.com/a1.jpg', 'https://cdn.example.com/a2.jpg'],
+                        metadata: { photo_privacy: 'public', career: { profession: 'Doctor' } }
+                    }
+                },
+                {
+                    id: 'short-boy-bad',
+                    full_name: 'Ab',
+                    age: 27,
+                    gender: 'Male',
+                    avatar_url: 'https://cdn.example.com/ab1.jpg',
+                    location_name: 'Pune',
+                    created_at: recentDate,
+                    profiles: {
+                        photos: ['https://cdn.example.com/ab1.jpg', 'https://cdn.example.com/ab2.jpg'],
+                        metadata: { photo_privacy: 'public' }
+                    }
+                }
+            ];
+
+            const { clearFeaturedCache } = require('../src/routes/profile');
+            clearFeaturedCache();
+
+            (prisma.users.findMany as jest.Mock)
+                .mockResolvedValueOnce(femalePool)
+                .mockResolvedValueOnce(malePool);
+
+            const res = await request(app).get('/profile/public/featured');
+
+            expect(res.status).toBe(200);
+            expect(res.body.success).toBe(true);
+            expect(res.body.updatedDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+            const allReturned = [...(res.body.topRow || []), ...(res.body.bottomRow || [])];
+            const returnedIds = allReturned.map((p: any) => p.id);
+
+            expect(returnedIds).not.toContain('bad-xr-user');
+            expect(returnedIds).not.toContain('older-female-user');
+            expect(returnedIds).not.toContain('short-boy-bad');
+            expect(returnedIds).toContain('new-girl-multi');
+            expect(returnedIds).toContain('older-joiner-girl-multi');
+            expect(returnedIds).toContain('new-boy-multi');
+            expect(allReturned.every((p: any) => p.age < 35 && p.photos.length >= 2)).toBe(true);
+
+            const saanviCard = allReturned.find((p: any) => p.id === 'new-girl-multi');
+            expect(saanviCard.isNew).toBe(true);
+            // Newly joined <35 multi-photo user precedes older joiner
+            expect(returnedIds.indexOf('new-girl-multi')).toBeLessThan(returnedIds.indexOf('older-joiner-girl-multi'));
+        });
     });
 });

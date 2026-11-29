@@ -378,6 +378,7 @@ router.post('/verify-otp', async (req, res) => {
         if (!wasAlreadyVerified) {
             EmailService.sendWelcomeEmail(user.email || normalizedEmail, user.full_name || 'User').catch(console.error);
         }
+        try { require('./profile').clearFeaturedCache(); } catch (_) {}
 
         // Return Token
         const token = generateToken(user.id);
@@ -988,6 +989,7 @@ router.post('/google', async (req, res) => {
         });
         const googleMeta = (userProfile?.metadata as any) || {};
         if (isNewUser) {
+            try { require('./profile').clearFeaturedCache(); } catch (_) {}
             trackGrowthEvent('registration_completed', {
                 userId: user!.id,
                 gender: (user as any).gender || googleMeta.gender || null,

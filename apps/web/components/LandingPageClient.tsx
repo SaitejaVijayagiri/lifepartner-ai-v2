@@ -391,22 +391,6 @@ export default function LandingPageClient({ initialFeatured }: { initialFeatured
     <div id="landing-page-root" className="web-landing-page min-h-screen bg-slate-50 dark:bg-gray-900 font-sans text-gray-900 dark:text-gray-100 overflow-x-hidden selection:bg-indigo-100 selection:text-indigo-900 relative scroll-smooth">
 
       <style jsx>{`
-        @keyframes scroll {
-          0% { transform: translate3d(0, 0, 0); }
-          100% { transform: translate3d(-50%, 0, 0); }
-        }
-        @keyframes scrollReverse {
-          0% { transform: translate3d(-50%, 0, 0); }
-          100% { transform: translate3d(0, 0, 0); }
-        }
-        .animate-scroll {
-          animation: scroll 42s linear infinite;
-          will-change: transform;
-        }
-        .animate-scroll-reverse {
-          animation: scrollReverse 46s linear infinite;
-          will-change: transform;
-        }
         .glass-card {
           background: rgba(255, 255, 255, 0.78);
           backdrop-filter: blur(12px);
@@ -1057,35 +1041,33 @@ export default function LandingPageClient({ initialFeatured }: { initialFeatured
         };
 
         return (
-          <section className="py-16 bg-slate-950 text-white border-y border-slate-800/80 overflow-hidden relative">
-            <div className="max-w-7xl mx-auto px-6 mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div>
-                <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-pink-300">
-                    <ShieldCheck size={14} className="text-emerald-400" /> Under 35 • Multi-Photo Verified
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-[10px] font-bold uppercase tracking-wider">
-                    <Sparkles size={11} className="text-amber-300" />
-                    {marqueeDate ? `Updated Daily • ${marqueeDate}` : 'Updated Daily'}
-                  </span>
+          <section className="py-16 sm:py-20 bg-slate-950 text-white border-y border-slate-800/80 overflow-hidden relative">
+            <div className="max-w-7xl mx-auto px-6 mb-9 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-xs font-semibold tracking-wide text-slate-200">
+                  <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
+                  <span>Verified Community</span>
+                  <span className="text-slate-500">•</span>
+                  <span className="text-indigo-300">Updated Daily</span>
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-heading font-black text-white">
-                  Fresh Verified Brides &amp; Grooms on LifePartner AI
+                <h2 className="text-2xl sm:text-4xl font-heading font-bold tracking-tight text-white">
+                  Genuine Matches, Verified Every Day
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Updated every day with newly joined verified members under 35 showcasing multiple photos — hover or tap arrows to flip galleries.
+                <p className="text-sm text-slate-400 max-w-2xl leading-relaxed">
+                  Meet active brides and grooms looking for a meaningful life partnership. Hover or tap any profile to preview photos.
                 </p>
               </div>
               <Link
                 href="/matrimony"
-                className="text-xs font-bold text-indigo-300 hover:text-indigo-200 underline shrink-0"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-300 hover:text-white transition-colors shrink-0"
               >
-                Browse by City &amp; Community →
+                <span>Explore by City &amp; Community</span>
+                <ArrowRight size={13} />
               </Link>
             </div>
-            <div className="space-y-6 marquee-fade-mask">
+            <div className="space-y-6 marquee-fade-mask overflow-hidden">
               {visibleTopRow.length > 0 && (
-                <div className="flex gap-6 px-6 w-max animate-scroll hover:[animation-play-state:paused]">
+                <div className="marquee-scroll-left gap-6 pr-6">
                   {buildLoopRow(visibleTopRow).map((profile, idx) => (
                     <PublicMatchCard
                       key={`top-${profile.id || 'member'}-${idx}`}
@@ -1099,7 +1081,7 @@ export default function LandingPageClient({ initialFeatured }: { initialFeatured
                 </div>
               )}
               {visibleBottomRow.length > 0 && (
-                <div className="flex gap-6 px-6 w-max animate-scroll-reverse hover:[animation-play-state:paused]">
+                <div className="marquee-scroll-right gap-6 pr-6">
                   {buildLoopRow(visibleBottomRow).map((profile, idx) => (
                     <PublicMatchCard
                       key={`bottom-${profile.id || 'member'}-${idx}`}
@@ -1112,12 +1094,12 @@ export default function LandingPageClient({ initialFeatured }: { initialFeatured
                 </div>
               )}
             </div>
-            <div className="max-w-7xl mx-auto px-6 mt-6 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-              <span className="inline-flex items-center gap-1.5 text-pink-300/90 font-semibold">
-                <Lock size={12} className="text-pink-400" />
-                Only public opted-in profiles appear here — women can keep photos blurred until accepted.
+            <div className="max-w-7xl mx-auto px-6 mt-7 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+              <span className="inline-flex items-center gap-1.5 text-slate-300 font-medium">
+                <Lock size={13} className="text-pink-400 shrink-0" />
+                Only public profiles are showcased here — women keep full control over photo privacy.
               </span>
-              <Link href="/register?new=true&gender=Female" className="font-bold text-emerald-300 hover:text-emerald-200 transition-colors">
+              <Link href="/register?new=true&gender=Female" className="font-semibold text-emerald-300 hover:text-emerald-200 transition-colors">
                 Join Free with Photo Privacy Shield →
               </Link>
             </div>

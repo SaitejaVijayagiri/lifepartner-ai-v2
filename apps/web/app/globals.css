@@ -481,9 +481,36 @@ html, body {
   mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
 }
 
+@keyframes scrollMarqueeLeft {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+
+@keyframes scrollMarqueeRight {
+  0% { transform: translate3d(-50%, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+.marquee-scroll-left {
+  display: flex;
+  width: max-content;
+  animation: scrollMarqueeLeft 42s linear infinite;
+  will-change: transform;
+}
+
+.marquee-scroll-right {
+  display: flex;
+  width: max-content;
+  animation: scrollMarqueeRight 46s linear infinite;
+  will-change: transform;
+}
+
+.marquee-scroll-left:hover,
+.marquee-scroll-right:hover {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-scroll,
-  .animate-scroll-reverse,
   .animate-blob,
   .animate-pulse-slow {
     animation: none !important;

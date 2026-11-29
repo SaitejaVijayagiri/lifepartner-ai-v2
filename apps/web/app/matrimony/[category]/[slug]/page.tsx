@@ -1,8 +1,10 @@
 import { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import ShareButton from '@/components/ShareButton';
+import { isCuratedIndexableSlug, VALID_SEO_CATEGORIES } from '@/lib/seoDirectories';
 
 // Incremental Static Regeneration for blazing fast Googlebot crawl speeds (revalidate daily)
 export const revalidate = 86400;
@@ -19,32 +21,52 @@ const titleCase = (str: string) => str.replace(/-/g, ' ').replace(/\b\w/g, l => 
 
 // 1. GENERATE METADATA (Server Side)
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-    const { category, slug } = params;
+    const category = params.category.toLowerCase();
+    const slug = params.slug.toLowerCase();
+    if (!VALID_SEO_CATEGORIES.includes(category as any)) {
+        return { title: 'Page Not Found | LifePartner AI', robots: { index: false, follow: false } };
+    }
+
     const displayValue = titleCase(slug);
+    const isCurated = isCuratedIndexableSlug('matrimony', category, slug);
+    let hasLiveMatches = isCurated;
+    if (!isCurated) {
+        try {
+            const res = await api.matches.getPublicPreviews(category, slug);
+            hasLiveMatches = Array.isArray(res?.matches) && res.matches.length > 0;
+        } catch {
+            hasLiveMatches = false;
+        }
+    }
 
     const title = category === 'location'
-        ? `${displayValue} Matrimony & Dating - Free Matchmaking in ${displayValue} | LifePartner AI`
-        : `${displayValue} Matrimony & Dating Profiles - 100% Free | LifePartner AI`;
+        ? `${displayValue} Matrimony & Matchmaking | LifePartner AI`
+        : `${displayValue} Matrimony Profiles & Free Mutual Chat | LifePartner AI`;
 
-    const description = `Find Verified ${displayValue} Brides, Grooms & Singles. 100% Free Matrimony & Dating App. No Payment Required. Safe, Secure, and AI-Powered Matchmaking in ${displayValue}.`;
+    const description = `Connect with verified ${displayValue} brides, grooms & serious singles. Free mutual-match chat, complimentary Queen VIP for women, blurred-photo privacy, and zero telemarketer calls.`;
 
     return {
         title,
         description,
+        robots: hasLiveMatches ? undefined : { index: false, follow: true },
         openGraph: {
             title,
             description,
-            images: ['https://www.lifepartnerai.in/og-image.jpg'],
+            images: ['https://www.lifepartnerai.in/opengraph-image'],
         },
         alternates: {
-            canonical: `https://www.lifepartnerai.in/matrimony/${category.toLowerCase()}/${slug.toLowerCase()}`,
+            canonical: `https://www.lifepartnerai.in/matrimony/${category}/${slug}`,
         }
     };
 }
 
 // 2. SERVER COMPONENT (Async Page)
 export default async function SEOPage({ params }: PageProps) {
-    const { category, slug } = params;
+    const category = params.category.toLowerCase();
+    const slug = params.slug.toLowerCase();
+    if (!VALID_SEO_CATEGORIES.includes(category as any)) {
+        notFound();
+    }
     const displayValue = titleCase(slug);
     const displayCategory = titleCase(category);
 
@@ -62,8 +84,8 @@ export default async function SEOPage({ params }: PageProps) {
         "@context": "https://schema.org",
         "@type": "CollectionPage",
         "name": `${displayValue} Matrimony Profiles`,
-        "description": `Browse verified matrimonial profiles in ${displayValue}.`,
-        "url": `https://www.lifepartnerai.in/matrimony/${category.toLowerCase()}/${slug.toLowerCase()}`,
+        "description": `Browse privacy-protected matrimonial profiles in ${displayValue}.`,
+        "url": `https://www.lifepartnerai.in/matrimony/${category}/${slug}`,
         "numberOfItems": matches.length,
         "itemListElement": matches.map((m: any, index: number) => ({
             "@type": "Person",
@@ -92,8 +114,14 @@ export default async function SEOPage({ params }: PageProps) {
             {
                 "@type": "ListItem",
                 "position": 3,
+                "name": displayCategory,
+                "item": `https://www.lifepartnerai.in/matrimony/${category}`
+            },
+            {
+                "@type": "ListItem",
+                "position": 4,
                 "name": displayValue,
-                "item": `https://www.lifepartnerai.in/matrimony/${category.toLowerCase()}/${slug.toLowerCase()}`
+                "item": `https://www.lifepartnerai.in/matrimony/${category}/${slug}`
             }
         ]
     };

@@ -1,8 +1,10 @@
 import { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import ShareButton from '@/components/ShareButton';
+import { isCuratedIndexableSlug, VALID_SEO_CATEGORIES } from '@/lib/seoDirectories';
 
 // Incremental Static Regeneration for blazing fast Googlebot crawl speeds (revalidate daily)
 export const revalidate = 86400;
@@ -19,32 +21,52 @@ const titleCase = (str: string) => str.replace(/-/g, ' ').replace(/\b\w/g, l => 
 
 // 1. GENERATE METADATA (Server Side)
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-    const { category, slug } = params;
+    const category = params.category.toLowerCase();
+    const slug = params.slug.toLowerCase();
+    if (!VALID_SEO_CATEGORIES.includes(category as any)) {
+        return { title: 'Page Not Found | LifePartner AI', robots: { index: false, follow: false } };
+    }
+
     const displayValue = titleCase(slug);
+    const isCurated = isCuratedIndexableSlug('dating', category, slug);
+    let hasLiveMatches = isCurated;
+    if (!isCurated) {
+        try {
+            const res = await api.matches.getPublicPreviews(category, slug);
+            hasLiveMatches = Array.isArray(res?.matches) && res.matches.length > 0;
+        } catch {
+            hasLiveMatches = false;
+        }
+    }
 
     const title = category === 'location'
-        ? `Dating in ${displayValue} - Free Dating App & Chat in ${displayValue} | LifePartner AI`
-        : `Dating for ${displayValue} Singles - 100% Free Dating App | LifePartner AI`;
+        ? `Serious Matchmaking in ${displayValue} | LifePartner AI`
+        : `Intentional Relationships: ${displayValue} | LifePartner AI`;
 
-    const description = `Find and chat with verified singles in ${displayValue}. 100% Free Dating App. No Subscription or Payment Required. Safe, secure local matchmaking and dating.`;
+    const description = `Connect with serious, marriage-minded singles in ${displayValue}. Free mutual-match chat, complimentary Queen VIP for women, blurred-photo privacy, and masked contact security.`;
 
     return {
         title,
         description,
+        robots: hasLiveMatches ? undefined : { index: false, follow: true },
         openGraph: {
             title,
             description,
-            images: ['https://www.lifepartnerai.in/og-image.jpg'],
+            images: ['https://www.lifepartnerai.in/opengraph-image'],
         },
         alternates: {
-            canonical: `https://www.lifepartnerai.in/dating/${category.toLowerCase()}/${slug.toLowerCase()}`,
+            canonical: `https://www.lifepartnerai.in/dating/${category}/${slug}`,
         }
     };
 }
 
 // 2. SERVER COMPONENT (Async Page)
 export default async function SEODatingPage({ params }: PageProps) {
-    const { category, slug } = params;
+    const category = params.category.toLowerCase();
+    const slug = params.slug.toLowerCase();
+    if (!VALID_SEO_CATEGORIES.includes(category as any)) {
+        notFound();
+    }
     const displayValue = titleCase(slug);
     const displayCategory = titleCase(category);
 
@@ -61,15 +83,15 @@ export default async function SEODatingPage({ params }: PageProps) {
     const datingServiceLd = {
         "@context": "https://schema.org",
         "@type": "DatingService",
-        "name": `Dating and Matchmaking in ${displayValue}`,
-        "description": `Browse verified singles in ${displayValue} and start dating for free.`,
-        "url": `https://www.lifepartnerai.in/dating/${category.toLowerCase()}/${slug.toLowerCase()}`,
+        "name": `Serious Matchmaking in ${displayValue}`,
+        "description": `Browse serious, privacy-protected profiles in ${displayValue}.`,
+        "url": `https://www.lifepartnerai.in/dating/${category}/${slug}`,
         "areaServed": displayCategory === 'Location' ? displayValue : 'Worldwide',
         "offers": {
             "@type": "Offer",
             "price": "0",
             "priceCurrency": "USD",
-            "name": "100% Free Dating Account"
+            "name": "Free Account & Mutual Match Chat (Queen VIP Free for Women)"
         }
     };
 
@@ -92,8 +114,14 @@ export default async function SEODatingPage({ params }: PageProps) {
             {
                 "@type": "ListItem",
                 "position": 3,
+                "name": displayCategory,
+                "item": `https://www.lifepartnerai.in/dating/${category}`
+            },
+            {
+                "@type": "ListItem",
+                "position": 4,
                 "name": displayValue,
-                "item": `https://www.lifepartnerai.in/dating/${category.toLowerCase()}/${slug.toLowerCase()}`
+                "item": `https://www.lifepartnerai.in/dating/${category}/${slug}`
             }
         ]
     };
@@ -118,27 +146,32 @@ export default async function SEODatingPage({ params }: PageProps) {
                 <div className="relative z-10">
                     <h1 className="text-4xl md:text-6xl font-extrabold mb-6 shadow-sm">
                         {displayCategory === 'Location' ? (
-                            <>Dating in <span className="text-yellow-300">{displayValue}</span></>
+                            <>Serious Dating in <span className="text-yellow-300">{displayValue}</span></>
                         ) : (
-                            <>{displayValue} <span className="text-yellow-300">Dating & Chat</span></>
+                            <>{displayValue} <span className="text-yellow-300">Matchmaking</span></>
                         )}
                     </h1>
                     <p className="text-xl md:text-2xl opacity-90 max-w-2xl mx-auto mb-8 font-light">
-                        The smarter, safer way to find, chat, and meet verified singles in {displayValue}.<br />
-                        <span className="font-semibold">0% Subscription. 100% Free Chatting.</span>
+                        Intentional, privacy-first connections with verified singles in {displayValue}.<br />
+                        <span className="font-semibold">Zero Telemarketers • Free Mutual Chat • Women VIP Free</span>
                     </p>
 
                     <div className="flex flex-col md:flex-row gap-4 justify-center items-center">
-                        <Link href="/register">
+                        <Link href="/register?new=true">
                             <Button className="h-14 px-8 text-lg bg-white text-indigo-600 hover:bg-gray-100 font-bold rounded-full shadow-lg transition-transform hover:scale-105">
-                                Start Dating for Free
+                                Create Free Profile
                             </Button>
                         </Link>
+                        {slug === 'hyderabad' && (
+                            <Link href="/find-compatible-partner-hyderabad" className="text-sm font-bold text-white underline underline-offset-4 hover:text-yellow-200">
+                                Read Full Hyderabad Partner Guide →
+                            </Link>
+                        )}
 
                         {/* Viral Share Button */}
                         <ShareButton
-                            title={`Meet verified singles in ${displayValue}`}
-                            text={`Check out verified dating profiles in ${displayValue} on LifePartner AI!`}
+                            title={`Meet compatible singles in ${displayValue}`}
+                            text={`Check out compatibility-first profiles in ${displayValue} on LifePartner AI!`}
                             url={`https://www.lifepartnerai.in/dating/${category}/${slug}?utm_source=share&utm_medium=social&utm_campaign=dating_seo`}
                         />
                     </div>
@@ -149,20 +182,20 @@ export default async function SEODatingPage({ params }: PageProps) {
             <div className="bg-white shadow-sm py-8 px-6 border-b border-gray-100">
                 <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 text-center text-gray-700">
                     <div className="p-4 rounded-xl hover:bg-indigo-50 transition-colors">
-                        <div className="text-3xl font-bold text-indigo-600 mb-1">100%</div>
-                        <div className="text-sm uppercase tracking-wide font-semibold">Verified Singles</div>
+                        <div className="text-3xl font-bold text-indigo-600 mb-1">OTP</div>
+                        <div className="text-sm uppercase tracking-wide font-semibold">Email Verification</div>
                     </div>
                     <div className="p-4 rounded-xl hover:bg-indigo-50 transition-colors">
-                        <div className="text-3xl font-bold text-indigo-600 mb-1">Free Chat</div>
-                        <div className="text-sm uppercase tracking-wide font-semibold">No Subscription</div>
+                        <div className="text-3xl font-bold text-indigo-600 mb-1">Free</div>
+                        <div className="text-sm uppercase tracking-wide font-semibold">Mutual Chat &amp; Women VIP</div>
                     </div>
                     <div className="p-4 rounded-xl hover:bg-indigo-50 transition-colors">
-                        <div className="text-3xl font-bold text-indigo-600 mb-1">Privacy</div>
-                        <div className="text-sm uppercase tracking-wide font-semibold">Safety First</div>
+                        <div className="text-3xl font-bold text-indigo-600 mb-1">Blurred</div>
+                        <div className="text-sm uppercase tracking-wide font-semibold">Photo Privacy Lock</div>
                     </div>
                     <div className="p-4 rounded-xl hover:bg-indigo-50 transition-colors">
-                        <div className="text-3xl font-bold text-indigo-600 mb-1">AI Wingman</div>
-                        <div className="text-sm uppercase tracking-wide font-semibold">Icebreakers</div>
+                        <div className="text-3xl font-bold text-indigo-600 mb-1">AI</div>
+                        <div className="text-sm uppercase tracking-wide font-semibold">Values Matching</div>
                     </div>
                 </div>
             </div>
@@ -233,40 +266,45 @@ export default async function SEODatingPage({ params }: PageProps) {
             <div className="bg-white py-16 border-t border-gray-100">
                 <div className="max-w-4xl mx-auto px-6 text-gray-600 space-y-8 leading-relaxed">
                     <div>
-                        <h3 className="text-2xl font-bold text-gray-900 mb-4">Why LifePartner AI is the best dating app choice for {displayValue}?</h3>
+                        <h3 className="text-2xl font-bold text-gray-900 mb-4">Why choose privacy-first matchmaking in {displayValue}?</h3>
                         <p>
-                            Dating in <strong>{displayValue}</strong> is now simpler and safer than ever.
-                            Unlike other dating apps that restrict chats behind paid subscriptions, LifePartner AI is <strong>100% Free</strong>.
-                            We use advanced AI identity verification to ensure a community free of fake profiles, helping you connect genuinely with local singles in {displayValue}.
+                            Meeting someone serious in <strong>{displayValue}</strong> works better when intentions are clear from day one.
+                            LifePartner AI offers free registration, free mutual-match chat, and complimentary Queen VIP perks for women (after a quick photo &amp; selfie check) while keeping personal phone numbers hidden from public view.
                         </p>
                     </div>
 
                     <div className="grid md:grid-cols-2 gap-8">
                         <div>
-                            <h4 className="font-bold text-gray-900 mb-2">💬 Free Unlimited Chatting</h4>
-                            <p className="text-sm">Stop paying to unlock messages. Chat with matches naturally without any coin systems, paywalls, or premium subscriptions.</p>
+                            <h4 className="font-bold text-gray-900 mb-2">💬 Values &amp; Mutual Consent Chat</h4>
+                            <p className="text-sm">Stop enduring awkward swipe small-talk. Connect with verified locals on shared values, career ambitions, and communication compatibility.</p>
                         </div>
                         <div>
-                            <h4 className="font-bold text-gray-900 mb-2">🛡️ Verifiable Anti-Catfish Filters</h4>
-                            <p className="text-sm">We take security seriously. All profiles undergo biometric verification checks to keep our local dating community clean and trustworthy.</p>
+                            <h4 className="font-bold text-gray-900 mb-2">🛡️ Safety Shields &amp; Optional Selfie Check</h4>
+                            <p className="text-sm">Women control blur-until-accept photo privacy by default, incoming messages pass automated harassment filtering, and in-app video calls let you verify rapport before meeting.</p>
                         </div>
+                    </div>
+
+                    <div className="pt-2 flex flex-wrap gap-3 text-xs font-bold text-indigo-600">
+                        <Link href="/serious-relationship-platform-india" className="hover:underline">Serious Relationships in India →</Link>
+                        <Link href="/find-a-life-partner-online" className="hover:underline">Find a Life Partner Guide →</Link>
+                        <Link href="/ai-compatibility-matching" className="hover:underline">AI Compatibility Matching →</Link>
                     </div>
                 </div>
             </div>
 
             {/* 5. Footer CTA */}
             <div className="bg-gray-900 text-white py-20 text-center px-6">
-                <h3 className="text-3xl md:text-4xl font-bold mb-6">Find Love in {displayValue}</h3>
+                <h3 className="text-3xl md:text-4xl font-bold mb-6">Meet Compatible Matches in {displayValue}</h3>
                 <p className="text-gray-400 mb-8 max-w-xl mx-auto text-lg">
-                    Join thousands of local singles. 100% Free. Safe & Verified.
+                    Free registration and mutual-match chat with women-first privacy controls built in.
                 </p>
-                <Link href="/register">
-                    <Button size="lg" className="bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-750 h-16 px-12 rounded-full text-xl shadow-2xl shadow-indigo-500/20 transition-all hover:scale-105">
+                <Link href="/register?new=true">
+                    <Button size="lg" className="bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 h-16 px-12 rounded-full text-xl shadow-2xl shadow-indigo-500/20 transition-all hover:scale-105">
                         Join for Free
                     </Button>
                 </Link>
                 <p className="mt-6 text-xs text-gray-500">
-                    100% Privacy-First • Zero Telemarketer Spam • Serious Matchmaking
+                    Privacy-First Controls • Zero Telemarketer Spam • Intentional Matchmaking
                 </p>
             </div>
         </div>

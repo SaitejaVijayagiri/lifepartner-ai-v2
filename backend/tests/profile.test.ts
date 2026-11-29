@@ -331,5 +331,89 @@ describe('Profile Routes', () => {
             // Newly joined <35 multi-photo user precedes older joiner
             expect(returnedIds.indexOf('new-girl-multi')).toBeLessThan(returnedIds.indexOf('older-joiner-girl-multi'));
         });
+
+        it('balances girls and prioritizes international profiles across topRow and bottomRow', async () => {
+            const recentDate = new Date();
+            const femalePool = [
+                {
+                    id: 'intl-girl-usa',
+                    full_name: 'Elena Rostova',
+                    age: 26,
+                    gender: 'Female',
+                    avatar_url: 'https://cdn.example.com/elena.jpg',
+                    location_name: 'New York, United States',
+                    created_at: recentDate,
+                    profiles: {
+                        photos: ['https://cdn.example.com/elena.jpg'],
+                        metadata: { photo_privacy: 'public', location: { city: 'New York', country: 'United States' } }
+                    }
+                },
+                {
+                    id: 'intl-girl-uae',
+                    full_name: 'Zoya Khan',
+                    age: 25,
+                    gender: 'Female',
+                    avatar_url: 'https://cdn.example.com/zoya1.jpg',
+                    location_name: 'Dubai, UAE',
+                    created_at: recentDate,
+                    profiles: {
+                        photos: ['https://cdn.example.com/zoya1.jpg', 'https://cdn.example.com/zoya2.jpg'],
+                        metadata: { photo_privacy: 'public' }
+                    }
+                },
+                {
+                    id: 'in-girl-1',
+                    full_name: 'Riya Patel',
+                    age: 24,
+                    gender: 'Female',
+                    avatar_url: 'https://cdn.example.com/riya1.jpg',
+                    location_name: 'Ahmedabad',
+                    created_at: recentDate,
+                    profiles: {
+                        photos: ['https://cdn.example.com/riya1.jpg', 'https://cdn.example.com/riya2.jpg'],
+                        metadata: { photo_privacy: 'public', location: { city: 'Ahmedabad', country: 'India' } }
+                    }
+                }
+            ];
+
+            const malePool = Array.from({ length: 12 }, (_, idx) => ({
+                id: idx === 0 ? 'intl-boy-uk' : `in-boy-${idx}`,
+                full_name: idx === 0 ? 'Aarav Mehta' : `Vikram Singh ${idx}`,
+                age: 28,
+                gender: 'Male',
+                avatar_url: `https://cdn.example.com/boy-${idx}-1.jpg`,
+                location_name: idx === 0 ? 'London, United Kingdom' : 'Bengaluru',
+                created_at: recentDate,
+                profiles: {
+                    photos: [`https://cdn.example.com/boy-${idx}-1.jpg`, `https://cdn.example.com/boy-${idx}-2.jpg`],
+                    metadata: {
+                        photo_privacy: 'public',
+                        location: idx === 0 ? { city: 'London', country: 'United Kingdom' } : { city: 'Bengaluru', country: 'India' }
+                    }
+                }
+            }));
+
+            const { clearFeaturedCache } = require('../src/routes/profile');
+            clearFeaturedCache();
+
+            (prisma.users.findMany as jest.Mock)
+                .mockResolvedValueOnce(femalePool)
+                .mockResolvedValueOnce(malePool);
+
+            const res = await request(app).get('/profile/public/featured');
+            expect(res.status).toBe(200);
+
+            const allReturned = [...(res.body.topRow || []), ...(res.body.bottomRow || [])];
+            const returnedIds = allReturned.map((p: any) => p.id);
+
+            expect(returnedIds).toContain('intl-girl-usa');
+            expect(returnedIds).toContain('intl-girl-uae');
+            expect(returnedIds).toContain('in-girl-1');
+            expect(returnedIds).toContain('intl-boy-uk');
+
+            const uaeGirl = allReturned.find((p: any) => p.id === 'intl-girl-uae');
+            expect(uaeGirl.isInternational).toBe(true);
+            expect(uaeGirl.location).toContain('United Arab Emirates');
+        });
     });
 });

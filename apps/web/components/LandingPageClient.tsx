@@ -1022,18 +1022,14 @@ export default function LandingPageClient({ initialFeatured }: { initialFeatured
           });
           return realPhotos.length >= 1;
         };
-        const filterRowPreferringMultiPhoto = (rows: any[]) => {
-          const clean = rows.filter(isEligibleMarqueeProfile);
-          const multiOnly = clean.filter(p => Array.isArray(p.photos) && p.photos.length >= 2);
-          return multiOnly.length >= 4 ? multiOnly : clean;
-        };
+        const buildBalancedRow = (rows: any[]) => rows.filter(isEligibleMarqueeProfile);
         const buildLoopRow = (items: any[]) => {
           if (items.length === 0) return [];
           const minBase = items.length >= 6 ? items : Array.from({ length: Math.ceil(6 / items.length) }, () => items).flat();
           return [...minBase, ...minBase];
         };
-        const visibleTopRow = filterRowPreferringMultiPhoto(topRow);
-        const visibleBottomRow = filterRowPreferringMultiPhoto(bottomRow);
+        const visibleTopRow = buildBalancedRow(topRow);
+        const visibleBottomRow = buildBalancedRow(bottomRow);
         if (visibleTopRow.length === 0 && visibleBottomRow.length === 0) return null;
 
         const handleUnavailableCard = (id: string) => {

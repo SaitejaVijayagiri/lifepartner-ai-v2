@@ -385,8 +385,12 @@ export default function PublicMatchCard({
                                 </span>
                             )}
                             {formatLocationString(match.location) && formatLocationString(match.location) !== 'Unknown City' && (
-                                <span className="px-2.5 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/15 uppercase tracking-wider">
-                                    📍 {formatLocationString(match.location)}
+                                <span className={`px-2.5 py-1 rounded-full backdrop-blur-md border uppercase tracking-wider ${
+                                    match.isInternational
+                                        ? 'bg-indigo-950/75 border-indigo-400/40 text-indigo-100'
+                                        : 'bg-black/40 border-white/15'
+                                }`}>
+                                    {match.isInternational ? '🌍' : '📍'} {formatLocationString(match.location)}
                                 </span>
                             )}
                         </div>

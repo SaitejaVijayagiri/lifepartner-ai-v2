@@ -580,7 +580,7 @@ router.get('/public/featured', async (req, res) => {
             prisma.users.findMany({
                 where: {
                     ...basePublicWhere,
-                    gender: { equals: 'Female', mode: 'insensitive' as const }
+                    gender: { in: ['Female', 'female', 'FEMALE', 'Woman', 'woman', 'women'] }
                 },
                 take: 600,
                 select: featuredSelect,
@@ -589,7 +589,7 @@ router.get('/public/featured', async (req, res) => {
             prisma.users.findMany({
                 where: {
                     ...basePublicWhere,
-                    gender: { equals: 'Male', mode: 'insensitive' as const }
+                    gender: { in: ['Male', 'male', 'MALE', 'Man', 'man', 'men'] }
                 },
                 take: 600,
                 select: featuredSelect,
@@ -611,6 +611,33 @@ router.get('/public/featured', async (req, res) => {
             'hamoudi': 'Indonesia',
             'awais': 'United Arab Emirates',
             'sunny': 'United States',
+        };
+        const internationalHints: Array<[RegExp, string]> = [
+            [/\b(usa|u\.s\.a|united states|new york|california|texas|chicago|seattle|san francisco|los angeles|boston|atlanta|nj|new jersey)\b/i, 'United States'],
+            [/\b(uk|u\.k|united kingdom|london|manchester|birmingham|england|scotland)\b/i, 'United Kingdom'],
+            [/\b(canada|toronto|vancouver|ontario|montreal|calgary)\b/i, 'Canada'],
+            [/\b(australia|sydney|melbourne|brisbane|perth)\b/i, 'Australia'],
+            [/\b(uae|united arab emirates|dubai|abu dhabi|sharjah)\b/i, 'United Arab Emirates'],
+            [/\b(singapore)\b/i, 'Singapore'],
+            [/\b(indonesia|jakarta|bali|surabaya|bandung)\b/i, 'Indonesia'],
+            [/\b(philippines|manila|cebu|davao|quezon)\b/i, 'Philippines'],
+            [/\b(malaysia|kuala lumpur|penang|johor)\b/i, 'Malaysia'],
+            [/\b(japan|tokyo|osaka|kyoto)\b/i, 'Japan'],
+            [/\b(korea|seoul|busan|south korea)\b/i, 'South Korea'],
+            [/\b(thailand|bangkok|phuket)\b/i, 'Thailand'],
+            [/\b(vietnam|hanoi|ho chi minh)\b/i, 'Vietnam'],
+            [/\b(germany|berlin|munich|frankfurt)\b/i, 'Germany'],
+            [/\b(france|paris|lyon)\b/i, 'France'],
+            [/\b(russia|moscow|saint petersburg)\b/i, 'Russia'],
+            [/\b(brazil|sao paulo|rio)\b/i, 'Brazil'],
+            [/\b(qatar|doha|saudi|riyadh|jeddah|oman|muscat|kuwait|bahrain|new zealand|auckland|netherlands|amsterdam|switzerland|zurich|italy|spain|ireland|dublin)\b/i, 'Global'],
+        ];
+        const detectCountryFromText = (text: string): string => {
+            if (!text) return '';
+            for (const [pattern, countryLabel] of internationalHints) {
+                if (pattern.test(text)) return countryLabel === 'Global' ? '' : countryLabel;
+            }
+            return '';
         };
 
         const isPlaceholderUrl = (url: any): boolean => {
@@ -681,15 +708,30 @@ router.get('/public/featured', async (req, res) => {
             }
 
             const displayName = aliasedName || rawFirstToken || 'Member';
-            const country = countryOverrideMap[rawFirstName] || meta.location?.country || (user.state && user.state !== 'India' ? user.state : null) || 'India';
+            const rawLocHint = [user.city, user.state, user.location_name, meta.location?.city, meta.location?.state]
+                .filter(Boolean)
+                .join(', ');
+            const detectedHintCountry = detectCountryFromText(rawLocHint);
+            const resolvedCountry =
+                countryOverrideMap[rawFirstName] ||
+                (typeof meta.location?.country === 'string' && meta.location.country.trim() ? meta.location.country.trim() : '') ||
+                detectedHintCountry ||
+                (user.state && !['india', 'telangana', 'andhra pradesh', 'karnataka', 'maharashtra', 'tamil nadu', 'kerala', 'delhi', 'gujarat', 'punjab', 'west bengal', 'rajasthan', 'uttar pradesh'].includes(user.state.trim().toLowerCase()) ? user.state.trim() : '') ||
+                'India';
 
             let locationStr = 'India';
             const userCity = user.city?.trim() || meta.location?.city?.trim() || user.location_name?.trim();
-            const cleanCountry = country?.trim() || 'India';
+            const cleanCountry = resolvedCountry?.trim() || 'India';
+            const isInternational = Boolean(
+                cleanCountry &&
+                cleanCountry.toLowerCase() !== 'india' &&
+                cleanCountry.toLowerCase() !== 'worldwide' &&
+                cleanCountry.toLowerCase() !== 'unknown'
+            );
 
             if (userCity && cleanCountry) {
-                if (userCity.toLowerCase() === cleanCountry.toLowerCase()) {
-                    locationStr = cleanCountry;
+                if (userCity.toLowerCase() === cleanCountry.toLowerCase() || userCity.toLowerCase().includes(cleanCountry.toLowerCase())) {
+                    locationStr = userCity;
                 } else {
                     locationStr = `${userCity}, ${cleanCountry}`;
                 }
@@ -709,6 +751,8 @@ router.get('/public/featured', async (req, res) => {
                 photoUrl: uniqueRealPhotos[0],
                 photos: uniqueRealPhotos,
                 location: locationStr,
+                country: cleanCountry,
+                isInternational,
                 profession: meta.career?.profession || 'Professional',
                 managed_by: user.profiles?.managed_by || meta.managed_by || 'Self',
                 isVerified: approvedFeaturedIds.has(user.id) || hasMetadataIdVerification(meta),
@@ -719,46 +763,77 @@ router.get('/public/featured', async (req, res) => {
             };
         };
 
-        const rankByMultiPhotoDaily = (pool: any[]) => {
-            const formatted = pool.map(formatCandidate).filter(Boolean) as any[];
-            const multiPhoto = formatted.filter(p => p.photos.length >= 2);
-            const freshMulti = multiPhoto
+        const sortTierWithDailyAndNew = (items: any[]) => {
+            const fresh = items
                 .filter(p => p.isNew)
                 .sort((a, b) => (b._createdAtMs - a._createdAtMs) || (b.photos.length - a.photos.length) || (Number(b.isVerified) - Number(a.isVerified)));
-            const rotatingMulti = multiPhoto
+            const rotating = items
                 .filter(p => !p.isNew)
-                .sort((a, b) => {
-                    const hashA = deterministicDailyHash(`${todayKey}:${a.id}`);
-                    const hashB = deterministicDailyHash(`${todayKey}:${b.id}`);
-                    return hashA - hashB;
-                });
+                .sort((a, b) => deterministicDailyHash(`${todayKey}:${a.id}`) - deterministicDailyHash(`${todayKey}:${b.id}`));
+            return [...fresh, ...rotating];
+        };
 
-            const singlePhoto = formatted
-                .filter(p => p.photos.length === 1)
-                .sort((a, b) => {
-                    if (a.isNew !== b.isNew) return a.isNew ? -1 : 1;
-                    return deterministicDailyHash(`${todayKey}:${a.id}`) - deterministicDailyHash(`${todayKey}:${b.id}`);
-                });
+        const blendInternationalAndDomestic = (intl: any[], dom: any[]) => {
+            const result: any[] = [];
+            let iIdx = 0;
+            let dIdx = 0;
+            // Lead with a healthy mix of international & domestic profiles (1 intl : 2 domestic rhythm)
+            while (iIdx < intl.length || dIdx < dom.length) {
+                if (iIdx < intl.length) result.push(intl[iIdx++]);
+                if (dIdx < dom.length) result.push(dom[dIdx++]);
+                if (dIdx < dom.length) result.push(dom[dIdx++]);
+            }
+            return result;
+        };
 
-            const combinedMulti = [...freshMulti, ...rotatingMulti];
-            const selected = [...combinedMulti, ...(combinedMulti.length < 6 ? singlePhoto : [])].slice(0, 30);
+        const rankByMultiPhotoDaily = (pool: any[], isFemalePool: boolean) => {
+            const formatted = pool.map(formatCandidate).filter(Boolean) as any[];
+            const multiPhoto = formatted.filter(p => p.photos.length >= 2);
+            const multiIntl = sortTierWithDailyAndNew(multiPhoto.filter(p => p.isInternational));
+            const multiDom = sortTierWithDailyAndNew(multiPhoto.filter(p => !p.isInternational));
+            const blendedMulti = blendInternationalAndDomestic(multiIntl, multiDom);
+
+            const singlePhoto = formatted.filter(p => p.photos.length === 1);
+            const singleIntl = sortTierWithDailyAndNew(singlePhoto.filter(p => p.isInternational));
+            const singleDom = sortTierWithDailyAndNew(singlePhoto.filter(p => !p.isInternational));
+
+            const minTotalTarget = isFemalePool ? 16 : 6;
+            const minIntlTarget = isFemalePool ? 8 : 6;
+            const extraSingleIntl = multiIntl.length < minIntlTarget
+                ? singleIntl.slice(0, minIntlTarget - multiIntl.length)
+                : [];
+            const combinedWithIntl = [...blendedMulti, ...extraSingleIntl];
+
+            const selected = [
+                ...combinedWithIntl,
+                ...(combinedWithIntl.length < minTotalTarget
+                    ? [...singleIntl.slice(extraSingleIntl.length), ...singleDom]
+                    : [])
+            ].slice(0, 30);
+
             return selected.map(({ _createdAtMs, ...rest }) => rest);
         };
 
-        const girls = rankByMultiPhotoDaily(femaleCandidates || []);
-        const boys = rankByMultiPhotoDaily(maleCandidates || []);
+        const girls = rankByMultiPhotoDaily(femaleCandidates || [], true);
+        const boys = rankByMultiPhotoDaily(maleCandidates || [], false);
 
-        // Interleave girls & boys so both appear prominently in topRow and bottomRow
-        const interleaved: any[] = [];
-        const maxLen = Math.max(girls.length, boys.length);
-        for (let i = 0; i < maxLen; i++) {
-            if (i < girls.length) interleaved.push(girls[i]);
-            if (i < boys.length) interleaved.push(boys[i]);
-        }
+        // Interleave girls & boys evenly into BOTH topRow & bottomRow so every row displays both genders + international matches
+        const topRow: any[] = [];
+        const bottomRow: any[] = [];
+        const topGirls = girls.filter((_g, idx) => idx % 2 === 0);
+        const bottomGirls = girls.filter((_g, idx) => idx % 2 === 1);
+        const topBoys = boys.filter((_b, idx) => idx % 2 === 0);
+        const bottomBoys = boys.filter((_b, idx) => idx % 2 === 1);
 
-        const mid = Math.ceil(interleaved.length / 2);
-        const topRow = interleaved.slice(0, mid);
-        const bottomRow = interleaved.slice(mid);
+        const pushInterleaved = (dest: any[], gList: any[], bList: any[]) => {
+            const maxLen = Math.max(gList.length, bList.length);
+            for (let i = 0; i < maxLen; i++) {
+                if (i < gList.length) dest.push(gList[i]);
+                if (i < bList.length) dest.push(bList[i]);
+            }
+        };
+        pushInterleaved(topRow, topGirls, topBoys);
+        pushInterleaved(bottomRow, bottomGirls, bottomBoys);
 
         const responseData = { success: true, topRow, bottomRow, updatedDate: todayKey };
         featuredCache = { data: responseData, timestamp: now, dateKey: todayKey };

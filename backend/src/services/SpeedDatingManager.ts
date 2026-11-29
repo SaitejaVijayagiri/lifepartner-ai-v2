@@ -32,6 +32,8 @@ export class SpeedDatingManager {
     private maleQueue: Map<string, QueuedUser> = new Map();
     private femaleQueue: Map<string, QueuedUser> = new Map();
     private activeMatches: Set<string> = new Set(); // store userId that is currently in a call
+    private trackedSockets: Set<string> = new Set(); // sockets that joined Speed Dating on this instance
+    private trackedActiveUsers: Set<string> = new Set(); // users paired via Speed Dating on this instance
 
     private matchLoopInterval: NodeJS.Timeout | null = null;
     private isProcessingCycle = false;
@@ -47,15 +49,23 @@ export class SpeedDatingManager {
 
     public init(io: Server) {
         this.io = io;
-        if (!this.matchLoopInterval) {
-            this.matchLoopInterval = setInterval(() => {
-                void this.processMatchmaking();
-            }, 1000);
-            if (typeof this.matchLoopInterval.unref === 'function') {
-                this.matchLoopInterval.unref();
-            }
-            console.log("🚀 Speed Dating Manager Initialized (1s Fast Cycle).");
+        console.log("🚀 Speed Dating Manager Initialized (Event-Driven + 1s Active Cycle).");
+    }
+
+    private startMatchLoop(intervalMs = 5000) {
+        if (this.matchLoopInterval || !this.io) return;
+        this.matchLoopInterval = setInterval(() => {
+            void this.processMatchmaking();
+        }, intervalMs);
+        if (typeof this.matchLoopInterval.unref === 'function') {
+            this.matchLoopInterval.unref();
         }
+    }
+
+    private stopMatchLoop() {
+        if (!this.matchLoopInterval) return;
+        clearInterval(this.matchLoopInterval);
+        this.matchLoopInterval = null;
     }
 
     public async joinLobby(socket: Socket, userId: string, targetGender?: string) {
@@ -135,6 +145,11 @@ export class SpeedDatingManager {
             // Default non-binary or unassigned to male queue for matchmaking
             this.maleQueue.set(userId, queuedUser);
         }
+        this.trackedSockets.add(socket.id);
+        this.trackedActiveUsers.add(userId);
+        if (socket.data) {
+            socket.data.inSpeedDating = true;
+        }
 
         if (isRedisReady()) {
             try {
@@ -154,6 +169,7 @@ export class SpeedDatingManager {
         socket.emit('speed_date_joined', { message: "Joined Lobby. Searching for an instant match..." });
         
         console.log(`[SPEED DATING] ${userId} (${gender}, seeking ${effectiveTargetGender}, ${country}, ${motherTongue || 'All'}) joined.`);
+        this.startMatchLoop();
         await this.broadcastLobbyStats();
 
         // Trigger Zero-Wait Instant Matchmaking immediately
@@ -162,6 +178,7 @@ export class SpeedDatingManager {
 
     public leaveLobby(socketId: string, userId?: string) {
         let removedLocal = false;
+        const wasTrackedSocket = this.trackedSockets.delete(socketId);
         if (!userId) {
             for (const [id, user] of this.maleQueue.entries()) {
                 if (user.socketId === socketId) {
@@ -182,6 +199,15 @@ export class SpeedDatingManager {
         } else {
             if (this.maleQueue.delete(userId)) removedLocal = true;
             if (this.femaleQueue.delete(userId)) removedLocal = true;
+        }
+
+        if (this.maleQueue.size === 0 && this.femaleQueue.size === 0) {
+            this.stopMatchLoop();
+        }
+
+        // Skip Redis calls on disconnect for users who never joined Speed Dating
+        if (!removedLocal && !wasTrackedSocket) {
+            return;
         }
 
         if (isRedisReady()) {
@@ -216,8 +242,9 @@ export class SpeedDatingManager {
     }
 
     public endActiveMatch(userId: string) {
-        this.activeMatches.delete(userId);
-        if (isRedisReady()) {
+        const hadActive = this.activeMatches.delete(userId);
+        const wasSdUser = this.trackedActiveUsers.delete(userId);
+        if (isRedisReady() && (hadActive || wasSdUser)) {
             getRedisClient()!.hdel(REDIS_SD_ACTIVE, userId).catch(() => {});
         }
     }
@@ -266,6 +293,11 @@ export class SpeedDatingManager {
 
     private async processMatchmaking() {
         if (!this.io || this.isProcessingCycle) return;
+        // Stop polling completely when no Speed Dating users are waiting on this instance
+        if (this.maleQueue.size === 0 && this.femaleQueue.size === 0) {
+            this.stopMatchLoop();
+            return;
+        }
         this.isProcessingCycle = true;
 
         const redisReady = isRedisReady();
@@ -289,12 +321,24 @@ export class SpeedDatingManager {
                 ]);
                 males = this.parseRedisQueueEntries(rawMales, REDIS_SD_MALES, now);
                 females = this.parseRedisQueueEntries(rawFemales, REDIS_SD_FEMALES, now);
+                // Reconcile local queues in case another replica already matched/removed our users
+                for (const uid of Array.from(this.maleQueue.keys())) {
+                    if (!rawMales[uid]) this.maleQueue.delete(uid);
+                }
+                for (const uid of Array.from(this.femaleQueue.keys())) {
+                    if (!rawFemales[uid]) this.femaleQueue.delete(uid);
+                }
             } else {
                 males = Array.from(this.maleQueue.values());
                 females = Array.from(this.femaleQueue.values());
             }
 
-            if (males.length === 0 && females.length === 0) return;
+            if (males.length === 0 && females.length === 0) {
+                this.maleQueue.clear();
+                this.femaleQueue.clear();
+                this.stopMatchLoop();
+                return;
+            }
 
             // Fetch active block pairs among queued users so blocked members never pair
             const blockedPairSet = new Set<string>();
@@ -438,6 +482,9 @@ export class SpeedDatingManager {
 
             // Notify remaining queued users if lobby is empty of opposite gender
             const remainingAll = [...unmatchedMales, ...females];
+            if (remainingAll.length === 0 || (this.maleQueue.size === 0 && this.femaleQueue.size === 0)) {
+                this.stopMatchLoop();
+            }
             for (const queued of remainingAll) {
                 const hasOppositeInQueue = queued.gender === 'male' ? females.length > 0 : unmatchedMales.length > 0;
                 if (!hasOppositeInQueue) {

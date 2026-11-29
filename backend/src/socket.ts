@@ -129,8 +129,16 @@ export const clearPendingCallForUser = (userId: string) => {
 };
 
 const deliverPendingCall = async (targetSocket: Socket, uId: string) => {
+    const now = Date.now();
+    if (targetSocket.data?.lastPendingCheckAt && now - targetSocket.data.lastPendingCheckAt < 3000) {
+        return;
+    }
+    if (targetSocket.data) {
+        targetSocket.data.lastPendingCheckAt = now;
+    }
     const call = await getPendingCallForUserAsync(uId);
     if (call) {
+        if (targetSocket.data) targetSocket.data.hadPendingCall = true;
         console.log(`[Socket] Delivering active pending call from ${call.name} to ${uId}`);
         targetSocket.emit("callUser", {
             signal: call.signalData,
@@ -298,6 +306,8 @@ const schedulePublicStatsBroadcast = () => {
     publicStatsTimer = setTimeout(async () => {
         publicStatsTimer = null;
         if (!io) return;
+        const pubRoom = io.sockets.adapter.rooms.get('public_updates');
+        if (!pubRoom || pubRoom.size === 0) return;
         let onlineCount = userSockets.size + clusterOnlineUsers.size;
         let loungeCount = new Set(Array.from(communityUsers.values()).map(u => u.userId)).size;
         if (isRedisReady()) {
@@ -480,8 +490,8 @@ export const removeSocketFromOnlineUser = (socket: Socket | any, targetUserId?: 
         socketSet.delete(socket.id);
         if (socketSet.size === 0) {
             userSockets.delete(uId);
-            activeChats.delete(uId);
-            if (isRedisReady()) {
+            const hadActiveChat = activeChats.delete(uId) || Boolean(socket.data?.activePartnerId);
+            if (hadActiveChat && isRedisReady()) {
                 getRedisClient()!.del(`${REDIS_ACTIVE_CHAT_PREFIX}${String(uId).trim().toLowerCase()}`).catch(() => {});
             }
             if (!offlineGraceTimers.has(uId)) {
@@ -789,11 +799,9 @@ export const initSocket = (httpServer: HttpServer) => {
             const hadLocal = communityUsers.has(socket.id);
             if (hadLocal) {
                 communityUsers.delete(socket.id);
-            }
-            if (isRedisReady()) {
-                getRedisClient()!.hdel(REDIS_LOUNGE_HASH, socket.id).catch(() => {});
-            }
-            if (hadLocal) {
+                if (isRedisReady()) {
+                    getRedisClient()!.hdel(REDIS_LOUNGE_HASH, socket.id).catch(() => {});
+                }
                 broadcastCommunityUsers().catch(console.error);
             }
         };
@@ -813,7 +821,9 @@ export const initSocket = (httpServer: HttpServer) => {
 
             const activeUserId = socket.data.trackedUserId || socket.data.user?.userId || userId;
             if (activeUserId) {
-                clearPendingCallForUser(activeUserId);
+                if (pendingCalls.has(activeUserId) || socket.data.hadPendingCall) {
+                    clearPendingCallForUser(activeUserId);
+                }
                 removeSocketFromOnlineUser(socket, activeUserId);
             }
 
@@ -945,8 +955,8 @@ export const initSocket = (httpServer: HttpServer) => {
             const currentUserId = socket.data.user?.userId || socket.data.trackedUserId || userId;
             if (currentUserId) {
                 const u = String(currentUserId).trim().toLowerCase();
-                activeChats.delete(u);
-                if (isRedisReady()) {
+                const hadActive = activeChats.delete(u) || Boolean(socket.data.activePartnerId);
+                if (hadActive && isRedisReady()) {
                     getRedisClient()!.del(`${REDIS_ACTIVE_CHAT_PREFIX}${u}`).catch(() => {});
                 }
                 socket.data.activePartnerId = null;

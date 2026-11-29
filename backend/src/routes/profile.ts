@@ -28,7 +28,7 @@ import { upload } from '../middleware/upload';
 import { authenticateToken, authenticateOptional } from '../middleware/auth';
 import { trackGrowthEvent } from '../services/growthAnalytics';
 import { ImageOptimizer } from '../services/imageOptimizer';
-import { sanitizePhotoUrl, extractPhotosList, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, redactStoriesIfBlurred, getBlockedUserIdSet, getConnectedUserIdSet, areUsersConnected, resolveMatchStatus } from '../utils/photoUrl';
+import { sanitizePhotoUrl, extractPhotosList, hasValidPhoto, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, redactStoriesIfBlurred, getBlockedUserIdSet, getConnectedUserIdSet, areUsersConnected, resolveMatchStatus } from '../utils/photoUrl';
 import { ModerationService } from '../services/moderation';
 import { deleteFromCloudinary } from '../services/cloudinaryStorage';
 import { isR2Configured, uploadBase64ToR2, uploadBufferToR2, deleteFromR2 } from '../services/r2Storage';
@@ -837,7 +837,7 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
         let requesterUser: any = null;
 
         if (requesterId) {
-            const [requester, sentRequest, receivedRequest, matchRecord] = await Promise.all([
+            const [requester, sentRequest, receivedRequest, matchRecord, areConnected] = await Promise.all([
                 prisma.users.findUnique({
                     where: { id: requesterId },
                     select: {
@@ -875,11 +875,15 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
                         }
                     },
                     select: { is_liked: true }
-                })
+                }),
+                areUsersConnected(prisma, requesterId, user.id)
             ]);
             requesterUser = requester;
             isRequesterPremium = requester?.is_premium || false;
             matchStatus = resolveMatchStatus(sentRequest?.status, receivedRequest?.status);
+            if (areConnected && matchStatus !== 'accepted' && matchStatus !== 'connected') {
+                matchStatus = 'connected';
+            }
             isLiked = matchRecord?.is_liked || false;
         }
 
@@ -934,6 +938,13 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
             )
             : null;
 
+        const rawPhotoList = extractPhotosList(user.profiles, meta, user.avatar_url);
+        const sanitizedPhotos = isBlurred ? [] : rawPhotoList.map((url: string) => sanitizePhotoUrl(url, user.full_name || user.id)).filter(Boolean);
+        const mainPhoto = isBlurred
+            ? '/avatar-fallback.svg'
+            : sanitizePhotoUrl((sanitizedPhotos.find(hasValidPhoto) || sanitizedPhotos[0] || user.avatar_url), user.full_name || user.id);
+        const candidateHasValidPhoto = rawPhotoList.some(hasValidPhoto) || hasValidPhoto(user.avatar_url || (user.profiles?.photos as any)?.[0] || meta?.photos?.[0]);
+
         res.json({
             id: user.id,
             profile_id: profileId,
@@ -945,8 +956,9 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
             isPremium: user.is_premium,
             isVerified: isIdVerified,
             isIdVerified,
-            photoUrl: isBlurred ? '/avatar-fallback.svg' : sanitizePhotoUrl(user.avatar_url, user.full_name || user.id),
-            avatar_url: isBlurred ? null : sanitizePhotoUrl(user.avatar_url, user.full_name || user.id),
+            photoUrl: mainPhoto,
+            avatar_url: isBlurred ? null : mainPhoto,
+            hasValidPhoto: candidateHasValidPhoto,
             location: {
                 city: meta?.location?.city || user.city || user.location_name || "",
                 district: meta?.location?.district || user.district || "",
@@ -966,7 +978,7 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
             height: meta.height || "",
             profession: meta.career?.profession || "",
             education: meta.career?.education || meta.career?.educationLevel || "",
-            photos: isBlurred ? [] : extractPhotosList(user.profiles, meta, user.avatar_url).map((url: string) => sanitizePhotoUrl(url, user.full_name || user.id)),
+            photos: sanitizedPhotos,
             reels: isBlurred ? [] : (meta.reels || []),
             total_gifts: 0,
             total_likes: user._count.matches_matches_user_b_idTousers || 0,

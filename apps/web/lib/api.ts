@@ -112,7 +112,11 @@ export const api = {
         getPublicFeatured: () => fetchAPI('/profile/public/featured'),
         updatePrompt: (payload: any) => fetchAPI('/profile/prompt', { method: 'POST', body: JSON.stringify(payload) }),
         getMe: () => fetchAPI('/profile/me'),
-        updateProfile: (data: any) => fetchAPI('/profile/me', { method: 'PUT', body: JSON.stringify(data) }),
+        updateProfile: async (data: any) => {
+            const res = await fetchAPI('/profile/me', { method: 'PUT', body: JSON.stringify(data) });
+            try { localStorage.removeItem('matches_cache_v2'); } catch {}
+            return res;
+        },
         uploadStory: (formData: FormData) => {
             storyFeedCache = null;
             return fetchAPI('/profile/stories', {
@@ -127,7 +131,7 @@ export const api = {
             if (!forceRefresh && cached && (now - cached.timestamp < 120000)) {
                 return cached.data;
             }
-            const data = await fetchAPI(`/profile/${id}`);
+            const data = await fetchAPI(`/profile/${id}`, forceRefresh ? { cache: 'no-store' } : {});
             if (data && data.id) {
                 profileDetailsCache.set(id, { data, timestamp: now });
             }
@@ -135,8 +139,21 @@ export const api = {
         },
         setCachedProfile: (profile: any) => {
             if (profile && (profile.id || profile.userId)) {
+                // Never poison profile cache with blurred/redacted snapshots that lack real photos
+                if (profile.isBlurred) return;
                 const id = profile.id || profile.userId;
                 profileDetailsCache.set(id, { data: profile, timestamp: Date.now() });
+            }
+        },
+        invalidate: (id?: string) => {
+            if (id) {
+                profileDetailsCache.delete(id);
+            } else {
+                profileDetailsCache.clear();
+            }
+            if (typeof window !== 'undefined') {
+                try { localStorage.removeItem('matches_cache_v2'); } catch {}
+                try { localStorage.removeItem('connections_cache_v2'); } catch {}
             }
         },
         getStoryFeed: async (forceRefresh = false) => {
@@ -199,19 +216,39 @@ export const api = {
         getUnreadCount: () => fetchAPI('/interactions/unread-count'),
         getCounts: () => fetchAPI('/interactions/counts'), // Fast: requestCount + unreadMessages in one shot
         getConnections: () => fetchAPI('/interactions/connections'),
-        acceptRequest: (id: string) => fetchAPI(`/interactions/requests/${id}/accept`, { method: 'POST' }),
-        declineRequest: (id: string) => fetchAPI(`/interactions/requests/${id}/decline`, { method: 'POST' }),
-        sendInterest: (toUserId: string) => fetchAPI('/interactions/interest', {
-            method: 'POST',
-            body: JSON.stringify({ toUserId })
-        }),
-        revokeInterest: (toUserId: string) => fetchAPI(`/interactions/interest/${toUserId}`, { method: 'DELETE' }),
+        acceptRequest: async (id: string) => {
+            const res = await fetchAPI(`/interactions/requests/${id}/accept`, { method: 'POST' });
+            api.profile.invalidate(res?.partner?.id);
+            return res;
+        },
+        declineRequest: async (id: string) => {
+            const res = await fetchAPI(`/interactions/requests/${id}/decline`, { method: 'POST' });
+            api.profile.invalidate();
+            return res;
+        },
+        sendInterest: async (toUserId: string) => {
+            const res = await fetchAPI('/interactions/interest', {
+                method: 'POST',
+                body: JSON.stringify({ toUserId })
+            });
+            api.profile.invalidate(toUserId);
+            return res;
+        },
+        revokeInterest: async (toUserId: string) => {
+            const res = await fetchAPI(`/interactions/interest/${toUserId}`, { method: 'DELETE' });
+            api.profile.invalidate(toUserId);
+            return res;
+        },
         sendLike: (toUserId: string) => fetchAPI('/interactions/like', {
             method: 'POST',
             body: JSON.stringify({ toUserId })
         }),
         revokeLike: (toUserId: string) => fetchAPI(`/interactions/like/${toUserId}`, { method: 'DELETE' }),
-        deleteConnection: (id: string) => fetchAPI(`/interactions/connections/${id}`, { method: 'DELETE' }),
+        deleteConnection: async (id: string) => {
+            const res = await fetchAPI(`/interactions/connections/${id}`, { method: 'DELETE' });
+            api.profile.invalidate();
+            return res;
+        },
         contact: (data: any) => fetchAPI('/interactions/contact', { method: 'POST', body: JSON.stringify(data) }),
         whoLikedMe: () => fetchAPI('/interactions/who-liked-me'),
         getVisitors: () => fetchAPI('/interactions/visitors'),
@@ -220,18 +257,30 @@ export const api = {
             method: 'POST',
             body: JSON.stringify({ reportedId, reason, details })
         }),
-        blockUser: (blockedId: string) => fetchAPI('/interactions/block', {
-            method: 'POST',
-            body: JSON.stringify({ blockedId })
-        }),
-        unblockUser: (blockedId: string) => fetchAPI(`/interactions/block/${blockedId}`, {
-            method: 'DELETE'
-        }),
+        blockUser: async (blockedId: string) => {
+            const res = await fetchAPI('/interactions/block', {
+                method: 'POST',
+                body: JSON.stringify({ blockedId })
+            });
+            api.profile.invalidate(blockedId);
+            return res;
+        },
+        unblockUser: async (blockedId: string) => {
+            const res = await fetchAPI(`/interactions/block/${blockedId}`, {
+                method: 'DELETE'
+            });
+            api.profile.invalidate(blockedId);
+            return res;
+        },
         getBlockedUsers: () => fetchAPI('/interactions/blocked'),
-        sendDirectMessage: (toUserId: string, text: string) => fetchAPI('/interactions/direct', {
-            method: 'POST',
-            body: JSON.stringify({ toUserId, text })
-        }),
+        sendDirectMessage: async (toUserId: string, text: string) => {
+            const res = await fetchAPI('/interactions/direct', {
+                method: 'POST',
+                body: JSON.stringify({ toUserId, text })
+            });
+            api.profile.invalidate(toUserId);
+            return res;
+        },
         requestPhoto: (toUserId: string) => fetchAPI('/interactions/photo-request', {
             method: 'POST',
             body: JSON.stringify({ toUserId })

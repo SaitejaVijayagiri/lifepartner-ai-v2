@@ -2,7 +2,7 @@
 'use client';
 import { getZodiacSymbol } from '@/lib/religionUtils';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { X, ArrowLeft, Heart, MessageCircle, MoreVertical, MapPin, Briefcase, GraduationCap, Globe, Shield, Star, Coins, Play, Sparkles, Trash2, Copy, Check, Share2, Flag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import VideoCallButton from '@/components/VideoCallButton';
@@ -28,7 +28,7 @@ interface ProfileModalProps {
     isConnectedProp?: boolean;
 }
 
-export default function ProfileModal({ profile, currentUser, onClose, onConnect, onChat, onUpgrade, isConnectedProp }: ProfileModalProps) {
+export default function ProfileModal({ profile: profileProp, currentUser, onClose, onConnect, onChat, onUpgrade, isConnectedProp }: ProfileModalProps) {
     const [activeTab, setActiveTab] = useState('ai insight');
     const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
     const [lastInteracted, setLastInteracted] = useState(0);
@@ -45,10 +45,39 @@ export default function ProfileModal({ profile, currentUser, onClose, onConnect,
     const toast = useToast();
     const [copiedId, setCopiedId] = useState(false);
     const [showReportModal, setShowReportModal] = useState(false);
-    const [matchStatus, setMatchStatus] = useState<string | null>(profile?.match_status || null);
+    const [matchStatus, setMatchStatus] = useState<string | null>(profileProp?.match_status || null);
     const [loadingInterest, setLoadingInterest] = useState(false);
     const [livePrivacy, setLivePrivacy] = useState<{ photo_privacy?: string; isBlurred?: boolean; match_status?: string | null } | null>(null);
     const [liveAstrology, setLiveAstrology] = useState<{ kundli?: any; horoscope?: any; religion?: any } | null>(null);
+    const [liveFullProfile, setLiveFullProfile] = useState<any>(null);
+    const [loadingLivePhotos, setLoadingLivePhotos] = useState(false);
+
+    const profile = useMemo(() => {
+        if (!profileProp) return null;
+        if (!liveFullProfile || (profileProp.id && liveFullProfile.id && String(liveFullProfile.id) !== String(profileProp.id))) {
+            return profileProp;
+        }
+        const propPhotos = Array.isArray(profileProp.photos) ? profileProp.photos : [];
+        const livePhotos = Array.isArray(liveFullProfile.photos) ? liveFullProfile.photos : [];
+        const liveHasRealPhotos = livePhotos.some((p: string) => !isPlaceholderPhoto(p)) || !isPlaceholderPhoto(liveFullProfile.photoUrl);
+        const resolvedPhotos = livePhotos.length > 0
+            ? livePhotos
+            : (!liveFullProfile.isBlurred && propPhotos.length > 0 ? propPhotos : []);
+        const resolvedPhotoUrl = (liveFullProfile.photoUrl && (!isPlaceholderPhoto(liveFullProfile.photoUrl) || liveFullProfile.isBlurred))
+            ? liveFullProfile.photoUrl
+            : (profileProp.photoUrl || liveFullProfile.photoUrl);
+        return {
+            ...profileProp,
+            ...liveFullProfile,
+            photos: resolvedPhotos,
+            photoUrl: resolvedPhotoUrl,
+            hasValidPhoto: liveHasRealPhotos || Boolean(liveFullProfile.hasValidPhoto),
+            stories: Array.isArray(liveFullProfile.stories) ? liveFullProfile.stories : (profileProp.stories || []),
+            kundli: liveFullProfile.kundli || profileProp.kundli,
+            religion: liveFullProfile.religion || profileProp.religion,
+            horoscope: liveFullProfile.horoscope || profileProp.horoscope,
+        };
+    }, [profileProp, liveFullProfile]);
 
     const isOwnProfile = Boolean(
         currentUser &&
@@ -66,19 +95,36 @@ export default function ProfileModal({ profile, currentUser, onClose, onConnect,
     );
 
     useEffect(() => {
-        setMatchStatus(profile?.match_status || null);
+        setMatchStatus(profileProp?.match_status || null);
         setLivePrivacy(null);
         setLiveAstrology(null);
+        setLiveFullProfile(null);
+        setLoadingLivePhotos(false);
         setCurrentPhotoIndex(0);
         setIsFullscreen(false);
-    }, [profile?.id, profile?.match_status]);
+    }, [profileProp?.id, profileProp?.match_status]);
 
     useEffect(() => {
-        if (!profile?.id || isOwnProfile) return;
+        if (!profileProp?.id || isOwnProfile) return;
         let cancelled = false;
-        api.profile.getById(profile.id)
+        const propHasRealPhoto = hasUserUploadedPhoto(profileProp) && (
+            (Array.isArray(profileProp?.photos) && profileProp.photos.some((p: string) => !isPlaceholderPhoto(p))) ||
+            !isPlaceholderPhoto(profileProp?.photoUrl)
+        );
+        const propLooksConnected = Boolean(
+            isConnectedProp ||
+            profileProp?.match_status === 'accepted' ||
+            profileProp?.match_status === 'connected'
+        );
+        const needsFreshPhotos = !propHasRealPhoto || Boolean(profileProp?.isBlurred);
+        const needsForceRefresh = (propLooksConnected && needsFreshPhotos) || Boolean(profileProp?.isBlurred);
+        if (propLooksConnected && !propHasRealPhoto) {
+            setLoadingLivePhotos(true);
+        }
+        api.profile.getById(profileProp.id, needsForceRefresh)
             .then((full: any) => {
                 if (cancelled || !full) return;
+                setLiveFullProfile(full);
                 setLivePrivacy({
                     photo_privacy: full.photo_privacy || full.photoPrivacy,
                     isBlurred: Boolean(full.isBlurred),
@@ -95,9 +141,12 @@ export default function ProfileModal({ profile, currentUser, onClose, onConnect,
                     setMatchStatus(full.match_status);
                 }
             })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => {
+                if (!cancelled) setLoadingLivePhotos(false);
+            });
         return () => { cancelled = true; };
-    }, [profile?.id, isOwnProfile]);
+    }, [profileProp?.id, isOwnProfile, isConnectedProp]);
 
     const effectiveMatchStatus = livePrivacy?.match_status || matchStatus;
     const isConnected = Boolean(isConnectedProp || effectiveMatchStatus === 'accepted' || effectiveMatchStatus === 'connected');
@@ -131,7 +180,25 @@ export default function ProfileModal({ profile, currentUser, onClose, onConnect,
         setMatchStatus('pending');
 
         try {
-            await api.interactions.sendInterest(profile.id);
+            const res = await api.interactions.sendInterest(profile.id);
+            if (res?.connected || res?.status === 'connected' || res?.message?.includes('Connected') || res?.message?.includes('mutually') || res?.message?.includes('Already connected')) {
+                setMatchStatus('connected');
+                setLivePrivacy(prev => prev ? { ...prev, isBlurred: false, match_status: 'connected' } : { isBlurred: false, match_status: 'connected' });
+                setLoadingLivePhotos(true);
+                api.profile.getById(profile.id, true)
+                    .then((full: any) => {
+                        if (full) {
+                            setLiveFullProfile(full);
+                            setLivePrivacy({
+                                photo_privacy: full.photo_privacy || full.photoPrivacy,
+                                isBlurred: Boolean(full.isBlurred),
+                                match_status: full.match_status || 'connected'
+                            });
+                        }
+                    })
+                    .catch(() => {})
+                    .finally(() => setLoadingLivePhotos(false));
+            }
             if (onConnect) onConnect();
         } catch (err) {
             setMatchStatus(prevStatus);
@@ -430,29 +497,33 @@ export default function ProfileModal({ profile, currentUser, onClose, onConnect,
 
                             <div className="relative z-10 max-w-xs">
                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/35 text-amber-200 text-xs font-bold mb-2">
-                                    📷 Photo on Request
+                                    {loadingLivePhotos && isConnected ? '⏳ Unlocking Photos...' : '📷 Photo on Request'}
                                 </span>
                                 <h3 className="text-xl font-black text-white tracking-tight">
                                     {profile.name || 'Member'}{profile.age ? `, ${profile.age}` : ''}
                                 </h3>
                                 <p className="text-xs text-gray-300 mt-1 leading-relaxed">
-                                    This member has chosen to keep photos private or pending upload. Connect or request a photo to view their gallery.
+                                    {loadingLivePhotos && isConnected
+                                        ? 'Loading connected profile photos...'
+                                        : 'This member has chosen to keep photos private or pending upload. Connect or request a photo to view their gallery.'}
                                 </p>
 
-                                <div className="mt-3.5 flex items-center justify-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={handleRequestPhoto}
-                                        disabled={hasRequestedPhoto || requestingPhoto}
-                                        className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold shadow-lg transition-all active:scale-95 ${hasRequestedPhoto
-                                            ? 'bg-emerald-500/25 border border-emerald-400/50 text-emerald-300'
-                                            : 'bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white border border-white/20 cursor-pointer'
-                                            }`}
-                                    >
-                                        <span>📷</span>
-                                        <span>{hasRequestedPhoto ? '✓ Photo Requested' : requestingPhoto ? 'Sending...' : 'Request Photo'}</span>
-                                    </button>
-                                </div>
+                                {!(loadingLivePhotos && isConnected) && (
+                                    <div className="mt-3.5 flex items-center justify-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={handleRequestPhoto}
+                                            disabled={hasRequestedPhoto || requestingPhoto}
+                                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold shadow-lg transition-all active:scale-95 ${hasRequestedPhoto
+                                                ? 'bg-emerald-500/25 border border-emerald-400/50 text-emerald-300'
+                                                : 'bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white border border-white/20 cursor-pointer'
+                                                }`}
+                                        >
+                                            <span>📷</span>
+                                            <span>{hasRequestedPhoto ? '✓ Photo Requested' : requestingPhoto ? 'Sending...' : 'Request Photo'}</span>
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     ) : (

@@ -57,6 +57,15 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
 
     const [matchStatus, setMatchStatus] = useState<string | null>(match?.match_status || null);
     const [isLiked, setIsLiked] = useState<boolean>(match?.is_liked || false);
+    const [livePhotos, setLivePhotos] = useState<string[] | null>(null);
+    const [hydratingPhotos, setHydratingPhotos] = useState<boolean>(false);
+    const hydratedPhotoIdRef = useRef<string | null>(null);
+
+    useEffect(() => {
+        setMatchStatus(match?.match_status || null);
+        setLivePhotos(null);
+        hydratedPhotoIdRef.current = null;
+    }, [match?.id, match?.match_status]);
 
     // Derived states
     const isConnected = typeof isConnectedProp === 'boolean' ? isConnectedProp : (matchStatus === 'accepted' || matchStatus === 'connected');
@@ -140,6 +149,44 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
     const hasUploadedPhoto = useMemo(() => {
         return hasUserUploadedPhoto(match) && photos.some(p => !isPlaceholderPhoto(p));
     }, [match, photos]);
+
+    const resolvedPhotos = useMemo(() => {
+        return livePhotos && livePhotos.some(p => !isPlaceholderPhoto(p)) ? livePhotos : photos;
+    }, [livePhotos, photos]);
+
+    const effectiveHasUploadedPhoto = useMemo(() => {
+        return hasUploadedPhoto || (isConnected && Boolean(livePhotos && livePhotos.some(p => !isPlaceholderPhoto(p))));
+    }, [hasUploadedPhoto, isConnected, livePhotos]);
+
+    useEffect(() => {
+        if (!isConnected || !match?.id || hasUploadedPhoto) return;
+        if (hydratedPhotoIdRef.current === match.id) return;
+        hydratedPhotoIdRef.current = match.id;
+        let cancelled = false;
+        setHydratingPhotos(true);
+        api.profile.getById(match.id, true)
+            .then((full: any) => {
+                if (cancelled || !full) return;
+                const fullList: string[] = [];
+                if (Array.isArray(full.photos)) {
+                    for (const item of full.photos) {
+                        const url = typeof item === 'string' ? item : (item?.url || item?.photo_url);
+                        if (url && !isPlaceholderPhoto(url)) fullList.push(url);
+                    }
+                }
+                if (full.photoUrl && !isPlaceholderPhoto(full.photoUrl) && !fullList.includes(full.photoUrl)) {
+                    fullList.unshift(full.photoUrl);
+                }
+                if (fullList.length > 0) {
+                    setLivePhotos(fullList);
+                }
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (!cancelled) setHydratingPhotos(false);
+            });
+        return () => { cancelled = true; };
+    }, [isConnected, match?.id, hasUploadedPhoto]);
 
     const displayName = useMemo(() => {
         if (typeof match?.name === 'string') return match.name;
@@ -321,7 +368,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
         }, 3500);
 
         return () => clearInterval(interval);
-    }, [photos.length, isHovered, isInViewport, isPhotoBlurred, hasUploadedPhoto]);
+    }, [resolvedPhotos.length, isHovered, isInViewport, isPhotoBlurred, effectiveHasUploadedPhoto]);
 
     // 1. Handle "Send Interest" (Primary Action)
     const handleConnect = async (e: React.MouseEvent) => {
@@ -341,6 +388,8 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
             const res = await api.interactions.sendInterest(match.id);
             if (res?.connected || res?.status === 'connected' || res?.message?.includes('Connected') || res?.message?.includes('mutually') || res?.message?.includes('Already connected')) {
                 setMatchStatus('connected');
+                hydratedPhotoIdRef.current = null;
+                try { localStorage.removeItem('matches_cache_v2'); } catch (_) {}
                 toast.success(`🎉 You and ${match.name || 'your match'} are connected! Opening chat...`);
                 if (onChat) {
                     onChat();
@@ -453,7 +502,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                 if (onViewProfile) onViewProfile();
             }}
         >
-            {!hasUploadedPhoto ? (
+            {!effectiveHasUploadedPhoto ? (
                 /* LUXURY PERSONA SHOWCASE CARD (NO PHOTO UPLOADED) */
                 <div className="absolute inset-0 bg-gradient-to-br from-[#12162a] via-[#0d1020] to-[#1c122c] overflow-hidden flex flex-col justify-between p-4 sm:p-5 z-20">
                     {/* Atmospheric Background Layers */}
@@ -555,18 +604,20 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             {/* Photo on Request Badge & Quick Request Action */}
                             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-200 bg-amber-500/15 border border-amber-400/30 px-2 py-0.5 rounded-full">
-                                    📷 Photo on Request
+                                    {hydratingPhotos && isConnected ? '⏳ Unlocking Photo...' : '📷 Photo on Request'}
                                 </span>
-                                <button
-                                    onClick={handleRequestPhoto}
-                                    disabled={hasRequestedPhoto || requestingPhoto}
-                                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border transition-all active:scale-95 ${hasRequestedPhoto
-                                        ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
-                                        : 'bg-white/10 hover:bg-white/20 border-white/20 text-white cursor-pointer'
-                                        }`}
-                                >
-                                    {hasRequestedPhoto ? '✓ Requested' : requestingPhoto ? 'Sending...' : 'Request Photo ➔'}
-                                </button>
+                                {!(hydratingPhotos && isConnected) && (
+                                    <button
+                                        onClick={handleRequestPhoto}
+                                        disabled={hasRequestedPhoto || requestingPhoto}
+                                        className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border transition-all active:scale-95 ${hasRequestedPhoto
+                                            ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                                            : 'bg-white/10 hover:bg-white/20 border-white/20 text-white cursor-pointer'
+                                            }`}
+                                    >
+                                        {hasRequestedPhoto ? '✓ Requested' : requestingPhoto ? 'Sending...' : 'Request Photo ➔'}
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -755,7 +806,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                     {/* Background Image (Immersive Carousel with Zero-Lag Hardware Acceleration) */}
                     <div className="absolute inset-0 bg-gray-950">
                 <img
-                    src={photos[currentPhotoIndex] || photos[0] || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(match.name || match.id || 'Member')}`}
+                    src={resolvedPhotos[currentPhotoIndex] || resolvedPhotos[0] || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(match.name || match.id || 'Member')}`}
                     alt={match.name || 'Member'}
                     className={`w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 will-change-transform transform-gpu ${isPhotoBlurred ? 'blur-2xl scale-110 filter' : ''}`}
                     loading={priority ? "eager" : "lazy"}
@@ -790,14 +841,14 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                 )}
 
                 {/* Intuitive Touch/Tap Navigation Regions (Left 35% prev, Right 35% next) */}
-                {!isPhotoBlurred && photos.length > 1 && (
+                {!isPhotoBlurred && resolvedPhotos.length > 1 && (
                     <div className="absolute inset-x-0 top-0 h-[60%] z-20 flex pointer-events-auto">
                         <div
                             className="w-[35%] h-full"
                             title="Previous Photo"
                             onClick={(e) => {
                                 e.stopPropagation();
-                                setCurrentPhotoIndex(prev => (prev > 0 ? prev - 1 : photos.length - 1));
+                                setCurrentPhotoIndex(prev => (prev > 0 ? prev - 1 : resolvedPhotos.length - 1));
                             }}
                         />
                         <div
@@ -813,17 +864,17 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             title="Next Photo"
                             onClick={(e) => {
                                 e.stopPropagation();
-                                setCurrentPhotoIndex(prev => (prev < photos.length - 1 ? prev + 1 : 0));
+                                setCurrentPhotoIndex(prev => (prev < resolvedPhotos.length - 1 ? prev + 1 : 0));
                             }}
                         />
                     </div>
                 )}
 
                 {/* Photo Progress Bar & Counter (Card Style) */}
-                {!isPhotoBlurred && photos.length > 1 && (
+                {!isPhotoBlurred && resolvedPhotos.length > 1 && (
                     <>
                         <div className="absolute top-2 left-3 right-3 flex gap-1 z-30 transition-opacity">
-                            {photos.map((_url: string, idx: number) => (
+                            {resolvedPhotos.map((_url: string, idx: number) => (
                                 <div key={idx} className="h-1 flex-1 bg-black/40 rounded-full overflow-hidden backdrop-blur-md border border-white/10">
                                     <div
                                         className={`h-full bg-gradient-to-r from-pink-400 to-purple-400 transition-all duration-300 ${idx === currentPhotoIndex ? 'w-full' : idx < currentPhotoIndex ? 'w-full opacity-60' : 'w-0'}`}
@@ -836,7 +887,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         <button
                             onClick={(e) => {
                                 e.stopPropagation();
-                                setCurrentPhotoIndex(prev => (prev > 0 ? prev - 1 : photos.length - 1));
+                                setCurrentPhotoIndex(prev => (prev > 0 ? prev - 1 : resolvedPhotos.length - 1));
                             }}
                             className="absolute left-2 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/50 hover:bg-black/80 border border-white/20 text-white flex items-center justify-center transition-all opacity-80 sm:opacity-0 group-hover:opacity-100 backdrop-blur-md cursor-pointer hover:scale-110 active:scale-95"
                             title="Previous Photo"
@@ -847,7 +898,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         <button
                             onClick={(e) => {
                                 e.stopPropagation();
-                                setCurrentPhotoIndex(prev => (prev < photos.length - 1 ? prev + 1 : 0));
+                                setCurrentPhotoIndex(prev => (prev < resolvedPhotos.length - 1 ? prev + 1 : 0));
                             }}
                             className="absolute right-2 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/50 hover:bg-black/80 border border-white/20 text-white flex items-center justify-center transition-all opacity-80 sm:opacity-0 group-hover:opacity-100 backdrop-blur-md cursor-pointer hover:scale-110 active:scale-95"
                             title="Next Photo"
@@ -858,7 +909,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         {/* Photo Index Counter Pill */}
                         <div className="absolute bottom-28 left-4 z-30 pointer-events-none">
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/60 text-white text-[10px] font-bold backdrop-blur-md border border-white/20 shadow-md">
-                                📷 {currentPhotoIndex + 1} / {photos.length}
+                                📷 {currentPhotoIndex + 1} / {resolvedPhotos.length}
                             </span>
                         </div>
                     </>

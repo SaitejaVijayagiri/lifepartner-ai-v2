@@ -6,7 +6,7 @@ import { authenticateToken } from '../middleware/auth';
 import { trackGrowthEvent } from '../services/growthAnalytics';
 import { AstrologyService } from '../services/astrology';
 import { isUserOnline, getOnlineUserIds } from '../socket';
-import { sanitizePhotoUrl, extractPhotosList, isPhotoPrivacyShieldEnabled, redactStoriesIfBlurred, getBlockedUserIdSet, getConnectedUserIdSet, resolveMatchStatus } from '../utils/photoUrl';
+import { sanitizePhotoUrl, extractPhotosList, isPhotoPrivacyShieldEnabled, redactStoriesIfBlurred, getBlockedUserIdSet, getConnectedUserIdSet, areUsersConnected, resolveMatchStatus } from '../utils/photoUrl';
 import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
 import { mergeStoriesHelper, calculateProfileCompleteness } from './profile';
 import { AIMatchEngine } from '../services/aiMatchEngine';
@@ -72,6 +72,15 @@ class LRUCache<K, V> {
 
 // In-memory match cache: userId -> { data, expiresAt } (Max 1000 entries, LRU-evicted)
 export const matchCache = new LRUCache<string, { data: any; expiresAt: number }>(1000);
+
+/**
+ * Invalidates all cached recommendation and daily AI soulmate entries for a user.
+ */
+export const invalidateUserMatchCache = (userId?: string | null) => {
+    if (!userId) return;
+    matchCache.deletePrefix(`${userId}_`);
+    matchCache.deletePrefix(`ai_soulmate_${userId}_`);
+};
 
 onCacheInvalidation((msg) => {
     if (msg.target !== 'match') return;
@@ -823,18 +832,22 @@ router.get('/ai-perfect-match', authenticateToken, async (req: any, res) => {
         const finalPhotos = rawPhotos.map((p: string) => sanitizePhotoUrl(p, bestCandidate.full_name || bestCandidate.id)).filter(Boolean);
         const mainPhoto = finalPhotos[0] || sanitizePhotoUrl(bestCandidate.avatar_url, bestCandidate.full_name || bestCandidate.id);
 
-        const [sentBestReq, receivedBestReq] = await Promise.all([
+        const [bestSentReq, bestReceivedReq, bestConnected] = await Promise.all([
             typeof prisma.interactions?.findFirst === 'function'
                 ? prisma.interactions.findFirst({ where: { from_user_id: userId, to_user_id: bestCandidate.id, type: 'REQUEST' }, select: { status: true } })
                 : Promise.resolve(null),
             typeof prisma.interactions?.findFirst === 'function'
                 ? prisma.interactions.findFirst({ where: { from_user_id: bestCandidate.id, to_user_id: userId, type: 'REQUEST' }, select: { status: true } })
-                : Promise.resolve(null)
+                : Promise.resolve(null),
+            areUsersConnected(prisma, userId, bestCandidate.id)
         ]);
-        const bestMatchStatus = resolveMatchStatus(sentBestReq?.status, receivedBestReq?.status);
+        let bestMatchStatus = resolveMatchStatus(bestSentReq?.status, bestReceivedReq?.status);
+        if (bestConnected && bestMatchStatus !== 'accepted' && bestMatchStatus !== 'connected') {
+            bestMatchStatus = 'connected';
+        }
         const bestShieldOn = isPhotoPrivacyShieldEnabled(meta);
         const bestIsVerified = await isUserIdVerified(bestCandidate.id, meta);
-        const bestIsBlurred = bestShieldOn && bestMatchStatus !== 'accepted' && bestMatchStatus !== 'connected' && bestCandidate.id !== userId;
+        const bestIsBlurred = bestShieldOn && !bestConnected && bestMatchStatus !== 'accepted' && bestMatchStatus !== 'connected' && bestCandidate.id !== userId;
 
         const locParts = [meta.location?.city || bestCandidate.city, meta.location?.state || bestCandidate.state].filter(Boolean);
         const locationStr = locParts.length > 0 ? locParts.join(', ') : 'Verified Member';
@@ -1169,8 +1182,8 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
         const rawDbIds = randomCandidates.map(c => c.id);
         const shuffledIds = Array.from(new Set([...onlineOppositeCandidateIds, ...rawDbIds]));
 
-        // Parallelise candidates + gift stats fetches (skip embedding vectors for fast DB I/O)
-        const [shuffledCandidates, giftStatsRaw] = await Promise.all([
+        // Parallelise candidates + gift stats + connected partner lookup (skip embedding vectors for fast DB I/O)
+        const [shuffledCandidates, giftStatsRaw, connectedUserIds] = await Promise.all([
             prisma.users.findMany({
                 where: { id: { in: shuffledIds } },
                 include: {
@@ -1211,7 +1224,8 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
                     AND metadata->>'toUserId' IN (${Prisma.join(shuffledIds)})
                     GROUP BY metadata->>'toUserId'
                 `.catch(() => [])
-                : Promise.resolve([])
+                : Promise.resolve([]),
+            getConnectedUserIdSet(prisma, userId)
         ]);
 
         const giftMap = new Map<string, number>();
@@ -1388,7 +1402,11 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
             const matchRecord = c.matches_matches_user_b_idTousers[0]; // Since unique A-B
             const sentRequest = c.interactions_interactions_to_user_idTousers?.[0];
             const receivedRequest = c.interactions_interactions_from_user_idTousers?.[0];
-            const matchStatus = resolveMatchStatus(sentRequest?.status, receivedRequest?.status);
+            let matchStatus = resolveMatchStatus(sentRequest?.status, receivedRequest?.status);
+            const isConnectedPartner = connectedUserIds.has(c.id) || matchStatus === 'accepted' || matchStatus === 'connected';
+            if (isConnectedPartner && matchStatus !== 'accepted' && matchStatus !== 'connected') {
+                matchStatus = 'connected';
+            }
             const completeness = calculateProfileCompleteness(c, meta, (c.profiles?.photos as any[]) || meta.photos || [], isIdVerified);
             if (completeness.completenessScore >= 80) {
                 score += 15;
@@ -1431,7 +1449,7 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
 
             const profileId = c.referral_code ? `LP-${c.referral_code.toUpperCase()}` : `LP-${c.id.replace(/-/g, '').substring(0, 8).toUpperCase()}`;
             const handle = `@${c.full_name ? c.full_name.toLowerCase().replace(/[^a-z0-9]/g, '') : 'member'}${c.referral_code ? '_' + c.referral_code.toLowerCase().slice(-4) : ''}`;
-            const isBlurred = isPhotoPrivacyShieldEnabled(meta) && matchStatus !== 'accepted' && matchStatus !== 'connected' && c.id !== userId;
+            const isBlurred = isPhotoPrivacyShieldEnabled(meta) && !isConnectedPartner && c.id !== userId;
 
             return {
                 id: c.id,
@@ -2266,10 +2284,14 @@ router.post('/search', authenticateToken, async (req: any, res) => {
             const matchRecord = c.matches_matches_user_b_idTousers?.[0];
             const sentRequest = c.interactions_interactions_to_user_idTousers?.[0];
             const receivedRequest = c.interactions_interactions_from_user_idTousers?.[0];
-            const matchStatus = resolveMatchStatus(sentRequest?.status, receivedRequest?.status);
+            let matchStatus = resolveMatchStatus(sentRequest?.status, receivedRequest?.status);
+            const isExactConnected = connectedUserIds.has(c.id) || matchStatus === 'accepted' || matchStatus === 'connected';
+            if (isExactConnected && matchStatus !== 'accepted' && matchStatus !== 'connected') {
+                matchStatus = 'connected';
+            }
 
             const locString = [c.city, c.district, c.state, meta.location?.country].filter(Boolean).join(', ') || c.location_name || "Global";
-            const isBlurred = isPhotoPrivacyShieldEnabled(meta) && matchStatus !== 'accepted' && matchStatus !== 'connected' && c.id !== userId;
+            const isBlurred = isPhotoPrivacyShieldEnabled(meta) && !isExactConnected && c.id !== userId;
 
             return {
                 id: c.id,

@@ -396,9 +396,9 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
                     data: { status: 'connected', created_at: new Date() }
                 });
                 try {
-                    const { matchCache } = require('./matches');
-                    matchCache?.deletePrefix(senderId);
-                    matchCache?.deletePrefix(connectionId);
+                    const { invalidateUserMatchCache } = require('./matches');
+                    invalidateUserMatchCache(senderId);
+                    invalidateUserMatchCache(connectionId);
                 } catch {}
             } catch {}
         }

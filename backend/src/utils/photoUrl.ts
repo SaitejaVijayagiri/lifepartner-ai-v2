@@ -189,38 +189,81 @@ export const getBlockedUserIdSet = async (prismaClient: any, userId: string): Pr
  */
 export const getConnectedUserIdSet = async (prismaClient: any, userId: string): Promise<Set<string>> => {
     const connectedIds = new Set<string>();
-    if (!userId) return connectedIds;
-    const rows = await prismaClient.interactions.findMany({
-        where: {
-            OR: [
-                { from_user_id: userId, status: { in: ['accepted', 'connected'] } },
-                { to_user_id: userId, status: { in: ['accepted', 'connected'] } }
-            ]
-        },
-        select: { from_user_id: true, to_user_id: true }
-    });
-    for (const row of rows || []) {
-        if (row.from_user_id !== userId) connectedIds.add(row.from_user_id);
-        if (row.to_user_id !== userId) connectedIds.add(row.to_user_id);
+    if (!userId || !prismaClient) return connectedIds;
+    const queries: Promise<any>[] = [];
+    if (typeof prismaClient.interactions?.findMany === 'function') {
+        queries.push(
+            prismaClient.interactions.findMany({
+                where: {
+                    OR: [
+                        { from_user_id: userId, status: { in: ['accepted', 'connected'] } },
+                        { to_user_id: userId, status: { in: ['accepted', 'connected'] } }
+                    ]
+                },
+                select: { from_user_id: true, to_user_id: true }
+            }).catch(() => [])
+        );
+    }
+    if (typeof prismaClient.matches?.findMany === 'function') {
+        queries.push(
+            prismaClient.matches.findMany({
+                where: {
+                    OR: [
+                        { user_a_id: userId, status: { in: ['accepted', 'connected'] } },
+                        { user_b_id: userId, status: { in: ['accepted', 'connected'] } }
+                    ]
+                },
+                select: { user_a_id: true, user_b_id: true }
+            }).catch(() => [])
+        );
+    }
+    const results = await Promise.all(queries);
+    for (const rows of results) {
+        for (const row of rows || []) {
+            if (row?.from_user_id && row.from_user_id !== userId) connectedIds.add(row.from_user_id);
+            if (row?.to_user_id && row.to_user_id !== userId) connectedIds.add(row.to_user_id);
+            if (row?.user_a_id && row.user_a_id !== userId) connectedIds.add(row.user_a_id);
+            if (row?.user_b_id && row.user_b_id !== userId) connectedIds.add(row.user_b_id);
+        }
     }
     return connectedIds;
 };
 
 /**
- * Checks whether two users have an established ('accepted' or 'connected') interaction.
+ * Checks whether two users have an established ('accepted' or 'connected') interaction or match.
  */
 export const areUsersConnected = async (prismaClient: any, userA: string, userB: string): Promise<boolean> => {
     if (!userA || !userB || userA === userB) return userA === userB;
-    const match = await prismaClient.interactions.findFirst({
-        where: {
-            OR: [
-                { from_user_id: userA, to_user_id: userB, status: { in: ['accepted', 'connected'] } },
-                { from_user_id: userB, to_user_id: userA, status: { in: ['accepted', 'connected'] } }
-            ]
-        },
-        select: { id: true }
-    });
-    return Boolean(match);
+    if (!prismaClient) return false;
+    const checks: Promise<any>[] = [];
+    if (typeof prismaClient.interactions?.findFirst === 'function') {
+        checks.push(
+            prismaClient.interactions.findFirst({
+                where: {
+                    OR: [
+                        { from_user_id: userA, to_user_id: userB, status: { in: ['accepted', 'connected'] } },
+                        { from_user_id: userB, to_user_id: userA, status: { in: ['accepted', 'connected'] } }
+                    ]
+                },
+                select: { id: true }
+            }).catch(() => null)
+        );
+    }
+    if (typeof prismaClient.matches?.findFirst === 'function') {
+        checks.push(
+            prismaClient.matches.findFirst({
+                where: {
+                    OR: [
+                        { user_a_id: userA, user_b_id: userB, status: { in: ['accepted', 'connected'] } },
+                        { user_a_id: userB, user_b_id: userA, status: { in: ['accepted', 'connected'] } }
+                    ]
+                },
+                select: { id: true }
+            }).catch(() => null)
+        );
+    }
+    const results = await Promise.all(checks);
+    return results.some(Boolean);
 };
 
 

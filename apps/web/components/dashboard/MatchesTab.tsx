@@ -453,7 +453,12 @@ export default function MatchesTab({
     const onlineSet = useMemo(() => new Set(Array.isArray(onlineUsers) ? onlineUsers : []), [onlineUsers]);
 
     const connectedPartnerIds = useMemo(() => {
-        return new Set((Array.isArray(connections) ? connections : []).map(c => c?.partner?.id || c?.id).filter(Boolean));
+        return new Set(
+            (Array.isArray(connections) ? connections : [])
+                .filter(c => c?.matchStatus !== 'direct_pending')
+                .map(c => c?.partner?.id || c?.id)
+                .filter(Boolean)
+        );
     }, [connections]);
 
     const connectionsMap = useMemo(() => {
@@ -939,7 +944,7 @@ export default function MatchesTab({
                                                 isVerified: true
                                             });
                                             if (visitor.id) {
-                                                api.profile.getById(visitor.id).then((full: any) => {
+                                                api.profile.getById(visitor.id, isVBlurred).then((full: any) => {
                                                     if (full) {
                                                         setSelectedProfile((prev: any) => ({
                                                             ...prev,
@@ -996,7 +1001,7 @@ export default function MatchesTab({
                                                 isVerified: true
                                             });
                                             if (like.id) {
-                                                api.profile.getById(like.id).then((full: any) => {
+                                                api.profile.getById(like.id, isLBlurred).then((full: any) => {
                                                     if (full) {
                                                         setSelectedProfile((prev: any) => ({
                                                             ...prev,
@@ -1140,7 +1145,14 @@ export default function MatchesTab({
                                 priority={idx < 3}
                                 onConnect={() => {
                                     setMatches(prev => (Array.isArray(prev) ? prev.map(m =>
-                                        m.id === match.id ? { ...m, match_status: 'pending' } : m
+                                        m.id === match.id
+                                            ? {
+                                                ...m,
+                                                match_status: (connectedPartnerIds.has(match.id) || m.match_status === 'connected' || m.match_status === 'accepted')
+                                                    ? m.match_status
+                                                    : 'pending'
+                                            }
+                                            : m
                                     ) : []));
                                     try { localStorage.removeItem('matches_cache_v2'); } catch (e) {}
                                 }}

@@ -4,10 +4,10 @@ import { prisma } from '../prisma';
 import { getIO, isUserOnline } from '../socket'; // Import socket getter
 import { authenticateToken } from '../middleware/auth';
 import { trackGrowthEvent } from '../services/growthAnalytics';
-import { sanitizePhotoUrl, extractPhotosList, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, areUsersConnected, getBlockedUserIdSet } from '../utils/photoUrl';
+import { sanitizePhotoUrl, extractPhotosList, hasValidPhoto, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, areUsersConnected, getBlockedUserIdSet } from '../utils/photoUrl';
 import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
 import { analyzeMessageSafety } from '../utils/contentFilter';
-import { matchCache } from './matches'; // Import to invalidate match cache on interest send
+import { matchCache, invalidateUserMatchCache } from './matches'; // Import to invalidate match cache on interest send
 import { mergeStoriesHelper } from './profile';
 
 const router = express.Router();
@@ -315,7 +315,7 @@ router.get('/connections', authenticateToken, async (req: any, res) => {
                         avatar_url: true,
                         city: true,
                         location_name: true,
-                        profiles: { select: { stories: true, metadata: true } }
+                        profiles: { select: { photos: true, stories: true, metadata: true } }
                     }
                 },
                 users_interactions_to_user_idTousers: {
@@ -325,7 +325,7 @@ router.get('/connections', authenticateToken, async (req: any, res) => {
                         avatar_url: true,
                         city: true,
                         location_name: true,
-                        profiles: { select: { stories: true, metadata: true } }
+                        profiles: { select: { photos: true, stories: true, metadata: true } }
                     }
                 }
             }
@@ -333,6 +333,13 @@ router.get('/connections', authenticateToken, async (req: any, res) => {
 
         const uniqueConnections = new Map();
         const partnerIds: string[] = [];
+        const mutuallyConnectedPartnerIds = new Set<string>();
+        connections.forEach(r => {
+            if (r.status === 'connected' || r.status === 'accepted') {
+                if (r.from_user_id && r.from_user_id !== userId) mutuallyConnectedPartnerIds.add(r.from_user_id);
+                if (r.to_user_id && r.to_user_id !== userId) mutuallyConnectedPartnerIds.add(r.to_user_id);
+            }
+        });
 
         connections.forEach(r => {
             const u1 = r.users_interactions_from_user_idTousers;
@@ -348,19 +355,27 @@ router.get('/connections', authenticateToken, async (req: any, res) => {
             if (!uniqueConnections.has(partner.id)) {
                 partnerIds.push(partner.id);
                 const partnerMeta = (partner.profiles?.metadata as any) || {};
-                const isMutual = r.status === 'connected' || r.status === 'accepted';
+                const isMutual = r.status === 'connected' || r.status === 'accepted' || mutuallyConnectedPartnerIds.has(partner.id);
                 const isBlurred = isPhotoPrivacyShieldEnabled(partnerMeta) && !isMutual;
                 const directStories: any[] = (partner.profiles?.stories as any[]) || [];
                 const metaStories: any[] = partnerMeta?.stories || [];
                 const activeStories = isBlurred ? [] : mergeStoriesHelper(directStories, metaStories);
+                const rawPhotoList = extractPhotosList(partner.profiles, partnerMeta, partner.avatar_url);
+                const sanitizedPhotos = isBlurred ? [] : rawPhotoList.map((p: string) => sanitizePhotoUrl(p, partner.full_name || partner.id)).filter(Boolean);
+                const mainPhoto = isBlurred
+                    ? '/avatar-fallback.svg'
+                    : sanitizePhotoUrl((sanitizedPhotos.find(hasValidPhoto) || sanitizedPhotos[0] || partner.avatar_url), partner.full_name || partner.id);
+                const partnerHasValidPhoto = rawPhotoList.some(hasValidPhoto) || hasValidPhoto(partner.avatar_url || (partner.profiles?.photos as any)?.[0] || partnerMeta?.photos?.[0]);
 
                 uniqueConnections.set(partner.id, {
                     interactionId: r.id,
-                    matchStatus: r.status,
+                    matchStatus: isMutual && r.status === 'direct_pending' ? 'connected' : r.status,
                     partner: {
                         id: partner.id,
                         name: partner.full_name,
-                        photoUrl: isBlurred ? '/avatar-fallback.svg' : sanitizePhotoUrl(partner.avatar_url, partner.full_name || partner.id),
+                        photoUrl: mainPhoto,
+                        photos: sanitizedPhotos,
+                        hasValidPhoto: partnerHasValidPhoto,
                         isBlurred,
                         photo_privacy: partnerMeta.photo_privacy || partnerMeta.photoPrivacy || 'public',
                         role: partnerMeta?.career?.profession || "Member",
@@ -488,8 +503,8 @@ router.delete('/connections/:id', authenticateToken, async (req: any, res) => {
         if (interaction && deleteResult.count > 0) {
             const { from_user_id, to_user_id } = interaction;
             if (from_user_id && to_user_id) {
-                matchCache.deletePrefix(`${from_user_id}_`);
-                matchCache.deletePrefix(`${to_user_id}_`);
+                invalidateUserMatchCache(from_user_id);
+                invalidateUserMatchCache(to_user_id);
             }
         }
 
@@ -756,8 +771,8 @@ router.post('/interest', authenticateToken, async (req: any, res) => {
                     }
 
                     // Bust cache for both
-                    matchCache.deletePrefix(`${userId}_`);
-                    matchCache.deletePrefix(`${toUserId}_`);
+                    invalidateUserMatchCache(userId);
+                    invalidateUserMatchCache(toUserId);
 
                     return res.json({ 
                         success: true, 
@@ -892,8 +907,8 @@ router.post('/interest', authenticateToken, async (req: any, res) => {
         res.json({ success: true });
 
         // Bust the match cache for BOTH users so next fetch returns updated status
-        matchCache.deletePrefix(`${userId}_`);
-        matchCache.deletePrefix(`${toUserId}_`);
+        invalidateUserMatchCache(userId);
+        invalidateUserMatchCache(toUserId);
 
         } finally {
             // Clear debounce lock after 2 seconds
@@ -1149,8 +1164,8 @@ router.post('/direct', authenticateToken, async (req: any, res) => {
 
         const remaining = (user.is_premium || isFemale) ? "Unlimited" : Math.max(0, (user.free_direct_messages || 0) - 1);
         
-        matchCache.deletePrefix(`${userId}_`);
-        matchCache.deletePrefix(`${toUserId}_`);
+        invalidateUserMatchCache(userId);
+        invalidateUserMatchCache(toUserId);
 
         res.json({ success: true, remaining });
 
@@ -1181,8 +1196,8 @@ router.post('/requests/:interactionId/accept', authenticateToken, async (req: an
             if (updatedInteraction) {
                 const { from_user_id, to_user_id } = updatedInteraction;
                 if (from_user_id && to_user_id) {
-                    matchCache.deletePrefix(`${from_user_id}_`);
-                    matchCache.deletePrefix(`${to_user_id}_`);
+                    invalidateUserMatchCache(from_user_id);
+                    invalidateUserMatchCache(to_user_id);
                     try {
                         const uA = await prisma.users.findUnique({
                             where: { id: from_user_id },
@@ -1315,7 +1330,7 @@ router.post('/requests/:interactionId/accept', authenticateToken, async (req: an
             }
         }
 
-        // Fetch partner details for requester response so frontend can immediately open chat
+        // Fetch partner details for requester response so frontend can immediately open chat & unblur photos
         let acceptedPartner: any = null;
         try {
             const reqRecord = await prisma.interactions.findUnique({
@@ -1329,18 +1344,30 @@ router.post('/requests/:interactionId/accept', authenticateToken, async (req: an
                             avatar_url: true,
                             city: true,
                             location_name: true,
-                            profiles: { select: { metadata: true } }
+                            profiles: { select: { photos: true, metadata: true } }
                         }
                     }
                 }
             });
             const partnerUser = reqRecord?.users_interactions_from_user_idTousers;
             if (partnerUser) {
+                const partnerMeta = (partnerUser.profiles?.metadata as any) || {};
+                const rawPartnerPhotos = extractPhotosList(partnerUser.profiles, partnerMeta, partnerUser.avatar_url);
+                const sanitizedPartnerPhotos = rawPartnerPhotos
+                    .map((p: string) => sanitizePhotoUrl(p, partnerUser.full_name || partnerUser.id))
+                    .filter(Boolean);
+                const partnerPhoto = sanitizePhotoUrl(
+                    sanitizedPartnerPhotos.find(hasValidPhoto) || sanitizedPartnerPhotos[0] || partnerUser.avatar_url,
+                    partnerUser.full_name || partnerUser.id
+                );
                 acceptedPartner = {
                     id: partnerUser.id,
                     name: partnerUser.full_name || 'Match',
-                    photoUrl: partnerUser.avatar_url,
-                    role: (partnerUser.profiles?.metadata as any)?.career?.profession || 'Member',
+                    photoUrl: partnerPhoto,
+                    photos: sanitizedPartnerPhotos,
+                    hasValidPhoto: rawPartnerPhotos.some(hasValidPhoto) || hasValidPhoto(partnerUser.avatar_url),
+                    isBlurred: false,
+                    role: partnerMeta?.career?.profession || 'Member',
                     location: partnerUser.city || partnerUser.location_name || ''
                 };
             }
@@ -1374,8 +1401,8 @@ router.post('/requests/:interactionId/decline', authenticateToken, async (req: a
         });
 
         if (interaction && interaction.from_user_id && interaction.to_user_id) {
-            matchCache.deletePrefix(`${interaction.from_user_id}_`);
-            matchCache.deletePrefix(`${interaction.to_user_id}_`);
+            invalidateUserMatchCache(interaction.from_user_id);
+            invalidateUserMatchCache(interaction.to_user_id);
         }
 
         res.json({ success: true });
@@ -1918,8 +1945,8 @@ router.post('/block', authenticateToken, async (req: any, res) => {
             }
         });
 
-        matchCache.deletePrefix(`${userId}_`);
-        matchCache.deletePrefix(`${blockedId}_`);
+        invalidateUserMatchCache(userId);
+        invalidateUserMatchCache(blockedId);
 
         res.json({ success: true, message: "User blocked" });
     } catch (e) {
@@ -1940,8 +1967,8 @@ const handleUnblock = async (userId: string, blockedId: string, res: any) => {
             }
         });
 
-        matchCache.deletePrefix(`${userId}_`);
-        matchCache.deletePrefix(`${blockedId}_`);
+        invalidateUserMatchCache(userId);
+        invalidateUserMatchCache(blockedId);
 
         res.json({ success: true, message: "User unblocked" });
     } catch (e) {

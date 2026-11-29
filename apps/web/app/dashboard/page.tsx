@@ -1162,6 +1162,7 @@ function DashboardContent() {
 
         const handleNewNotification = (notif: any) => {
             if (notif?.type === 'match') {
+                api.profile.invalidate(notif?.fromUserId || notif?.partnerId);
                 fetchConnections();
                 refreshCounts();
                 try { fetchMatches(1); } catch (_) {}
@@ -1479,12 +1480,33 @@ function DashboardContent() {
             );
 
             const res = await api.interactions.acceptRequest(requestId);
-            
-            // Parallel refresh of requests, active connections, and badge counts
+            const acceptedPartnerId = res?.partner?.id || targetReq?.fromUser?.id;
+
+            api.profile.invalidate(acceptedPartnerId);
+
+            if (acceptedPartnerId) {
+                const partnerPhotos = Array.isArray(res?.partner?.photos) && res.partner.photos.length > 0
+                    ? res.partner.photos
+                    : undefined;
+                const partnerPhotoUrl = res?.partner?.photoUrl;
+                setMatches(prev => (Array.isArray(prev) ? prev.map(m => {
+                    if (m.id !== acceptedPartnerId) return m;
+                    return {
+                        ...m,
+                        match_status: 'connected',
+                        isBlurred: false,
+                        ...(partnerPhotoUrl ? { photoUrl: partnerPhotoUrl } : {}),
+                        ...(partnerPhotos ? { photos: partnerPhotos, hasValidPhoto: true } : {}),
+                    };
+                }) : prev));
+            }
+
+            // Parallel refresh of requests, active connections, badge counts, and unblurred matches
             await Promise.all([
                 fetchRequests(),
                 fetchConnections(),
-                refreshCounts()
+                refreshCounts(),
+                fetchMatches(1).catch(() => {})
             ]);
 
             // Immediately transition the user directly into chat with their new connection
@@ -2366,22 +2388,54 @@ function DashboardContent() {
 
             {selectedProfile && (() => {
                 const latestMatch = matches.find((m: any) => m.id === selectedProfile.id);
-                const profileToShow = latestMatch ? { ...latestMatch, ...selectedProfile, match_status: latestMatch.match_status } : selectedProfile;
+                const matchedConn = connections.find((c: any) => c.partner?.id === selectedProfile.id || c.id === selectedProfile.id);
+                const isPartnerConnected = Boolean(matchedConn && matchedConn.matchStatus !== 'direct_pending');
+                const preferredPhotos = (() => {
+                    const latestPhotos = Array.isArray(latestMatch?.photos) ? latestMatch.photos : [];
+                    const selectedPhotos = Array.isArray(selectedProfile.photos) ? selectedProfile.photos : [];
+                    const connPhotos = Array.isArray(matchedConn?.partner?.photos) ? matchedConn.partner.photos : [];
+                    if (latestPhotos.length > 0 && !latestMatch?.isBlurred) return latestPhotos;
+                    if (selectedPhotos.length > 0 && !selectedProfile.isBlurred) return selectedPhotos;
+                    if (connPhotos.length > 0 && !matchedConn?.partner?.isBlurred) return connPhotos;
+                    return selectedPhotos.length > 0 ? selectedPhotos : latestPhotos;
+                })();
+                const preferredPhotoUrl =
+                    (!latestMatch?.isBlurred && latestMatch?.photoUrl && latestMatch.photoUrl !== '/avatar-fallback.svg')
+                        ? latestMatch.photoUrl
+                        : ((!matchedConn?.partner?.isBlurred && matchedConn?.partner?.photoUrl && matchedConn.partner.photoUrl !== '/avatar-fallback.svg')
+                            ? matchedConn.partner.photoUrl
+                            : (selectedProfile.photoUrl || latestMatch?.photoUrl));
+                const profileToShow = {
+                    ...(latestMatch || {}),
+                    ...selectedProfile,
+                    match_status: latestMatch?.match_status || selectedProfile.match_status || (isPartnerConnected ? 'connected' : null),
+                    isBlurred: isPartnerConnected ? false : (latestMatch ? Boolean(latestMatch.isBlurred) : Boolean(selectedProfile.isBlurred)),
+                    photos: preferredPhotos,
+                    ...(preferredPhotoUrl ? { photoUrl: preferredPhotoUrl } : {}),
+                };
                 return (
                     <ProfileModal
                         profile={profileToShow}
                         currentUser={currentUser}
                         onClose={() => handleCloseProfile(false)}
                         onConnect={() => {
-                            // Mark this match as pending in-state so "Request Sent" shows immediately
+                            // Mark this match as pending unless already mutually connected
                             setMatches(prev => prev.map(m =>
-                                m.id === profileToShow.id ? { ...m, match_status: 'pending' } : m
+                                m.id === profileToShow.id
+                                    ? {
+                                        ...m,
+                                        match_status: (m.match_status === 'connected' || m.match_status === 'accepted' || isPartnerConnected)
+                                            ? (m.match_status || 'connected')
+                                            : 'pending'
+                                    }
+                                    : m
                             ));
-                            // Invalidate localStorage cache so next fetch returns fresh pending status
-                            try { localStorage.removeItem('matches_cache_v2'); } catch (e) {}
-                            toast.success(`Interest sent to ${profileToShow.name}!`);
+                            fetchConnections();
+                            // Invalidate localStorage cache so next fetch returns fresh status & photos
+                            api.profile.invalidate(profileToShow.id);
+                            toast.success(isPartnerConnected ? `Connected with ${profileToShow.name}!` : `Interest sent to ${profileToShow.name}!`);
                         }}
-                        isConnectedProp={connections.some((c: any) => c.partner?.id === profileToShow.id)}
+                        isConnectedProp={isPartnerConnected}
                         onChat={() => {
                             const conn = connections.find((c: any) => c.partner?.id === profileToShow.id || c.id === profileToShow.id);
                             setSelectedProfile(null);

@@ -61,7 +61,12 @@ export default function HomeTab({
     const firstName = (currentUser?.full_name || currentUser?.name || 'User').split(' ')[0];
 
     const connectedPartnerIds = React.useMemo(() => {
-        return new Set((Array.isArray(connections) ? connections : []).map(c => c?.partner?.id || c?.id).filter(Boolean));
+        return new Set(
+            (Array.isArray(connections) ? connections : [])
+                .filter(c => c?.matchStatus !== 'direct_pending')
+                .map(c => c?.partner?.id || c?.id)
+                .filter(Boolean)
+        );
     }, [connections]);
 
     React.useEffect(() => {
@@ -301,7 +306,14 @@ export default function HomeTab({
                                         onConnect={() => {
                                             if (setMatches) {
                                                 setMatches(prev => (Array.isArray(prev) ? prev.map(item =>
-                                                    item.id === m.id ? { ...item, match_status: 'pending' } : item
+                                                    item.id === m.id
+                                                        ? {
+                                                            ...item,
+                                                            match_status: (connectedPartnerIds.has(m.id) || item.match_status === 'connected' || item.match_status === 'accepted')
+                                                                ? item.match_status
+                                                                : 'pending'
+                                                        }
+                                                        : item
                                                 ) : []));
                                             }
                                             try { localStorage.removeItem('matches_cache_v2'); } catch (e) {}

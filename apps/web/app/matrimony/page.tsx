@@ -232,10 +232,32 @@ export default function MatrimonyHubPage() {
             </div>
           </div>
 
-          {/* Popular Matrimony Intents */}
+          {/* Dedicated Guides & Core Pillar Pages */}
           <div className="p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-            <h2 className="text-2xl font-bold mb-2">Popular Matrimony Searches</h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">Direct access to our most requested matchmaking solutions.</p>
+            <h2 className="text-2xl font-bold mb-2">Essential Matchmaking &amp; Compatibility Guides</h2>
+            <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">Explore how AI compatibility, cross-border NRI matching, and city-specific safety guides work.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-8">
+              {[
+                { name: 'AI Matchmaking Platform', href: '/ai-matchmaking-platform' },
+                { name: 'Find a Life Partner Online', href: '/find-a-life-partner-online' },
+                { name: 'Serious Relationship Platform in India', href: '/serious-relationship-platform-india' },
+                { name: 'AI Compatibility Matching', href: '/ai-compatibility-matching' },
+                { name: 'International Matrimony Platform', href: '/international-matrimony-platform' },
+                { name: 'Compatible Partner in Hyderabad', href: '/find-compatible-partner-hyderabad' },
+              ].map((guide) => (
+                <Link
+                  key={guide.href}
+                  href={guide.href}
+                  className="p-3.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 hover:bg-indigo-100/80 dark:hover:bg-indigo-900/40 border border-indigo-200/70 dark:border-indigo-800/60 text-xs sm:text-sm font-bold text-indigo-900 dark:text-indigo-200 transition-all flex items-center justify-between group"
+                >
+                  <span className="truncate">{guide.name}</span>
+                  <ArrowRight size={14} className="text-indigo-600 dark:text-indigo-400 flex-shrink-0" />
+                </Link>
+              ))}
+            </div>
+
+            <h3 className="text-xl font-bold mb-2">Popular Matrimony Searches</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">Direct access to specialized matrimony intents.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
               {POPULAR_INTENTS.map((intent) => (
                 <Link

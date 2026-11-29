@@ -124,21 +124,26 @@ export default async function SEOPage({ params }: PageProps) {
                         )}
                     </h1>
                     <p className="text-xl md:text-2xl opacity-90 max-w-2xl mx-auto mb-8 font-light">
-                        The most trusted way to find your life partner in {displayValue}.<br />
-                        <span className="font-semibold">0% Commission. 100% Free.</span>
+                        Privacy-first AI matchmaking to find your life partner in {displayValue}.<br />
+                        <span className="font-semibold">Zero Brokers • Free Mutual Chat • Women VIP Free</span>
                     </p>
 
                     <div className="flex flex-col md:flex-row gap-4 justify-center items-center">
-                        <Link href="/register">
+                        <Link href="/register?new=true">
                             <Button className="h-14 px-8 text-lg bg-white text-rose-600 hover:bg-gray-100 font-bold rounded-full shadow-lg transition-transform hover:scale-105">
                                 Create Free Profile
                             </Button>
                         </Link>
+                        {slug.toLowerCase() === 'hyderabad' && (
+                            <Link href="/find-compatible-partner-hyderabad" className="text-sm font-bold text-white underline underline-offset-4 hover:text-yellow-200">
+                                Read Full Hyderabad Matchmaking Guide →
+                            </Link>
+                        )}
 
                         {/* Viral Share Button */}
                         <ShareButton
                             title={`Find matches in ${displayValue}`}
-                            text={`Check out verified matches in ${displayValue} on LifePartner AI!`}
+                            text={`Check out matches in ${displayValue} on LifePartner AI!`}
                             url={`https://www.lifepartnerai.in/matrimony/${category}/${slug}?utm_source=share&utm_medium=social&utm_campaign=matrimony_seo`}
                         />
                     </div>
@@ -149,20 +154,20 @@ export default async function SEOPage({ params }: PageProps) {
             <div className="bg-white shadow-sm py-8 px-6 border-b border-gray-100">
                 <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 text-center text-gray-700">
                     <div className="p-4 rounded-xl hover:bg-rose-50 transition-colors">
-                        <div className="text-3xl font-bold text-rose-600 mb-1">100%</div>
-                        <div className="text-sm uppercase tracking-wide font-semibold">Verified</div>
+                        <div className="text-3xl font-bold text-rose-600 mb-1">OTP</div>
+                        <div className="text-sm uppercase tracking-wide font-semibold">Verified Accounts</div>
                     </div>
                     <div className="p-4 rounded-xl hover:bg-rose-50 transition-colors">
                         <div className="text-3xl font-bold text-rose-600 mb-1">Free</div>
-                        <div className="text-sm uppercase tracking-wide font-semibold">Forever</div>
+                        <div className="text-sm uppercase tracking-wide font-semibold">Mutual Chat &amp; Women VIP</div>
                     </div>
                     <div className="p-4 rounded-xl hover:bg-rose-50 transition-colors">
-                        <div className="text-3xl font-bold text-rose-600 mb-1">Privacy</div>
-                        <div className="text-sm uppercase tracking-wide font-semibold">Protected</div>
+                        <div className="text-3xl font-bold text-rose-600 mb-1">Blurred</div>
+                        <div className="text-sm uppercase tracking-wide font-semibold">Photo Privacy Shield</div>
                     </div>
                     <div className="p-4 rounded-xl hover:bg-rose-50 transition-colors">
                         <div className="text-3xl font-bold text-rose-600 mb-1">AI</div>
-                        <div className="text-sm uppercase tracking-wide font-semibold">Matchmaking</div>
+                        <div className="text-sm uppercase tracking-wide font-semibold">Values Compatibility</div>
                     </div>
                 </div>
             </div>

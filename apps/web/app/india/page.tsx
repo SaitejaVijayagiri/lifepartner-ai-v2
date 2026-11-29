@@ -317,13 +317,21 @@ export default function IndiaLandingPage() {
             <div className="p-6 rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800">
               <h3 className="font-bold text-base mb-2">Q. How do you prevent bots, fake biodatas, and brokers?</h3>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Every member is authenticated via phone one-time password (OTP) verification. Suspicious accounts or commercial brokers are automatically banned by our AI integrity filter.
+                Every member is authenticated via email OTP verification with optional live selfie verification, while suspicious accounts or commercial brokers are blocked by our safety filters.
               </p>
             </div>
             <div className="p-6 rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800">
-              <h3 className="font-bold text-base mb-2">Q. Can I use this for both serious matrimony and modern dating?</h3>
+              <h3 className="font-bold text-base mb-2">Q. Can I use this for both serious matrimony and long-term dating?</h3>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Yes! You can toggle between Serious Matrimony Mode and Modern Dating Mode anytime inside your profile preferences.
+                Yes! You can choose between Serious Matrimony and Meaningful Dating intent anytime. Read our dedicated{' '}
+                <Link href="/serious-relationship-platform-india" className="text-indigo-600 dark:text-indigo-400 font-semibold underline">
+                  Serious Relationship Platform in India guide
+                </Link>{' '}
+                or explore{' '}
+                <Link href="/find-compatible-partner-hyderabad" className="text-indigo-600 dark:text-indigo-400 font-semibold underline">
+                  Hyderabad local matchmaking
+                </Link>
+                .
               </p>
             </div>
             <div className="p-6 rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800">

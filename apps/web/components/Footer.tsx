@@ -129,6 +129,12 @@ export default function Footer() {
                         <li><Link href="/matrimony/intent/selfie-verified-matrimony-profiles" className="hover:text-indigo-400 transition-colors">Selfie-Verified Profiles</Link></li>
                         <li><Link href="/matrimony/intent/nri-matrimony-chat" className="hover:text-indigo-400 transition-colors">NRI Matrimony</Link></li>
                         <li><Link href="/matrimony/intent/free-matrimony-chat-without-payment" className="hover:text-indigo-400 transition-colors">Free Direct Chat</Link></li>
+                        <li><Link href="/ai-matchmaking-platform" className="hover:text-indigo-400 transition-colors">AI Matchmaking Platform</Link></li>
+                        <li><Link href="/find-a-life-partner-online" className="hover:text-indigo-400 transition-colors">Find a Life Partner Online</Link></li>
+                        <li><Link href="/serious-relationship-platform-india" className="hover:text-indigo-400 transition-colors">Serious Relationships India</Link></li>
+                        <li><Link href="/ai-compatibility-matching" className="hover:text-indigo-400 transition-colors">AI Compatibility Matching</Link></li>
+                        <li><Link href="/international-matrimony-platform" className="hover:text-indigo-400 transition-colors">International Matrimony</Link></li>
+                        <li><Link href="/find-compatible-partner-hyderabad" className="hover:text-indigo-400 transition-colors">Partner in Hyderabad</Link></li>
                     </ul>
                 </div>
             </div>

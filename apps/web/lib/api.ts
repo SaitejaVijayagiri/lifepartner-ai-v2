@@ -447,20 +447,27 @@ export const api = {
             body: JSON.stringify({ userId, action })
         }),
         getCampaignStats: () => fetchAPI('/notifications/campaign-stats'),
-        getTesters: () => fetch('/api/testers').then(r => r.json()).catch(() => fetchAPI('/admin/testers')),
-        updateTesterStatus: (id: string, status: string) => fetch('/api/testers', {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id, status })
-        }).then(r => r.json()),
-        addTester: (email: string, name?: string) => fetch('/api/testers', {
+        getTesters: (days: number = 14) => fetchAPI(`/admin/testers?days=${days}`),
+        updateTesterStatus: (id: string, status: string, email?: string) => fetchAPI('/admin/testers/status', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, name })
-        }).then(r => r.json()),
-        deleteTester: (id: string) => fetch(`/api/testers?id=${encodeURIComponent(id)}`, {
-            method: 'DELETE'
-        }).then(r => r.json())
+            body: JSON.stringify({ id, email, status })
+        }),
+        addTester: (email: string, name?: string, status?: string) => fetchAPI('/admin/testers', {
+            method: 'POST',
+            body: JSON.stringify({ email, name, status })
+        }),
+        addTesters: (emails: string[] | string, status: string = 'pending', name?: string) => fetchAPI('/admin/testers', {
+            method: 'POST',
+            body: JSON.stringify({ emails, status, name })
+        }),
+        deleteTester: (id: string, email?: string) => {
+            const qs = new URLSearchParams();
+            if (id) qs.set('id', id);
+            if (email) qs.set('email', email);
+            return fetchAPI(`/admin/testers?${qs.toString()}`, {
+                method: 'DELETE'
+            });
+        }
     },
     betaTesters: {
         submit: (data: { email: string; name?: string }) => fetch('/api/testers', {

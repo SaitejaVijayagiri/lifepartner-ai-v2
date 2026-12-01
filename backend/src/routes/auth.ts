@@ -7,7 +7,7 @@ import { prisma } from '../prisma';
 import { Resend } from 'resend';
 import validateEmail from 'deep-email-validator';
 import { authenticateToken } from '../middleware/auth';
-import { trackGrowthEvent, parseTrafficSource } from '../services/growthAnalytics';
+import { trackGrowthEvent, parseTrafficSource, detectRequestPlatform, recordDailyUserActive } from '../services/growthAnalytics';
 import { EmailService } from '../services/email';
 
 const DEFAULT_GOOGLE_CLIENT_ID = '326304538770-5tskm10njnb8e5kkh1gdp4as7sb7km9b.apps.googleusercontent.com';
@@ -295,8 +295,9 @@ router.post('/register', async (req, res) => {
             gender: cleanGender || newUser.gender,
             country: location_name || req.body?.country || null,
             trafficSource: parseTrafficSource(req.body?.referrer, req.body?.utm_source, req.body?.utm_medium),
-            metadata: { method: 'email_password' }
+            metadata: { method: 'email_password', platform: detectRequestPlatform(req, req.body?.platform) }
         }).catch(() => {});
+        recordDailyUserActive(newUser.id, detectRequestPlatform(req, req.body?.platform), 'register', cleanGender || newUser.gender).catch(() => {});
 
         const token = generateToken(newUser.id);
         setTokenCookie(res, token);
@@ -482,12 +483,14 @@ router.post('/login', async (req, res) => {
 
         // Track last_seen_at in profile metadata for re-engagement campaign accuracy
         const meta = (user.profiles?.metadata as any) || {};
-        prisma.profiles.update({
-            where: { user_id: user.id },
-            data: { metadata: { ...meta, last_seen_at: new Date().toISOString() } }
-        }).catch(e => console.error('last_seen_at update failed (non-blocking):', e));
-        
+        if (typeof prisma.profiles?.update === 'function') {
+            prisma.profiles.update({
+                where: { user_id: user.id },
+                data: { metadata: { ...meta, last_seen_at: new Date().toISOString() } }
+            }).catch(e => console.error('last_seen_at update failed (non-blocking):', e));
+        }
         const resolvedGender = user.gender || meta.gender || null;
+        recordDailyUserActive(user.id, detectRequestPlatform(req, req.body?.platform), 'password_login', resolvedGender).catch(() => {});
         const resolvedAge = user.age || meta.age || null;
         const hasAge = Boolean(resolvedAge || meta.dob);
         const hasGender = Boolean(resolvedGender);
@@ -904,6 +907,7 @@ router.post('/google', async (req, res) => {
                         metadata: {
                             ...(effGender ? { gender: effGender } : {}),
                             ...(effAge ? { age: effAge } : {}),
+                            last_seen_at: new Date().toISOString(),
                             onboarding_completed: false
                         }
                     },
@@ -915,6 +919,7 @@ router.post('/google', async (req, res) => {
                             ...(effAge ? { age: effAge } : {}),
                             ...(cleanGoogleCountry && !prevMeta.location?.country ? { location: { ...(prevMeta.location || {}), country: cleanGoogleCountry } } : {}),
                             intent: prevMeta.intent || cleanGoogleIntent,
+                            last_seen_at: new Date().toISOString(),
                             onboarding_completed: Boolean(prevMeta.onboarding_completed === true)
                         }
                     }
@@ -971,6 +976,7 @@ router.post('/google', async (req, res) => {
                             ...(validGoogleAge ? { age: validGoogleAge } : {}),
                             ...(cleanGoogleCountry ? { location: { country: cleanGoogleCountry } } : {}),
                             intent: cleanGoogleIntent,
+                            last_seen_at: new Date().toISOString(),
                             onboarding_completed: false
                         }
                     }
@@ -988,6 +994,7 @@ router.post('/google', async (req, res) => {
             select: { metadata: true, photos: true }
         });
         const googleMeta = (userProfile?.metadata as any) || {};
+        const googlePlatform = detectRequestPlatform(req, req.body?.platform);
         if (isNewUser) {
             try { require('./profile').clearFeaturedCache(); } catch (_) {}
             trackGrowthEvent('registration_completed', {
@@ -995,9 +1002,10 @@ router.post('/google', async (req, res) => {
                 gender: (user as any).gender || googleMeta.gender || null,
                 country: cleanGoogleCountry || (user as any).location_name || null,
                 trafficSource: parseTrafficSource(rawReferrer, rawUtmSource || (cleanRefCode ? 'referral' : undefined), rawUtmMedium),
-                metadata: { method: 'google_oauth', referred: Boolean((user as any).referred_by) }
+                metadata: { method: 'google_oauth', platform: googlePlatform, referred: Boolean((user as any).referred_by) }
             }).catch(() => {});
         }
+        recordDailyUserActive(user!.id, googlePlatform, 'google_oauth', (user as any).gender || googleMeta.gender || null).catch(() => {});
         const googleHasAge = Boolean((user as any).age || googleMeta.age || googleMeta.dob);
         const googleHasGender = Boolean((user as any).gender || googleMeta.gender);
         const googleHasCity = Boolean((user as any).city || googleMeta.location?.city);

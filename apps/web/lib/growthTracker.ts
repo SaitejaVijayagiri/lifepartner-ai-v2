@@ -1,6 +1,7 @@
 'use client';
 
 import { getApiUrl } from './api';
+import { isNativePlatform } from './notifications';
 
 interface TrackEventPayload {
     event_name: string;
@@ -85,6 +86,7 @@ export async function trackEvent(
         const userId = localStorage.getItem('userId') || null;
 
         const timeZone = Intl?.DateTimeFormat ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'UTC';
+        const platform = isNativePlatform() ? 'android' : 'web';
 
         const payload: TrackEventPayload = {
             event_name: eventName,
@@ -98,6 +100,7 @@ export async function trackEvent(
             metadata: {
                 path: window.location.pathname,
                 timezone: timeZone,
+                platform,
                 ...(extra.metadata || {})
             }
         };
@@ -130,5 +133,30 @@ export const growthTracker = {
 
     trackMatchViewed: (matchId: string) => {
         trackEvent('match_viewed', { metadata: { match_id: matchId } }, `view_match_${matchId}`);
+    },
+
+    trackDailyActive: (userId?: string | null, source: string = 'session_open', force: boolean = false) => {
+        if (typeof window === 'undefined') return;
+        const resolvedUserId = userId || localStorage.getItem('userId');
+        if (!resolvedUserId) return;
+
+        const platform = isNativePlatform() ? 'android' : 'web';
+        const istDate = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const storageKey = `lp_daily_active_${resolvedUserId}_${istDate}_${platform}`;
+
+        if (!force) {
+            try {
+                if (localStorage.getItem(storageKey)) return;
+            } catch (_) {}
+        }
+
+        try {
+            localStorage.setItem(storageKey, new Date().toISOString());
+        } catch (_) {}
+
+        trackEvent('user_active', {
+            user_id: resolvedUserId,
+            metadata: { platform, source, ist_date: istDate }
+        });
     }
 };

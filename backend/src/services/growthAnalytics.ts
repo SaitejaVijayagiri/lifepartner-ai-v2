@@ -133,6 +133,58 @@ export function normalizeCountryCode(country?: string): string {
 }
 
 /**
+ * Detects whether an incoming request came from the native Android Capacitor app or web.
+ */
+export function detectRequestPlatform(req?: any, explicitPlatform?: string | null): 'android' | 'web' {
+    if (explicitPlatform && String(explicitPlatform).toLowerCase().includes('android')) {
+        return 'android';
+    }
+    const ua = String(req?.headers?.['user-agent'] || '');
+    const xrw = String(req?.headers?.['x-requested-with'] || '');
+    if (/LifePartnerApp|CapacitorApp|NativeAndroidApp/i.test(ua) || xrw === 'com.lifepartner.ai') {
+        return 'android';
+    }
+    return 'web';
+}
+
+const dailyActiveMemoryCache = new Map<string, number>();
+const DAILY_ACTIVE_TTL_MS = 30 * 60 * 1000;
+
+/**
+ * Records a user_active growth event with in-memory throttling per user, platform, and IST date
+ * so repeated /profile/me calls in the same session do not flood growth_events.
+ */
+export async function recordDailyUserActive(
+    userId: string,
+    platform: 'android' | 'web',
+    source: string = 'session',
+    gender?: string | null
+): Promise<void> {
+    if (!userId) return;
+    if (typeof (prisma as any).$executeRawUnsafe !== 'function') return;
+
+    const istDate = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const cacheKey = `${userId}:${platform}:${istDate}`;
+    const now = Date.now();
+    const lastRecorded = dailyActiveMemoryCache.get(cacheKey);
+    if (lastRecorded && (now - lastRecorded) < DAILY_ACTIVE_TTL_MS && !source.includes('login') && !source.includes('oauth')) {
+        return;
+    }
+
+    if (dailyActiveMemoryCache.size > 10000) {
+        const firstKey = dailyActiveMemoryCache.keys().next().value;
+        if (firstKey) dailyActiveMemoryCache.delete(firstKey);
+    }
+    dailyActiveMemoryCache.set(cacheKey, now);
+
+    await trackGrowthEvent('user_active', {
+        userId,
+        gender: gender || null,
+        metadata: { platform, source, ist_date: istDate }
+    });
+}
+
+/**
  * Ingests a growth event safely without blocking or throwing.
  */
 export async function trackGrowthEvent(
@@ -140,6 +192,7 @@ export async function trackGrowthEvent(
     params: GrowthEventParams = {}
 ): Promise<void> {
     try {
+        if (typeof (prisma as any).$executeRawUnsafe !== 'function') return;
         await ensureGrowthEventsTable();
 
         const cleanSource = params.trafficSource ? params.trafficSource.slice(0, 50) : 'direct';
@@ -499,6 +552,31 @@ export async function getGrowthMetrics(range: '7d' | '30d' | '90d' | 'all' = '30
             if (g === 'male') timeSeriesMap[dStr].maleRegistrations++;
         }
     });
+
+    try {
+        const dailyActiveRows: any[] = await prisma.$queryRawUnsafe(`
+            SELECT active_date, COUNT(DISTINCT user_id)::int AS active_users
+            FROM (
+                SELECT user_id, to_char(created_at::date, 'YYYY-MM-DD') AS active_date
+                FROM growth_events
+                WHERE created_at >= $1 AND user_id IS NOT NULL
+                UNION
+                SELECT sender_id AS user_id, to_char(created_at::date, 'YYYY-MM-DD') AS active_date
+                FROM messages
+                WHERE created_at >= $1 AND sender_id IS NOT NULL
+                UNION
+                SELECT from_user_id AS user_id, to_char(created_at::date, 'YYYY-MM-DD') AS active_date
+                FROM interactions
+                WHERE created_at >= $1 AND from_user_id IS NOT NULL
+            ) combined
+            GROUP BY active_date;
+        `, startDate);
+        for (const r of dailyActiveRows) {
+            if (timeSeriesMap[r.active_date]) {
+                timeSeriesMap[r.active_date].activeUsers = Number(r.active_users || 0);
+            }
+        }
+    } catch (_) {}
 
     const timeSeries = Object.values(timeSeriesMap);
 

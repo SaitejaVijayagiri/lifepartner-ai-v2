@@ -5,6 +5,14 @@ import { adminAuth } from '../middleware/adminAuth';
 import { EmailService } from '../services/email';
 import { matchCache } from './matches';
 import { clearFeaturedCache } from './profile';
+import {
+    getTestersWithDailyLoginStats,
+    parseTesterEmails,
+    upsertBetaTesters,
+    updateBetaTesterStatus,
+    deleteBetaTester,
+    normalizeTesterStatus
+} from '../services/betaTesters';
 
 const router = express.Router();
 
@@ -518,92 +526,105 @@ router.post('/send-campaign', async (req: any, res) => {
     })();
 });
 
-// GET /testers - List closed beta testers
+// GET /testers - List closed beta testers with 14-day daily login & Android activity breakdown
 router.get('/testers', async (req, res) => {
     try {
-        const fs = require('fs');
-        const path = require('path');
-        const dataFile = path.join(__dirname, '..', '..', 'data', 'beta_testers.json');
-
-        let fileTesters: any[] = [];
-        if (fs.existsSync(dataFile)) {
-            fileTesters = JSON.parse(fs.readFileSync(dataFile, 'utf-8') || '[]');
-        }
-
-        let dbTesters: any[] = [];
-        try {
-            dbTesters = await prisma.contact_inquiries.findMany({
-                where: {
-                    OR: [
-                        { status: 'beta_tester' },
-                        { status: 'added_to_console' },
-                        { message: { contains: 'Closed Beta', mode: 'insensitive' } },
-                        { message: { contains: 'Google Play', mode: 'insensitive' } },
-                        { message: { contains: 'Tester', mode: 'insensitive' } }
-                    ]
-                },
-                orderBy: { created_at: 'desc' }
-            });
-        } catch (dbErr) {
-            console.warn('[Admin Testers] Prisma read warning:', dbErr);
-        }
-
-        // Merge & deduplicate
-        const map = new Map();
-        fileTesters.forEach((t: any) => map.set(t.email.toLowerCase(), t));
-        dbTesters.forEach((t: any) => {
-            const email = t.email.toLowerCase();
-            if (!map.has(email)) {
-                map.set(email, {
-                    id: t.id,
-                    email: t.email,
-                    name: t.name,
-                    status: t.status === 'added_to_console' ? 'added_to_console' : 'pending',
-                    createdAt: t.created_at
-                });
-            }
+        const rawDays = Number(req.query.days);
+        const days = Number.isFinite(rawDays) && rawDays >= 1 ? Math.min(30, Math.round(rawDays)) : 14;
+        const report = await getTestersWithDailyLoginStats(days);
+        res.json({
+            success: true,
+            count: report.testers.length,
+            testers: report.testers,
+            summary: report.summary
         });
-
-        const testers = Array.from(map.values());
-        res.json({ success: true, count: testers.length, testers });
     } catch (e: any) {
         console.error("Admin Testers Error", e);
         res.status(500).json({ error: "Failed to fetch testers" });
     }
 });
 
-// POST /testers/status - Update tester status
-router.post('/testers/status', async (req, res) => {
+// POST /testers - Add one or more closed beta testers directly into persistent PostgreSQL storage
+router.post('/testers', async (req, res) => {
     try {
-        const { id, email, status } = req.body;
-        if (!status) return res.status(400).json({ error: "Missing status" });
-
-        const fs = require('fs');
-        const path = require('path');
-        const dataFile = path.join(__dirname, '..', '..', 'data', 'beta_testers.json');
-
-        if (fs.existsSync(dataFile)) {
-            const list = JSON.parse(fs.readFileSync(dataFile, 'utf-8') || '[]');
-            const idx = list.findIndex((t: any) => (id && t.id === id) || (email && t.email.toLowerCase() === email.toLowerCase()));
-            if (idx >= 0) {
-                list[idx].status = status;
-                fs.writeFileSync(dataFile, JSON.stringify(list, null, 2), 'utf-8');
-            }
+        const { emails, email, name, status } = req.body || {};
+        const rawInput = emails !== undefined ? emails : email;
+        if (!rawInput || (Array.isArray(rawInput) && rawInput.length === 0)) {
+            return res.status(400).json({ error: "Please provide at least one tester email address." });
         }
 
-        try {
-            if (id && id.length > 20) {
-                await prisma.contact_inquiries.update({
-                    where: { id },
-                    data: { status }
-                });
-            }
-        } catch (_) {}
+        const { valid, invalid } = parseTesterEmails(rawInput);
+        if (valid.length === 0) {
+            return res.status(400).json({
+                error: "No valid email addresses found.",
+                invalid
+            });
+        }
 
-        res.json({ success: true });
+        const cleanStatus = normalizeTesterStatus(status);
+        const cleanName = name ? String(name).trim() : 'Admin Manual Entry';
+        const result = await upsertBetaTesters(
+            valid.map(v => ({ email: v, name: cleanName, status: cleanStatus, source: 'admin_manual' })),
+            'admin_manual'
+        );
+
+        const report = await getTestersWithDailyLoginStats(14);
+        res.json({
+            success: true,
+            added: result.added,
+            existing: result.existing,
+            invalid,
+            count: report.testers.length,
+            testers: report.testers,
+            summary: report.summary
+        });
+    } catch (e: any) {
+        console.error("Admin Add Testers Error", e);
+        res.status(500).json({ error: "Failed to add testers" });
+    }
+});
+
+// POST /testers/status - Update tester Play Console status
+router.post('/testers/status', async (req, res) => {
+    try {
+        const { id, email, status } = req.body || {};
+        if (!status) return res.status(400).json({ error: "Missing status" });
+        if (!id && !email) return res.status(400).json({ error: "Missing id or email" });
+
+        await updateBetaTesterStatus({ id, email, status });
+        res.json({ success: true, status: normalizeTesterStatus(status) });
     } catch (e: any) {
         console.error("Admin Tester Status Error", e);
         res.status(500).json({ error: "Failed to update status" });
+    }
+});
+
+// DELETE /testers - Remove tester by id or email
+router.delete('/testers', async (req, res) => {
+    try {
+        const id = req.query.id ? String(req.query.id) : undefined;
+        const email = req.query.email ? String(req.query.email) : undefined;
+        if (!id && !email) {
+            return res.status(400).json({ error: "id or email is required" });
+        }
+
+        await deleteBetaTester({ id, email });
+        res.json({ success: true });
+    } catch (e: any) {
+        console.error("Admin Delete Tester Error", e);
+        res.status(500).json({ error: "Failed to delete tester" });
+    }
+});
+
+router.delete('/testers/:id', async (req, res) => {
+    try {
+        const id = req.params.id;
+        const email = req.query.email ? String(req.query.email) : undefined;
+        await deleteBetaTester({ id, email });
+        res.json({ success: true });
+    } catch (e: any) {
+        console.error("Admin Delete Tester Error", e);
+        res.status(500).json({ error: "Failed to delete tester" });
     }
 });
 

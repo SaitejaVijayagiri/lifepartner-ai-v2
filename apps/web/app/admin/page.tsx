@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Users, DollarSign, ShieldAlert, Activity, Search, Mail, Send, UserPlus, Image as ImageIcon, CheckCircle, XCircle, BarChart3, Star, HeartHandshake, Globe, Heart, Copy, Check, ExternalLink, Download, Trash2, Smartphone, Play, Sparkles, ShieldCheck } from 'lucide-react';
+import { Users, DollarSign, ShieldAlert, Activity, Search, Mail, Send, UserPlus, Image as ImageIcon, CheckCircle, XCircle, BarChart3, Star, HeartHandshake, Globe, Heart, Copy, Check, ExternalLink, Download, Trash2, Smartphone, Play, Sparkles, ShieldCheck, RefreshCw, Calendar } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { format } from 'date-fns';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
@@ -76,12 +76,16 @@ export default function AdminDashboard() {
 
     // Google Play Testers state
     const [testers, setTesters] = useState<any[]>([]);
+    const [testerSummary, setTesterSummary] = useState<any>(null);
     const [testersLoading, setTestersLoading] = useState(false);
     const [manualTesterEmails, setManualTesterEmails] = useState('');
+    const [manualTesterStatus, setManualTesterStatus] = useState<'pending' | 'added_to_console'>('added_to_console');
+    const [testerActionMessage, setTesterActionMessage] = useState<string | null>(null);
+    const [selectedDayDetail, setSelectedDayDetail] = useState<any>(null);
     const [copyAllSuccess, setCopyAllSuccess] = useState(false);
     const [copyPendingSuccess, setCopyPendingSuccess] = useState(false);
     const [copiedEmailId, setCopiedEmailId] = useState<string | null>(null);
-    const [testerFilter, setTesterFilter] = useState<'all' | 'pending' | 'added_to_console'>('all');
+    const [testerFilter, setTesterFilter] = useState<'all' | 'active_today' | 'inactive_today' | 'android' | 'pending' | 'added_to_console'>('all');
 
     // Campaign state
     const [campaignLoading, setCampaignLoading] = useState<string | null>(null);
@@ -141,22 +145,31 @@ export default function AdminDashboard() {
     const fetchTesters = async () => {
         setTestersLoading(true);
         try {
+            const data = await api.admin.getTesters(14);
+            if (Array.isArray(data?.testers)) {
+                setTesters(data.testers);
+                setTesterSummary(data.summary || null);
+                if (Array.isArray(data.summary?.dailySummary) && data.summary.dailySummary.length > 0) {
+                    setSelectedDayDetail(data.summary.dailySummary[data.summary.dailySummary.length - 1]);
+                }
+                return;
+            }
+        } catch (e) {
+            console.warn("Primary admin testers fetch failed, falling back:", e);
+        } finally {
+            setTestersLoading(false);
+        }
+
+        try {
             const res = await fetch('/api/testers');
             if (res.ok) {
-                const data = await res.json();
-                if (Array.isArray(data?.testers)) {
-                    setTesters(data.testers);
-                    return;
+                const fallback = await res.json();
+                if (Array.isArray(fallback?.testers)) {
+                    setTesters(fallback.testers);
                 }
-            }
-            const fallback = await api.admin.getTesters().catch(() => null);
-            if (Array.isArray(fallback?.testers)) {
-                setTesters(fallback.testers);
             }
         } catch (e) {
             console.error("Failed to fetch testers", e);
-        } finally {
-            setTestersLoading(false);
         }
     };
 
@@ -186,25 +199,27 @@ export default function AdminDashboard() {
         setTimeout(() => setCopiedEmailId(null), 2000);
     };
 
-    const handleToggleTesterStatus = async (id: string, currentStatus: string) => {
+    const handleToggleTesterStatus = async (id: string, email: string, currentStatus: string) => {
         const nextStatus = currentStatus === 'added_to_console' ? 'pending' : 'added_to_console';
         try {
-            await fetch('/api/testers', {
+            await api.admin.updateTesterStatus(id, nextStatus, email);
+            fetch('/api/testers', {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id, status: nextStatus })
-            });
-            setTesters(prev => prev.map(t => t.id === id ? { ...t, status: nextStatus } : t));
+                body: JSON.stringify({ id, email, status: nextStatus })
+            }).catch(() => {});
+            setTesters(prev => prev.map(t => (t.id === id || t.email === email) ? { ...t, status: nextStatus } : t));
         } catch (e) {
             console.error("Failed to update tester status", e);
         }
     };
 
-    const handleDeleteTester = async (id: string) => {
-        if (!confirm('Are you sure you want to remove this tester?')) return;
+    const handleDeleteTester = async (id: string, email: string) => {
+        if (!confirm(`Remove ${email} from closed beta tester tracking?`)) return;
         try {
-            await fetch(`/api/testers?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-            setTesters(prev => prev.filter(t => t.id !== id));
+            await api.admin.deleteTester(id, email);
+            fetch(`/api/testers?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`, { method: 'DELETE' }).catch(() => {});
+            await fetchTesters();
         } catch (e) {
             console.error("Failed to delete tester", e);
         }
@@ -214,22 +229,67 @@ export default function AdminDashboard() {
         e.preventDefault();
         if (!manualTesterEmails.trim()) return;
         const emailList = manualTesterEmails
-            .split(/[\n,;]/)
-            .map(s => s.trim())
+            .split(/[\n,;\s]+/)
+            .map(s => s.trim().toLowerCase())
             .filter(s => s.includes('@'));
 
-        if (emailList.length === 0) return;
+        if (emailList.length === 0) {
+            setTesterActionMessage('Please enter at least one valid email address.');
+            return;
+        }
 
         setTestersLoading(true);
-        for (const email of emailList) {
-            await fetch('/api/testers', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email, name: 'Admin Manual Entry' })
-            }).catch(() => null);
+        setTesterActionMessage(null);
+        try {
+            const res = await api.admin.addTesters(emailList, manualTesterStatus, 'Admin Manual Entry');
+            if (Array.isArray(res?.testers)) {
+                setTesters(res.testers);
+                setTesterSummary(res.summary || null);
+                if (Array.isArray(res.summary?.dailySummary) && res.summary.dailySummary.length > 0) {
+                    setSelectedDayDetail(res.summary.dailySummary[res.summary.dailySummary.length - 1]);
+                }
+            } else {
+                await fetchTesters();
+            }
+            const parts = [`Added ${res?.added ?? emailList.length} new tester(s)`];
+            if (res?.existing > 0) parts.push(`${res.existing} already existed`);
+            if (Array.isArray(res?.invalid) && res.invalid.length > 0) parts.push(`${res.invalid.length} invalid skipped`);
+            setTesterActionMessage(parts.join(' • '));
+            setManualTesterEmails('');
+        } catch (err: any) {
+            setTesterActionMessage(err?.message || 'Failed to add testers. Please try again.');
+        } finally {
+            setTestersLoading(false);
         }
-        setManualTesterEmails('');
-        await fetchTesters();
+    };
+
+    const handleExportTestersCsv = () => {
+        const rows = [
+            'Email,Name,PlayConsoleStatus,HasAccount,AndroidInstalled,LoggedInToday,ActiveDays14d,LastActiveAt,ActiveDates'
+        ];
+        for (const t of safeTesters) {
+            const activeDatesStr = Array.isArray(t.activeDates) ? t.activeDates.join(' | ') : '';
+            rows.push([
+                `"${(t.email || '').replace(/"/g, '""')}"`,
+                `"${(t.userName || t.name || '').replace(/"/g, '""')}"`,
+                `"${t.status || 'pending'}"`,
+                t.hasAccount ? 'yes' : 'no',
+                t.hasAndroidInstall ? 'yes' : 'no',
+                t.loggedInToday ? 'yes' : 'no',
+                String(t.activeDays14d ?? 0),
+                `"${t.lastLoginAt || ''}"`,
+                `"${activeDatesStr}"`
+            ].join(','));
+        }
+        const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `google_play_testers_activity_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
     };
 
     const handleSearch = (e: React.FormEvent) => {
@@ -1184,28 +1244,39 @@ export default function AdminDashboard() {
                                     <div>
                                         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-bold uppercase tracking-wider mb-2 border border-white/30 text-emerald-100">
                                             <Sparkles size={13} />
-                                            <span>Google Play Production Requirement</span>
+                                            <span>Google Play Closed Testing Tracker</span>
                                         </div>
                                         <h2 className="text-2xl sm:text-3xl font-black tracking-tight mb-2">
                                             Google Play Closed Beta Testers
                                         </h2>
                                         <p className="text-xs sm:text-sm text-emerald-100/90 max-w-2xl leading-relaxed">
-                                            Google requires at least <strong>20 testers</strong> opted-in for at least 14 days before applying for Production.
-                                            Copy the email list below and paste directly into Google Play Console closed testing track!
+                                            Track all registered &amp; manually added testers, see how many of them log in each day over the 14-day window, and confirm Android vs. web activity.
                                         </p>
                                     </div>
 
                                     <div className="flex flex-wrap items-center gap-2.5">
                                         <button
+                                            type="button"
+                                            onClick={fetchTesters}
+                                            disabled={testersLoading}
+                                            className="px-4 py-3 rounded-2xl bg-emerald-950/50 border border-white/30 text-white hover:bg-emerald-950/75 active:scale-95 font-bold text-xs shadow-lg transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                        >
+                                            <RefreshCw size={15} className={testersLoading ? 'animate-spin' : ''} />
+                                            <span>{testersLoading ? 'Refreshing...' : 'Refresh Activity'}</span>
+                                        </button>
+
+                                        <button
+                                            type="button"
                                             onClick={handleCopyAllTesters}
                                             disabled={safeTesters.length === 0}
                                             className="px-4 py-3 rounded-2xl bg-white text-emerald-900 hover:bg-emerald-50 active:scale-95 font-black text-xs shadow-lg transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
                                         >
                                             {copyAllSuccess ? <Check size={16} className="text-emerald-600" /> : <Copy size={16} />}
-                                            <span>{copyAllSuccess ? 'Copied All to Clipboard!' : `Copy All (${safeTesters.length}) Emails`}</span>
+                                            <span>{copyAllSuccess ? 'Copied All!' : `Copy All (${safeTesters.length})`}</span>
                                         </button>
 
                                         <button
+                                            type="button"
                                             onClick={handleCopyPendingTesters}
                                             disabled={safeTesters.filter(t => t.status !== 'added_to_console').length === 0}
                                             className="px-4 py-3 rounded-2xl bg-emerald-950/60 border border-white/30 text-white hover:bg-emerald-950/80 active:scale-95 font-bold text-xs shadow-lg transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
@@ -1216,20 +1287,153 @@ export default function AdminDashboard() {
                                     </div>
                                 </div>
 
-                                {/* Progress bar towards 20 testers */}
+                                {/* Progress bar towards 12-tester closed test minimum */}
                                 <div className="mt-6 pt-6 border-t border-white/20">
                                     <div className="flex items-center justify-between text-xs font-bold mb-2">
-                                        <span>Production Application Readiness:</span>
-                                        <span>{safeTesters.length} / 20 Testers ({Math.min(100, Math.round((safeTesters.length / 20) * 100))}%)</span>
+                                        <span>Closed Testing Roster (12-Tester Minimum):</span>
+                                        <span>{safeTesters.length} / 12 Testers ({Math.min(100, Math.round((safeTesters.length / 12) * 100))}%)</span>
                                     </div>
                                     <div className="w-full h-3 rounded-full bg-white/20 overflow-hidden">
                                         <div
                                             className="h-full bg-gradient-to-r from-emerald-300 to-yellow-300 transition-all duration-500 rounded-full"
-                                            style={{ width: `${Math.min(100, Math.round((safeTesters.length / 20) * 100))}%` }}
+                                            style={{ width: `${Math.min(100, Math.round((safeTesters.length / 12) * 100))}%` }}
                                         />
                                     </div>
                                 </div>
                             </div>
+
+                            {/* 1b. Daily Login & Android Activity KPIs */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <Card className="border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/40 dark:bg-emerald-950/20">
+                                    <CardHeader className="flex flex-row items-center justify-between pb-1.5">
+                                        <CardTitle className="text-xs font-bold text-emerald-800 dark:text-emerald-300">Logged In Today (IST)</CardTitle>
+                                        <Activity className="h-4 w-4 text-emerald-600" />
+                                    </CardHeader>
+                                    <CardContent>
+                                        <div className="text-2xl font-black text-gray-900 dark:text-white">
+                                            {testerSummary?.activeTodayCount ?? safeTesters.filter(t => t.loggedInToday).length} / {safeTesters.length}
+                                        </div>
+                                        <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-1 font-medium">
+                                            {testerSummary?.activeTodayAndroidCount ?? safeTesters.filter(t => t.loggedInTodayAndroid).length} active via Android app today
+                                        </p>
+                                    </CardContent>
+                                </Card>
+
+                                <Card>
+                                    <CardHeader className="flex flex-row items-center justify-between pb-1.5">
+                                        <CardTitle className="text-xs font-bold text-gray-600 dark:text-gray-300">14-Day Avg Active / Day</CardTitle>
+                                        <Calendar className="h-4 w-4 text-indigo-500" />
+                                    </CardHeader>
+                                    <CardContent>
+                                        <div className="text-2xl font-black text-gray-900 dark:text-white">
+                                            {testerSummary?.avgDailyActive14d ?? 0}
+                                        </div>
+                                        <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
+                                            Avg testers logging in per day
+                                        </p>
+                                    </CardContent>
+                                </Card>
+
+                                <Card>
+                                    <CardHeader className="flex flex-row items-center justify-between pb-1.5">
+                                        <CardTitle className="text-xs font-bold text-gray-600 dark:text-gray-300">Android App Confirmed</CardTitle>
+                                        <Smartphone className="h-4 w-4 text-teal-600" />
+                                    </CardHeader>
+                                    <CardContent>
+                                        <div className="text-2xl font-black text-gray-900 dark:text-white">
+                                            {testerSummary?.withAndroidApp ?? safeTesters.filter(t => t.hasAndroidInstall).length} / {safeTesters.length}
+                                        </div>
+                                        <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
+                                            {testerSummary?.withAppAccount ?? safeTesters.filter(t => t.hasAccount).length} have LifePartner accounts
+                                        </p>
+                                    </CardContent>
+                                </Card>
+
+                                <Card>
+                                    <CardHeader className="flex flex-row items-center justify-between pb-1.5">
+                                        <CardTitle className="text-xs font-bold text-gray-600 dark:text-gray-300">Play Console Status</CardTitle>
+                                        <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                                    </CardHeader>
+                                    <CardContent>
+                                        <div className="text-2xl font-black text-gray-900 dark:text-white">
+                                            {safeTesters.filter(t => t.status === 'added_to_console').length} Added
+                                        </div>
+                                        <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1 font-medium">
+                                            {safeTesters.filter(t => t.status !== 'added_to_console').length} pending addition
+                                        </p>
+                                    </CardContent>
+                                </Card>
+                            </div>
+
+                            {/* 1c. 14-Day Day-by-Day Attendance Breakdown */}
+                            {Array.isArray(testerSummary?.dailySummary) && testerSummary.dailySummary.length > 0 && (
+                                <Card>
+                                    <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                                        <div>
+                                            <CardTitle className="text-sm font-bold flex items-center gap-2">
+                                                <BarChart3 className="w-4 h-4 text-emerald-600" />
+                                                <span>Daily Active Testers — Last 14 Days (IST)</span>
+                                            </CardTitle>
+                                            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                                                Click any day to inspect which testers logged in or opened the app on that date.
+                                            </p>
+                                        </div>
+                                        {selectedDayDetail && (
+                                            <Badge variant="outline" className="text-[11px] font-semibold">
+                                                {selectedDayDetail.label}: {selectedDayDetail.activeCount} / {safeTesters.length} active ({selectedDayDetail.androidActiveCount} Android)
+                                            </Badge>
+                                        )}
+                                    </CardHeader>
+                                    <CardContent className="space-y-4">
+                                        <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
+                                            {testerSummary.dailySummary.map((day: any) => {
+                                                const isSelected = selectedDayDetail?.date === day.date;
+                                                const pct = safeTesters.length > 0 ? Math.round((day.activeCount / safeTesters.length) * 100) : 0;
+                                                return (
+                                                    <button
+                                                        key={day.date}
+                                                        type="button"
+                                                        onClick={() => setSelectedDayDetail(day)}
+                                                        className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
+                                                            isSelected
+                                                                ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 ring-2 ring-emerald-500/30'
+                                                                : 'border-gray-200 dark:border-gray-800 hover:border-emerald-400 bg-white dark:bg-gray-900'
+                                                        }`}
+                                                        title={`${day.date}: ${day.activeCount} active (${day.androidActiveCount} Android)`}
+                                                    >
+                                                        <div className="text-[10px] font-medium text-gray-500 dark:text-gray-400 truncate">{day.label}</div>
+                                                        <div className={`text-sm font-black mt-0.5 ${day.activeCount > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400'}`}>
+                                                            {day.activeCount}
+                                                        </div>
+                                                        <div className="w-full h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 mt-1 overflow-hidden">
+                                                            <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${pct}%` }} />
+                                                        </div>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+
+                                        {selectedDayDetail && (
+                                            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-gray-950/60 border border-gray-200 dark:border-gray-800 text-xs">
+                                                <div className="font-bold text-gray-800 dark:text-gray-200 mb-1.5">
+                                                    Active on {selectedDayDetail.label} ({selectedDayDetail.date}):
+                                                </div>
+                                                {Array.isArray(selectedDayDetail.activeEmails) && selectedDayDetail.activeEmails.length > 0 ? (
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {selectedDayDetail.activeEmails.map((em: string) => (
+                                                            <span key={em} className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 font-mono text-[11px]">
+                                                                {em}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-[11px] text-gray-500">No tracked tester logins on this day yet.</p>
+                                                )}
+                                            </div>
+                                        )}
+                                    </CardContent>
+                                </Card>
+                            )}
 
                             {/* 2. Quick Links Card */}
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1245,7 +1449,7 @@ export default function AdminDashboard() {
                                         </div>
                                         <div>
                                             <div className="text-xs font-bold text-gray-900 dark:text-white">Google Play Console</div>
-                                            <div className="text-[11px] text-gray-500">Manage Track & Testers</div>
+                                            <div className="text-[11px] text-gray-500">Manage Track &amp; Testers</div>
                                         </div>
                                     </div>
                                     <ExternalLink size={16} className="text-gray-400" />
@@ -1263,7 +1467,7 @@ export default function AdminDashboard() {
                                         </div>
                                         <div>
                                             <div className="text-xs font-bold text-gray-900 dark:text-white">Web Testing Opt-In Link</div>
-                                            <div className="text-[11px] text-gray-500">Testers tap "Become a Tester"</div>
+                                            <div className="text-[11px] text-gray-500">Testers tap &quot;Become a Tester&quot;</div>
                                         </div>
                                     </div>
                                     <ExternalLink size={16} className="text-gray-400" />
@@ -1288,79 +1492,120 @@ export default function AdminDashboard() {
                                 </a>
                             </div>
 
-                            {/* 3. Manual Add Tester & Bulk Add Box */}
+                            {/* 3. Add New Testers & Bulk Import Box */}
                             <Card>
                                 <CardHeader className="pb-3">
                                     <CardTitle className="text-sm font-bold flex items-center gap-2">
                                         <UserPlus className="w-4 h-4 text-emerald-600" />
-                                        <span>Add Tester Emails Manually</span>
+                                        <span>Add New Testers to Track</span>
                                     </CardTitle>
                                 </CardHeader>
                                 <CardContent>
                                     <form onSubmit={handleAddManualTesters} className="space-y-3">
                                         <p className="text-xs text-gray-500 dark:text-gray-400">
-                                            Paste one or more email addresses (separated by commas or newlines) to record them as testers:
+                                            Paste one or more tester Gmail addresses (separated by commas, spaces, or newlines). They are saved persistently in PostgreSQL and automatically matched with their app logins.
                                         </p>
-                                        <div className="flex gap-2">
-                                            <Input
-                                                placeholder="tester1@gmail.com, tester2@gmail.com, ..."
-                                                value={manualTesterEmails}
-                                                onChange={(e) => setManualTesterEmails(e.target.value)}
-                                                className="text-xs"
-                                            />
+                                        <textarea
+                                            rows={3}
+                                            placeholder="tester1@gmail.com, tester2@gmail.com&#10;tester3@gmail.com"
+                                            value={manualTesterEmails}
+                                            onChange={(e) => setManualTesterEmails(e.target.value)}
+                                            className="w-full rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 px-3 py-2 text-xs font-mono text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                        />
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <div className="flex items-center gap-2 text-xs">
+                                                <span className="text-gray-500 dark:text-gray-400 font-medium">Mark as:</span>
+                                                <select
+                                                    value={manualTesterStatus}
+                                                    onChange={(e) => setManualTesterStatus(e.target.value as 'pending' | 'added_to_console')}
+                                                    className="rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950 px-2.5 py-1.5 text-xs font-semibold text-gray-800 dark:text-gray-200"
+                                                >
+                                                    <option value="added_to_console">Already Added in Play Console</option>
+                                                    <option value="pending">Pending Play Console Addition</option>
+                                                </select>
+                                            </div>
+
                                             <Button type="submit" disabled={testersLoading} className="bg-emerald-600 hover:bg-emerald-700 text-white shrink-0 text-xs">
-                                                {testersLoading ? 'Adding...' : 'Add to List'}
+                                                {testersLoading ? 'Saving...' : 'Add & Track Testers'}
                                             </Button>
                                         </div>
+
+                                        {testerActionMessage && (
+                                            <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-medium text-emerald-800 dark:text-emerald-300">
+                                                {testerActionMessage}
+                                            </div>
+                                        )}
                                     </form>
                                 </CardContent>
                             </Card>
 
-                            {/* 4. Testers Table */}
+                            {/* 4. Testers Login Matrix Table */}
                             <Card>
-                                <CardHeader className="flex flex-row items-center justify-between pb-3">
+                                <CardHeader className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3">
                                     <div className="flex items-center gap-2">
                                         <CardTitle className="text-base font-bold">
-                                            Registered Testers List ({safeTesters.length})
+                                            Tester Login &amp; Activity Matrix ({safeTesters.length})
                                         </CardTitle>
                                         <Badge variant="outline" className="text-xs">
-                                            {safeTesters.filter(t => t.status === 'added_to_console').length} Added to Console
+                                            {safeTesters.filter(t => t.loggedInToday).length} Active Today
                                         </Badge>
                                     </div>
 
-                                    <div className="flex items-center gap-2">
-                                        <div className="flex rounded-lg border border-gray-200 dark:border-gray-800 p-0.5 text-xs">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <div className="flex flex-wrap rounded-lg border border-gray-200 dark:border-gray-800 p-0.5 text-xs gap-0.5">
                                             <button
                                                 type="button"
                                                 onClick={() => setTesterFilter('all')}
-                                                className={`px-2.5 py-1 rounded-md font-medium ${testerFilter === 'all' ? 'bg-gray-100 dark:bg-gray-800 text-gray-950 dark:text-white font-bold' : 'text-gray-500'}`}
+                                                className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${testerFilter === 'all' ? 'bg-gray-100 dark:bg-gray-800 text-gray-950 dark:text-white font-bold' : 'text-gray-500'}`}
                                             >
                                                 All ({safeTesters.length})
                                             </button>
                                             <button
                                                 type="button"
+                                                onClick={() => setTesterFilter('active_today')}
+                                                className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${testerFilter === 'active_today' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold' : 'text-gray-500'}`}
+                                            >
+                                                Active Today ({safeTesters.filter(t => t.loggedInToday).length})
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setTesterFilter('inactive_today')}
+                                                className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${testerFilter === 'inactive_today' ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 font-bold' : 'text-gray-500'}`}
+                                            >
+                                                Not Today ({safeTesters.filter(t => !t.loggedInToday).length})
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setTesterFilter('android')}
+                                                className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${testerFilter === 'android' ? 'bg-teal-100 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 font-bold' : 'text-gray-500'}`}
+                                            >
+                                                Android ({safeTesters.filter(t => t.hasAndroidInstall).length})
+                                            </button>
+                                            <button
+                                                type="button"
                                                 onClick={() => setTesterFilter('pending')}
-                                                className={`px-2.5 py-1 rounded-md font-medium ${testerFilter === 'pending' ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-bold' : 'text-gray-500'}`}
+                                                className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${testerFilter === 'pending' ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-bold' : 'text-gray-500'}`}
                                             >
                                                 Pending ({safeTesters.filter(t => t.status !== 'added_to_console').length})
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => setTesterFilter('added_to_console')}
-                                                className={`px-2.5 py-1 rounded-md font-medium ${testerFilter === 'added_to_console' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold' : 'text-gray-500'}`}
+                                                className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${testerFilter === 'added_to_console' ? 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 font-bold' : 'text-gray-500'}`}
                                             >
                                                 Added ({safeTesters.filter(t => t.status === 'added_to_console').length})
                                             </button>
                                         </div>
 
-                                        <a
-                                            href="/api/testers?format=csv"
-                                            download="google_play_testers.csv"
-                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition-all"
+                                        <button
+                                            type="button"
+                                            onClick={handleExportTestersCsv}
+                                            disabled={safeTesters.length === 0}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition-all cursor-pointer disabled:opacity-50"
                                         >
                                             <Download size={13} />
                                             <span>Export CSV</span>
-                                        </a>
+                                        </button>
                                     </div>
                                 </CardHeader>
 
@@ -1370,23 +1615,29 @@ export default function AdminDashboard() {
                                             <Mail className="w-8 h-8 mx-auto text-gray-400 opacity-60" />
                                             <p>No testers registered yet.</p>
                                             <p className="text-[11px] text-gray-400">
-                                                As soon as users submit their emails on the landing page or download page, they will appear here!
+                                                Add your 12 closed-beta tester Gmail addresses above to start tracking their daily logins!
                                             </p>
                                         </div>
                                     ) : (
-                                        <div className="rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden">
-                                            <table className="w-full text-xs text-left">
+                                        <div className="rounded-xl border border-gray-200 dark:border-gray-800 overflow-x-auto">
+                                            <table className="w-full text-xs text-left min-w-[820px]">
                                                 <thead className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300">
                                                     <tr>
-                                                        <th className="p-3 font-semibold">Email Address</th>
-                                                        <th className="p-3 font-semibold">Registered Date</th>
-                                                        <th className="p-3 font-semibold">Play Console Status</th>
+                                                        <th className="p-3 font-semibold">Tester Email</th>
+                                                        <th className="p-3 font-semibold">App / Android</th>
+                                                        <th className="p-3 font-semibold">Today</th>
+                                                        <th className="p-3 font-semibold">Last 14 Days (Oldest → Today)</th>
+                                                        <th className="p-3 font-semibold">Last Active</th>
+                                                        <th className="p-3 font-semibold">Play Console</th>
                                                         <th className="p-3 font-semibold text-right">Actions</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
                                                     {safeTesters
                                                         .filter(t => {
+                                                            if (testerFilter === 'active_today') return Boolean(t.loggedInToday);
+                                                            if (testerFilter === 'inactive_today') return !t.loggedInToday;
+                                                            if (testerFilter === 'android') return Boolean(t.hasAndroidInstall);
                                                             if (testerFilter === 'pending') return t.status !== 'added_to_console';
                                                             if (testerFilter === 'added_to_console') return t.status === 'added_to_console';
                                                             return true;
@@ -1394,7 +1645,7 @@ export default function AdminDashboard() {
                                                         .map((t) => (
                                                             <tr key={t.id || t.email} className="border-b border-gray-200 dark:border-gray-800 hover:bg-gray-50/50 dark:hover:bg-gray-900/30">
                                                                 <td className="p-3">
-                                                                    <div className="flex items-center gap-2">
+                                                                    <div className="flex items-center gap-1.5">
                                                                         <span className="font-mono font-medium text-gray-900 dark:text-gray-100">{t.email}</span>
                                                                         <button
                                                                             type="button"
@@ -1405,21 +1656,74 @@ export default function AdminDashboard() {
                                                                             {copiedEmailId === t.id ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
                                                                         </button>
                                                                     </div>
-                                                                    {t.name && t.name !== 'Play Store Tester' && (
-                                                                        <div className="text-[10px] text-gray-400">{t.name}</div>
+                                                                    <div className="text-[10px] text-gray-400 mt-0.5">
+                                                                        {t.userName || (t.name && t.name !== 'Play Store Tester' && t.name !== 'Admin Manual Entry' ? t.name : `Added ${formatDateSafe(t.createdAt, 'dd MMM')}`)}
+                                                                    </div>
+                                                                </td>
+                                                                <td className="p-3">
+                                                                    {t.hasAndroidInstall ? (
+                                                                        <Badge className="bg-teal-500/15 border-teal-500/30 text-teal-700 dark:text-teal-300 font-bold text-[10px]">
+                                                                            Android App
+                                                                        </Badge>
+                                                                    ) : t.hasAccount ? (
+                                                                        <Badge variant="outline" className="text-[10px] text-sky-700 dark:text-sky-300 border-sky-400/40">
+                                                                            Account (Web)
+                                                                        </Badge>
+                                                                    ) : (
+                                                                        <Badge variant="outline" className="text-[10px] text-gray-400">
+                                                                            No Account
+                                                                        </Badge>
                                                                     )}
                                                                 </td>
-                                                                <td className="p-3 text-gray-500 dark:text-gray-400">
-                                                                    {formatDateSafe(t.createdAt, 'dd MMM yyyy, HH:mm')}
+                                                                <td className="p-3">
+                                                                    {t.loggedInToday ? (
+                                                                        <Badge className="bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-[10px]">
+                                                                            {t.loggedInTodayAndroid ? 'Active (Android)' : 'Active Today'}
+                                                                        </Badge>
+                                                                    ) : (
+                                                                        <span className="text-[11px] text-gray-400 font-medium">Not today</span>
+                                                                    )}
+                                                                </td>
+                                                                <td className="p-3">
+                                                                    <div className="flex items-center gap-2">
+                                                                        <span className="font-bold text-gray-800 dark:text-gray-200 w-10 shrink-0">
+                                                                            {t.activeDays14d ?? 0}/14d
+                                                                        </span>
+                                                                        <div className="flex items-center gap-1">
+                                                                            {Array.isArray(t.dailyMatrix) && t.dailyMatrix.map((cell: any) => (
+                                                                                <span
+                                                                                    key={cell.date}
+                                                                                    title={`${cell.date} (${cell.label}): ${cell.android ? 'Android active' : cell.active ? 'Web/app active' : 'Inactive'}`}
+                                                                                    className={`w-2.5 h-2.5 rounded-sm inline-block ${
+                                                                                        cell.android
+                                                                                            ? 'bg-emerald-500'
+                                                                                            : cell.active
+                                                                                                ? 'bg-sky-500'
+                                                                                                : 'bg-gray-200 dark:bg-gray-800'
+                                                                                    }`}
+                                                                                />
+                                                                            ))}
+                                                                        </div>
+                                                                    </div>
+                                                                </td>
+                                                                <td className="p-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                                                                    {t.lastLoginAt ? (
+                                                                        <div>
+                                                                            <div className="text-gray-800 dark:text-gray-200 font-medium">{formatDateSafe(t.lastLoginAt, 'dd MMM, HH:mm')}</div>
+                                                                            {t.lastPlatform && <div className="text-[10px] uppercase text-gray-400">{t.lastPlatform}</div>}
+                                                                        </div>
+                                                                    ) : (
+                                                                        <span className="text-gray-400">Never</span>
+                                                                    )}
                                                                 </td>
                                                                 <td className="p-3">
                                                                     {t.status === 'added_to_console' ? (
                                                                         <Badge className="bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-[10px]">
-                                                                            Added to Play Console ✅
+                                                                            Added ✅
                                                                         </Badge>
                                                                     ) : (
                                                                         <Badge variant="outline" className="bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300 font-bold text-[10px]">
-                                                                            Pending Console Addition ⏳
+                                                                            Pending ⏳
                                                                         </Badge>
                                                                     )}
                                                                 </td>
@@ -1429,15 +1733,15 @@ export default function AdminDashboard() {
                                                                             size="sm"
                                                                             variant={t.status === 'added_to_console' ? 'outline' : 'primary'}
                                                                             className={`text-[11px] h-7 px-2.5 ${t.status !== 'added_to_console' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''}`}
-                                                                            onClick={() => handleToggleTesterStatus(t.id, t.status)}
+                                                                            onClick={() => handleToggleTesterStatus(t.id, t.email, t.status)}
                                                                         >
-                                                                            {t.status === 'added_to_console' ? 'Mark Pending' : 'Mark as Added'}
+                                                                            {t.status === 'added_to_console' ? 'Mark Pending' : 'Mark Added'}
                                                                         </Button>
 
                                                                         <button
                                                                             type="button"
-                                                                            onClick={() => handleDeleteTester(t.id)}
-                                                                            className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all"
+                                                                            onClick={() => handleDeleteTester(t.id, t.email)}
+                                                                            className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all cursor-pointer"
                                                                             title="Delete tester"
                                                                         >
                                                                             <Trash2 size={14} />
@@ -1450,6 +1754,11 @@ export default function AdminDashboard() {
                                             </table>
                                         </div>
                                     )}
+                                    <div className="flex flex-wrap items-center gap-4 text-[11px] text-gray-500 dark:text-gray-400 mt-3">
+                                        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block" /> Active on Android App</span>
+                                        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-sky-500 inline-block" /> Active on Web / App Account</span>
+                                        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-gray-200 dark:bg-gray-800 inline-block" /> No Activity Recorded</span>
+                                    </div>
                                 </CardContent>
                             </Card>
 
@@ -1462,15 +1771,15 @@ export default function AdminDashboard() {
                                 <div className="grid md:grid-cols-3 gap-3 text-xs text-gray-600 dark:text-gray-400">
                                     <div className="p-3 rounded-xl bg-white dark:bg-gray-950 border border-gray-100 dark:border-gray-800">
                                         <div className="font-bold text-gray-900 dark:text-white mb-1">Step 1: Copy Emails</div>
-                                        <p className="text-[11px]">Click <strong>"Copy All Emails"</strong> or <strong>"Copy Pending"</strong> above. It copies a single comma-separated list of all email addresses.</p>
+                                        <p className="text-[11px]">Click <strong>&quot;Copy All&quot;</strong> or <strong>&quot;Copy Pending&quot;</strong> above to copy a comma-separated list of all tester email addresses.</p>
                                     </div>
                                     <div className="p-3 rounded-xl bg-white dark:bg-gray-950 border border-gray-100 dark:border-gray-800">
                                         <div className="font-bold text-gray-900 dark:text-white mb-1">Step 2: Paste in Play Console</div>
                                         <p className="text-[11px]">In Play Console &gt; Closed Testing &gt; Testers &gt; Email lists, paste the emails and click <strong>Save changes</strong>.</p>
                                     </div>
                                     <div className="p-3 rounded-xl bg-white dark:bg-gray-950 border border-gray-100 dark:border-gray-800">
-                                        <div className="font-bold text-gray-900 dark:text-white mb-1">Step 3: User Opt-In & Download</div>
-                                        <p className="text-[11px]">The user opens the Web Opt-in link, accepts the test invite, and downloads from Google Play Store!</p>
+                                        <div className="font-bold text-gray-900 dark:text-white mb-1">Step 3: User Opt-In &amp; Daily Tracking</div>
+                                        <p className="text-[11px]">Once testers sign in with that Gmail on the Android app, every daily login &amp; app open automatically lights up in the 14-day matrix above.</p>
                                     </div>
                                 </div>
                             </div>

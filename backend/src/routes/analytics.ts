@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
 import { adminAuth } from '../middleware/adminAuth';
-import { trackGrowthEvent, getGrowthMetrics, parseTrafficSource, normalizeCountryCode } from '../services/growthAnalytics';
+import { trackGrowthEvent, getGrowthMetrics, parseTrafficSource, normalizeCountryCode, detectRequestPlatform } from '../services/growthAnalytics';
 
 const router = Router();
 
@@ -560,7 +560,7 @@ router.get('/email-stats', authenticateToken, adminAuth, async (req: Request, re
  */
 router.post('/track', async (req: Request, res: Response) => {
     try {
-        const { event_name, user_id, session_id, referrer, utm_source, utm_medium, country, gender, metadata } = req.body;
+        const { event_name, user_id, session_id, referrer, utm_source, utm_medium, country, gender, metadata, platform } = req.body;
 
         if (!event_name) {
             return res.status(400).json({ error: 'event_name is required' });
@@ -568,14 +568,19 @@ router.post('/track', async (req: Request, res: Response) => {
 
         const detectedCountry = country || detectCountry(req, req.body);
         const trafficSource = parseTrafficSource(referrer, utm_source, utm_medium);
+        const resolvedPlatform = detectRequestPlatform(req, platform || metadata?.platform);
+        const validUserId = typeof user_id === 'string' && UUID_REGEX.test(user_id.trim()) ? user_id.trim() : null;
 
         await trackGrowthEvent(event_name as any, {
-            userId: user_id || null,
+            userId: validUserId,
             sessionId: session_id || null,
             trafficSource,
             country: detectedCountry,
             gender: gender || null,
-            metadata: metadata || {}
+            metadata: {
+                ...(metadata && typeof metadata === 'object' ? metadata : {}),
+                platform: resolvedPlatform
+            }
         });
 
         return res.status(200).json({ success: true });

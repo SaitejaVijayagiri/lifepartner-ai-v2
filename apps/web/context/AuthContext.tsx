@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useMemo, u
 import { useRouter, usePathname } from 'next/navigation';
 import { api } from '@/lib/api';
 import { Notifications, cacheAuthTokenForWorker } from '@/lib/notifications';
+import { growthTracker } from '@/lib/growthTracker';
 
 interface User {
     id: string;
@@ -110,6 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
                         // Auto-Register FCM Push Token for all active users
                         Notifications.init().catch(console.error);
+                        growthTracker.trackDailyActive(updatedUser.id, 'session_open');
 
                         // Mandatory 2-Step Onboarding Redirect for incomplete profiles
                         const hasCompletedOnboarding = Boolean(
@@ -160,7 +162,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }
         }, 25 * 60 * 1000);
 
-        return () => clearInterval(refreshInterval);
+        // 5. Daily Active Heartbeat on Android/Web App Foreground Resume
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                const uid = localStorage.getItem('userId');
+                if (uid) {
+                    growthTracker.trackDailyActive(uid, 'app_foreground');
+                }
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+
+        return () => {
+            clearInterval(refreshInterval);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+        };
     }, []);
 
     useEffect(() => {
@@ -192,6 +208,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // Auto-Register FCM Push Token on Login
         Notifications.init().catch(console.error);
+        growthTracker.trackDailyActive(userData.id, 'login', true);
 
         if (requiresOnboarding) {
             try {

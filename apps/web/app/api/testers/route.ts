@@ -54,8 +54,31 @@ function writeTesters(testers: TesterRecord[]): void {
     }
 }
 
-// Background sync to Supabase if credentials exist
-async function syncToSupabase(record: TesterRecord) {
+function getBackendBaseUrl(): string {
+    const envUrl = process.env.NEXT_PUBLIC_API_URL || process.env.BACKEND_URL;
+    if (envUrl && !envUrl.includes('onrender.com')) {
+        return envUrl.replace(/\/$/, '');
+    }
+    return 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+}
+
+// Background sync to Express Backend PostgreSQL + optional Supabase fallback
+async function syncToBackend(record: TesterRecord) {
+    try {
+        const backendUrl = getBackendBaseUrl();
+        const res = await fetch(`${backendUrl}/interactions/beta-tester`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                email: record.email,
+                name: record.name || 'Play Store Tester'
+            })
+        });
+        if (res.ok) return;
+    } catch (err) {
+        console.warn('[API Testers] Express backend sync warning:', err);
+    }
+
     try {
         const supabaseUrl = process.env.SUPABASE_URL || 'https://mxzflpidclfcdqrgimqn.supabase.co';
         const supabaseKey = process.env.SUPABASE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -77,7 +100,6 @@ async function syncToSupabase(record: TesterRecord) {
             })
         });
     } catch (err) {
-        // Non-blocking sync error
         console.warn('[API Testers] Supabase sync skipped/failed:', err);
     }
 }
@@ -167,8 +189,8 @@ export async function POST(req: NextRequest) {
 
         writeTesters(testers);
 
-        // Fire-and-forget sync to Supabase / Backend
-        syncToSupabase(record);
+        // Persist to Express backend PostgreSQL (with Supabase fallback)
+        await syncToBackend(record);
 
         return NextResponse.json({
             success: true,

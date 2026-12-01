@@ -4,6 +4,7 @@ import { prisma } from '../prisma';
 import { getIO, isUserOnline } from '../socket'; // Import socket getter
 import { authenticateToken } from '../middleware/auth';
 import { trackGrowthEvent } from '../services/growthAnalytics';
+import { upsertBetaTesters } from '../services/betaTesters';
 import { sanitizePhotoUrl, extractPhotosList, hasValidPhoto, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, areUsersConnected, getBlockedUserIdSet } from '../utils/photoUrl';
 import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
 import { analyzeMessageSafety } from '../utils/contentFilter';
@@ -1504,43 +1505,15 @@ router.post('/beta-tester', async (req, res) => {
         }
 
         const normalizedEmail = email.trim().toLowerCase();
-
-        // 1. Save to Prisma if accessible
-        try {
-            await prisma.contact_inquiries.create({
-                data: {
-                    name: name ? String(name).trim() : 'Play Store Tester',
-                    email: normalizedEmail,
-                    message: '[Google Play Closed Beta Tester] - Opted in from landing page',
-                    status: 'beta_tester'
-                }
-            });
-        } catch (dbErr) {
-            console.warn('[Beta Tester] Prisma save warning (falling back to JSON store):', dbErr);
-        }
-
-        // 2. Also persist to local JSON file
-        try {
-            const fs = require('fs');
-            const path = require('path');
-            const dataFile = path.join(__dirname, '..', '..', 'data', 'beta_testers.json');
-            let list = [];
-            if (fs.existsSync(dataFile)) {
-                list = JSON.parse(fs.readFileSync(dataFile, 'utf-8') || '[]');
-            }
-            if (!list.some((item: any) => item.email === normalizedEmail)) {
-                list.unshift({
-                    id: 'tester_' + Date.now(),
-                    email: normalizedEmail,
-                    name: name || 'Play Store Tester',
-                    status: 'pending',
-                    createdAt: new Date().toISOString()
-                });
-                fs.writeFileSync(dataFile, JSON.stringify(list, null, 2), 'utf-8');
-            }
-        } catch (fileErr) {
-            console.error('[Beta Tester] File write error:', fileErr);
-        }
+        await upsertBetaTesters(
+            [{
+                email: normalizedEmail,
+                name: name ? String(name).trim() : 'Play Store Tester',
+                status: 'pending',
+                source: 'landing_page'
+            }],
+            'landing_page'
+        );
 
         res.json({
             success: true,

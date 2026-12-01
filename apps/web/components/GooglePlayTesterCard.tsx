@@ -17,6 +17,7 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
 
     const playStoreUrl = 'https://play.google.com/store/apps/details?id=com.lifepartner.ai';
     const webTestingUrl = 'https://play.google.com/apps/testing/com.lifepartner.ai';
+    const googleGroupUrl = (process.env.NEXT_PUBLIC_GOOGLE_GROUP_URL || '').trim();
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -139,23 +140,37 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
                             <CheckCircle size={24} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                             <div>
                                 <h4 className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
-                                    {email} is registered for Closed Testing!
+                                    {email} is registered for Google Play Early Access!
                                 </h4>
                                 <p className="text-xs text-emerald-700 dark:text-emerald-300 mt-0.5">
-                                    {message} Follow the quick steps below to join:
+                                    {googleGroupUrl
+                                        ? 'Complete these 3 quick taps with the same Gmail account to install immediately from Google Play:'
+                                        : `${message} Follow the steps below to join on Google Play:`}
                                 </p>
                             </div>
                         </div>
 
                         {/* Step action buttons */}
-                        <div className="grid sm:grid-cols-2 gap-3 pt-2">
+                        <div className={`grid ${googleGroupUrl ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3 pt-2`}>
+                            {googleGroupUrl && (
+                                <a
+                                    href={googleGroupUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md hover:shadow transition-all"
+                                >
+                                    <span>1. Join Google Group</span>
+                                    <ExternalLink size={14} />
+                                </a>
+                            )}
+
                             <a
                                 href={webTestingUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md hover:shadow transition-all"
                             >
-                                <span>1. Accept Invite (Web Link)</span>
+                                <span>{googleGroupUrl ? '2. Accept Tester Invite' : '1. Accept Invite (Web Link)'}</span>
                                 <ExternalLink size={14} />
                             </a>
 
@@ -166,7 +181,7 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
                                 className="px-4 py-3 rounded-xl bg-gray-900 hover:bg-gray-800 dark:bg-white dark:hover:bg-gray-100 text-white dark:text-gray-900 font-bold text-xs flex items-center justify-center gap-2 shadow-md hover:shadow transition-all"
                             >
                                 <Smartphone size={14} />
-                                <span>2. Open Google Play Store</span>
+                                <span>{googleGroupUrl ? '3. Install on Play Store' : '2. Open Google Play Store'}</span>
                                 <ExternalLink size={14} />
                             </a>
                         </div>
@@ -177,7 +192,7 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-gray-950/60 border border-gray-200 dark:border-gray-800/80 mb-6">
                     <div className="text-xs font-bold text-gray-800 dark:text-gray-200 mb-3 flex items-center gap-1.5">
                         <ShieldCheck size={16} className="text-emerald-600" />
-                        <span>How Google Play Closed Beta Testing Works:</span>
+                        <span>How Google Play Closed Beta Access Works:</span>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-[11px]">
@@ -185,9 +200,9 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
                             <div className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-900 text-emerald-700 dark:text-emerald-300 font-black flex items-center justify-center text-[10px] mb-1.5">
                                 1
                             </div>
-                            <div className="font-bold text-gray-900 dark:text-white">Submit Email</div>
+                            <div className="font-bold text-gray-900 dark:text-white">Enter Gmail</div>
                             <div className="text-gray-500 dark:text-gray-400 text-[10px] mt-0.5">
-                                Enter your Gmail address in the box above so we can add you in Play Console.
+                                Submit the Google Play email you use on your Android phone above.
                             </div>
                         </div>
 
@@ -195,9 +210,11 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
                             <div className="w-5 h-5 rounded-full bg-teal-100 dark:bg-teal-900 text-teal-700 dark:text-teal-300 font-black flex items-center justify-center text-[10px] mb-1.5">
                                 2
                             </div>
-                            <div className="font-bold text-gray-900 dark:text-white">Whitelist Added</div>
+                            <div className="font-bold text-gray-900 dark:text-white">{googleGroupUrl ? '1-Tap Group Unlock' : 'Play Access Added'}</div>
                             <div className="text-gray-500 dark:text-gray-400 text-[10px] mt-0.5">
-                                We add your email to the authorized testers list in Google Play Console.
+                                {googleGroupUrl
+                                    ? 'Join the official tester Google Group to unlock Play Store access immediately.'
+                                    : 'Your Gmail is whitelisted for our closed beta track in Play Console.'}
                             </div>
                         </div>
 
@@ -205,9 +222,9 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
                             <div className="w-5 h-5 rounded-full bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 font-black flex items-center justify-center text-[10px] mb-1.5">
                                 3
                             </div>
-                            <div className="font-bold text-gray-900 dark:text-white">Opt-In on Web</div>
+                            <div className="font-bold text-gray-900 dark:text-white">Tap &quot;Become a Tester&quot;</div>
                             <div className="text-gray-500 dark:text-gray-400 text-[10px] mt-0.5">
-                                Open the Web Testing link & tap <strong className="text-indigo-600 dark:text-indigo-400">"Become a Tester"</strong>.
+                                Open the Web Testing link &amp; tap <strong className="text-indigo-600 dark:text-indigo-400">&quot;Become a Tester&quot;</strong>.
                             </div>
                         </div>
 
@@ -215,9 +232,9 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
                             <div className="w-5 h-5 rounded-full bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 font-black flex items-center justify-center text-[10px] mb-1.5">
                                 4
                             </div>
-                            <div className="font-bold text-gray-900 dark:text-white">Download from Store</div>
+                            <div className="font-bold text-gray-900 dark:text-white">Install &amp; Sign In</div>
                             <div className="text-gray-500 dark:text-gray-400 text-[10px] mt-0.5">
-                                Install directly from Google Play Store with automatic live updates!
+                                Install from Google Play Store and sign in with the same Gmail for live updates!
                             </div>
                         </div>
                     </div>
@@ -226,6 +243,18 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
                 {/* Direct Links Action Row */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-gray-100 dark:border-gray-800">
                     <div className="flex flex-wrap items-center gap-2">
+                        {googleGroupUrl && (
+                            <a
+                                href={googleGroupUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow transition-all"
+                            >
+                                <span>1. Join Google Group</span>
+                                <ExternalLink size={12} />
+                            </a>
+                        )}
+
                         <a
                             href={playStoreUrl}
                             target="_blank"
@@ -250,7 +279,7 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
                         <button
                             type="button"
                             onClick={copyWebLink}
-                            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium text-xs transition-all"
+                            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 font-medium text-xs transition-all cursor-pointer"
                             title="Copy testing link"
                         >
                             {copiedLink ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
@@ -263,7 +292,7 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
                         download="LifePartner.apk"
                         className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1"
                     >
-                        <span>Need instant access? Download Direct APK (6.9 MB)</span>
+                        <span>Fallback: Direct APK (6.9 MB)</span>
                         <ArrowRight size={12} />
                     </a>
                 </div>

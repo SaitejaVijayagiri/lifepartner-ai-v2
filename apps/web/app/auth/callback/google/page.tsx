@@ -128,6 +128,7 @@ function GoogleCallbackContent() {
                     redirect_uri,
                     gender: pendingGender,
                     age: pendingAge,
+                    platform: (initiatedFromNative || isNativePlatform()) ? 'android' : 'web',
                     ...(stateIntent ? { intent: stateIntent } : {}),
                     ...(stateCountry ? { country: stateCountry } : {}),
                     ...(stateLookingFor ? { looking_for: stateLookingFor } : {}),

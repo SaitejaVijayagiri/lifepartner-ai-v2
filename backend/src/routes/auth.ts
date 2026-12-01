@@ -8,6 +8,7 @@ import { Resend } from 'resend';
 import validateEmail from 'deep-email-validator';
 import { authenticateToken } from '../middleware/auth';
 import { trackGrowthEvent, parseTrafficSource, detectRequestPlatform, recordDailyUserActive } from '../services/growthAnalytics';
+import { autoEnrollAndroidTester } from '../services/betaTesters';
 import { EmailService } from '../services/email';
 
 const DEFAULT_GOOGLE_CLIENT_ID = '326304538770-5tskm10njnb8e5kkh1gdp4as7sb7km9b.apps.googleusercontent.com';
@@ -289,15 +290,19 @@ router.post('/register', async (req, res) => {
 
         // 6. Issue JWT Token immediately so user goes straight to Onboarding without OTP drop-off
         
+        const registerPlatform = detectRequestPlatform(req, req.body?.platform);
         // Ingest registration_completed growth event
         trackGrowthEvent('registration_completed', {
             userId: newUser.id,
             gender: cleanGender || newUser.gender,
             country: location_name || req.body?.country || null,
             trafficSource: parseTrafficSource(req.body?.referrer, req.body?.utm_source, req.body?.utm_medium),
-            metadata: { method: 'email_password', platform: detectRequestPlatform(req, req.body?.platform) }
+            metadata: { method: 'email_password', platform: registerPlatform }
         }).catch(() => {});
-        recordDailyUserActive(newUser.id, detectRequestPlatform(req, req.body?.platform), 'register', cleanGender || newUser.gender).catch(() => {});
+        recordDailyUserActive(newUser.id, registerPlatform, 'register', cleanGender || newUser.gender).catch(() => {});
+        if (registerPlatform === 'android' && newUser.email) {
+            autoEnrollAndroidTester({ email: newUser.email, name: newUser.full_name }).catch(() => {});
+        }
 
         const token = generateToken(newUser.id);
         setTokenCookie(res, token);
@@ -490,7 +495,11 @@ router.post('/login', async (req, res) => {
             }).catch(e => console.error('last_seen_at update failed (non-blocking):', e));
         }
         const resolvedGender = user.gender || meta.gender || null;
-        recordDailyUserActive(user.id, detectRequestPlatform(req, req.body?.platform), 'password_login', resolvedGender).catch(() => {});
+        const loginPlatform = detectRequestPlatform(req, req.body?.platform);
+        recordDailyUserActive(user.id, loginPlatform, 'password_login', resolvedGender).catch(() => {});
+        if (loginPlatform === 'android' && user.email) {
+            autoEnrollAndroidTester({ email: user.email, name: user.full_name }).catch(() => {});
+        }
         const resolvedAge = user.age || meta.age || null;
         const hasAge = Boolean(resolvedAge || meta.dob);
         const hasGender = Boolean(resolvedGender);
@@ -1006,6 +1015,9 @@ router.post('/google', async (req, res) => {
             }).catch(() => {});
         }
         recordDailyUserActive(user!.id, googlePlatform, 'google_oauth', (user as any).gender || googleMeta.gender || null).catch(() => {});
+        if (googlePlatform === 'android' && user?.email) {
+            autoEnrollAndroidTester({ email: user.email, name: user.full_name }).catch(() => {});
+        }
         const googleHasAge = Boolean((user as any).age || googleMeta.age || googleMeta.dob);
         const googleHasGender = Boolean((user as any).gender || googleMeta.gender);
         const googleHasCity = Boolean((user as any).city || googleMeta.location?.city);

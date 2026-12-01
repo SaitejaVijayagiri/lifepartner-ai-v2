@@ -1656,8 +1656,13 @@ export default function AdminDashboard() {
                                                                             {copiedEmailId === t.id ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
                                                                         </button>
                                                                     </div>
-                                                                    <div className="text-[10px] text-gray-400 mt-0.5">
-                                                                        {t.userName || (t.name && t.name !== 'Play Store Tester' && t.name !== 'Admin Manual Entry' ? t.name : `Added ${formatDateSafe(t.createdAt, 'dd MMM')}`)}
+                                                                    <div className="flex items-center gap-1.5 text-[10px] text-gray-400 mt-0.5">
+                                                                        <span>{t.userName || (t.name && t.name !== 'Play Store Tester' && t.name !== 'Admin Manual Entry' && t.name !== 'Android App Tester' ? t.name : `Added ${formatDateSafe(t.createdAt, 'dd MMM')}`)}</span>
+                                                                        {t.source === 'android_app_auto' && (
+                                                                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold">
+                                                                                Auto (Android)
+                                                                            </span>
+                                                                        )}
                                                                     </div>
                                                                 </td>
                                                                 <td className="p-3">

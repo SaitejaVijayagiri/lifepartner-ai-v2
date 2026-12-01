@@ -306,6 +306,44 @@ export async function upsertBetaTesters(
     return { added, existing, records: savedRecords };
 }
 
+const autoEnrolledEmailsCache = new Set<string>();
+
+export function clearAutoEnrollCache(): void {
+    autoEnrolledEmailsCache.clear();
+}
+
+/**
+ * Automatically enrolls any user signing into or opening the native Android app into beta_testers.
+ * Preserves existing 'added_to_console' status and avoids repeated DB writes via in-memory set.
+ */
+export async function autoEnrollAndroidTester(params: {
+    email?: string | null;
+    name?: string | null;
+}): Promise<boolean> {
+    if (!canRunRawSql()) return false;
+    const email = String(params.email || '').trim().toLowerCase();
+    if (!email || !EMAIL_REGEX.test(email)) return false;
+    if (email.endsWith('.local') || email.includes('placeholder')) return false;
+    if (autoEnrolledEmailsCache.has(email)) return false;
+
+    if (autoEnrolledEmailsCache.size > 10000) {
+        const first = autoEnrolledEmailsCache.keys().next().value;
+        if (first) autoEnrolledEmailsCache.delete(first);
+    }
+    autoEnrolledEmailsCache.add(email);
+
+    await upsertBetaTesters(
+        [{
+            email,
+            name: params.name ? String(params.name).trim() : 'Android App Tester',
+            status: 'pending',
+            source: 'android_app_auto'
+        }],
+        'android_app_auto'
+    );
+    return true;
+}
+
 /**
  * Updates tester Play Console status in PostgreSQL (beta_testers + legacy contact_inquiries) and JSON backup.
  */

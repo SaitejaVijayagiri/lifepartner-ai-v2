@@ -27,6 +27,7 @@ const astrologyService = new AstrologyService();
 import { upload } from '../middleware/upload';
 import { authenticateToken, authenticateOptional } from '../middleware/auth';
 import { trackGrowthEvent, detectRequestPlatform, recordDailyUserActive } from '../services/growthAnalytics';
+import { autoEnrollAndroidTester } from '../services/betaTesters';
 import { ImageOptimizer } from '../services/imageOptimizer';
 import { sanitizePhotoUrl, extractPhotosList, hasValidPhoto, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, redactStoriesIfBlurred, getBlockedUserIdSet, getConnectedUserIdSet, areUsersConnected, resolveMatchStatus } from '../utils/photoUrl';
 import { ModerationService } from '../services/moderation';
@@ -497,8 +498,12 @@ router.get('/me', authenticateToken, async (req: any, res) => {
             }).catch(e => console.warn('[profile /me self-heal users row error]:', e?.message));
         }
 
-        // Non-blocking daily active session ping (tagged android vs web via User-Agent)
-        recordDailyUserActive(user.id, detectRequestPlatform(req), 'session_me', profile.gender).catch(() => {});
+        // Non-blocking daily active session ping & automatic Android tester enrollment
+        const reqPlatform = detectRequestPlatform(req);
+        recordDailyUserActive(user.id, reqPlatform, 'session_me', profile.gender).catch(() => {});
+        if (reqPlatform === 'android' && user.email) {
+            autoEnrollAndroidTester({ email: user.email, name: user.full_name }).catch(() => {});
+        }
 
         res.json(profile);
     } catch (e) {

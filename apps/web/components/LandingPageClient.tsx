@@ -10,13 +10,12 @@ import Footer from '@/components/Footer';
 import Navbar from '@/components/Navbar';
 import WhatsAppFloat from '@/components/WhatsAppFloat';
 import FloatingMobileSignupBar from '@/components/FloatingMobileSignupBar';
-import PublicMatchCard from '@/components/PublicMatchCard';
 import WomenSafetyBanner from '@/components/WomenSafetyBanner';
 import GlobalOverviewBanner from '@/components/GlobalOverviewBanner';
+import GooglePlayTesterCard from '@/components/GooglePlayTesterCard';
 import { useLanguage } from '@/context/LanguageContext';
 import { useToast } from '@/components/ui/Toast';
 import { api, getApiUrl } from '@/lib/api';
-import { hasUserUploadedPhoto, isPlaceholderPhoto, isProfilePhotoBlurred } from '@/lib/utils';
 import { detectVisitorGeo, VisitorGeo } from '@/lib/geoDetect';
 import { isNativePlatform, Notifications, startGoogleOAuthFlow } from '@/lib/notifications';
 import NativeAppGate from '@/components/NativeAppGate';
@@ -26,22 +25,11 @@ const AnimatedSearchSection = dynamic(() => import('@/components/AnimatedSearchS
 const FeatureShowcaseSection = dynamic(() => import('@/components/FeatureShowcaseSection'), { ssr: true });
 const ConnectionWorkflowSection = dynamic(() => import('@/components/ConnectionWorkflowSection'), { ssr: true });
 
-interface FeaturedMarqueeData {
-  success?: boolean;
-  topRow?: any[];
-  bottomRow?: any[];
-  updatedDate?: string;
-}
-
-export default function LandingPageClient({ initialFeatured }: { initialFeatured?: FeaturedMarqueeData | null } = {}) {
+export default function LandingPageClient() {
   const { t } = useLanguage();
   const router = useRouter();
   const toast = useToast();
 
-  const [topRow, setTopRow] = useState<any[]>(() => Array.isArray(initialFeatured?.topRow) ? initialFeatured.topRow : []);
-  const [bottomRow, setBottomRow] = useState<any[]>(() => Array.isArray(initialFeatured?.bottomRow) ? initialFeatured.bottomRow : []);
-  const [marqueeDate, setMarqueeDate] = useState<string>(() => initialFeatured?.updatedDate || '');
-  const [hiddenMarqueeIds, setHiddenMarqueeIds] = useState<Record<string, true>>({});
   const [preferBlurredPhotos, setPreferBlurredPhotos] = useState<boolean>(true);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userName, setUserName] = useState('');
@@ -332,22 +320,6 @@ export default function LandingPageClient({ initialFeatured }: { initialFeatured
         const u = JSON.parse(userStr);
         setUserName(u.full_name || u.name || '');
       } catch (_) {}
-    }
-
-    // Hydrate / top-up featured profiles if SSR prefetch was absent or returned a partial set
-    const initialCount = (initialFeatured?.topRow?.length || 0) + (initialFeatured?.bottomRow?.length || 0);
-    if (initialCount < 16) {
-      api.profile.getPublicFeatured()
-        .then((res) => {
-          if (res?.success) {
-            setTopRow(res.topRow || []);
-            setBottomRow(res.bottomRow || []);
-            if (res.updatedDate) setMarqueeDate(res.updatedDate);
-          }
-        })
-        .catch((err) => {
-          console.error("Failed to fetch featured profiles", err);
-        });
     }
 
     const handleBeforeInstall = (e: Event) => {
@@ -1005,113 +977,6 @@ export default function LandingPageClient({ initialFeatured }: { initialFeatured
         </div>
       </section>
 
-      {/* --- DAILY UNDER-35 MULTI-PHOTO COMMUNITY MARQUEE --- */}
-      {(() => {
-        const isEligibleMarqueeProfile = (p: any) => {
-          if (!p || (p.id && hiddenMarqueeIds[String(p.id)])) return false;
-          const lowerName = String(p.name || '').trim().toLowerCase();
-          if (/\b(shree|swetha|anitha|sofia)\b/i.test(lowerName)) return false;
-          const cleanAlpha = String(p.name || '').replace(/[^a-zA-Z]/g, '').toLowerCase();
-          if (!cleanAlpha || cleanAlpha === 'xr' || cleanAlpha === 'sb' || cleanAlpha.length < 3) return false;
-          const ageNum = Number(p.age);
-          if (!Number.isFinite(ageNum) || ageNum < 18 || ageNum >= 35) return false;
-          if (isProfilePhotoBlurred(p)) return false;
-          if (!hasUserUploadedPhoto(p)) return false;
-          const candidateUrls = Array.isArray(p.photos) && p.photos.length > 0 ? p.photos : [p.photoUrl || p.avatar_url];
-          const realPhotos = candidateUrls.filter((url: any) => {
-            if (typeof url !== 'string' || isPlaceholderPhoto(url)) return false;
-            return !url.toLowerCase().includes('googleusercontent.com');
-          });
-          return realPhotos.length >= 1;
-        };
-        const buildBalancedRow = (rows: any[]) => rows.filter(isEligibleMarqueeProfile);
-        const buildLoopRow = (items: any[]) => {
-          if (items.length === 0) return [];
-          const minBase = items.length >= 6 ? items : Array.from({ length: Math.ceil(6 / items.length) }, () => items).flat();
-          return [...minBase, ...minBase];
-        };
-        const visibleTopRow = buildBalancedRow(topRow);
-        const visibleBottomRow = buildBalancedRow(bottomRow);
-        if (visibleTopRow.length === 0 && visibleBottomRow.length === 0) return null;
-
-        const handleUnavailableCard = (id: string) => {
-          if (!id) return;
-          setHiddenMarqueeIds(prev => (prev[id] ? prev : { ...prev, [id]: true }));
-        };
-
-        return (
-          <section className="py-16 sm:py-20 bg-slate-950 text-white border-y border-slate-800/80 overflow-hidden relative">
-            <div className="max-w-7xl mx-auto px-6 mb-9 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div className="space-y-2">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 text-xs font-semibold tracking-wide text-slate-200">
-                  <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
-                  <span>Verified Community</span>
-                  <span className="text-slate-500">•</span>
-                  <span className="text-indigo-300">Updated Daily</span>
-                </div>
-                <h2 className="text-2xl sm:text-4xl font-heading font-bold tracking-tight text-white">
-                  Genuine Matches, Verified Every Day
-                </h2>
-                <p className="text-sm text-slate-400 max-w-2xl leading-relaxed">
-                  Meet active brides and grooms looking for a meaningful life partnership. Hover or tap any profile to preview photos.
-                </p>
-              </div>
-              <Link
-                href="/matrimony"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-300 hover:text-white transition-colors shrink-0"
-              >
-                <span>Explore by City &amp; Community</span>
-                <ArrowRight size={13} />
-              </Link>
-            </div>
-            <div className="space-y-6 marquee-fade-mask overflow-hidden">
-              {visibleTopRow.length > 0 && (
-                <div
-                  className="marquee-scroll-left gap-6 pr-6"
-                  style={{ animationDuration: `${Math.max(38, visibleTopRow.length * 4)}s` }}
-                >
-                  {buildLoopRow(visibleTopRow).map((profile, idx) => (
-                    <PublicMatchCard
-                      key={`top-${profile.id || 'member'}-${idx}`}
-                      match={profile}
-                      priority={idx < 4}
-                      hideIfNoPhoto={true}
-                      hideIfBlurred={true}
-                      onImageUnavailable={handleUnavailableCard}
-                    />
-                  ))}
-                </div>
-              )}
-              {visibleBottomRow.length > 0 && (
-                <div
-                  className="marquee-scroll-right gap-6 pr-6"
-                  style={{ animationDuration: `${Math.max(42, visibleBottomRow.length * 4.2)}s` }}
-                >
-                  {buildLoopRow(visibleBottomRow).map((profile, idx) => (
-                    <PublicMatchCard
-                      key={`bottom-${profile.id || 'member'}-${idx}`}
-                      match={profile}
-                      hideIfNoPhoto={true}
-                      hideIfBlurred={true}
-                      onImageUnavailable={handleUnavailableCard}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="max-w-7xl mx-auto px-6 mt-7 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
-              <span className="inline-flex items-center gap-1.5 text-slate-300 font-medium">
-                <Lock size={13} className="text-pink-400 shrink-0" />
-                Only public profiles are showcased here — women keep full control over photo privacy.
-              </span>
-              <Link href="/register?new=true&gender=Female" className="font-semibold text-emerald-300 hover:text-emerald-200 transition-colors">
-                Join Free with Photo Privacy Shield →
-              </Link>
-            </div>
-          </section>
-        );
-      })()}
-
       {/* --- GLOBAL OVERVIEW & 3-FACT INFOGRAPHIC --- */}
       <GlobalOverviewBanner />
 
@@ -1421,20 +1286,25 @@ export default function LandingPageClient({ initialFeatured }: { initialFeatured
         </div>
       </section>
 
-      {/* --- MOBILE WEB APP & DIRECT ANDROID APK SECTION --- */}
+      {/* --- GOOGLE PLAY EARLY ACCESS, MOBILE WEB APP & ANDROID APK SECTION --- */}
       <section id="download-app" className="hide-in-native-app py-24 relative overflow-hidden bg-gradient-to-b from-slate-50 via-purple-50/40 to-white dark:from-gray-900 dark:via-purple-950/20 dark:to-gray-950 border-t border-gray-100 dark:border-gray-800">
         <div className="max-w-7xl mx-auto px-4 md:px-6 relative z-10">
           <div className="text-center max-w-3xl mx-auto mb-12">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-100 dark:bg-indigo-950/70 border border-indigo-200 dark:border-indigo-800 text-indigo-800 dark:text-indigo-300 text-xs font-black uppercase tracking-wider mb-4 shadow-sm">
-              <Smartphone size={14} className="text-indigo-600 dark:text-indigo-400" />
-              <span>Mobile Web App &amp; Direct Android APK</span>
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-black uppercase tracking-wider mb-4 shadow-sm">
+              <Smartphone size={14} className="text-emerald-600 dark:text-emerald-400" />
+              <span>Google Play Early Access • Mobile Web &amp; Android</span>
             </div>
             <h2 className="text-3xl sm:text-4xl md:text-5xl font-heading font-black text-gray-900 dark:text-white tracking-tight mb-4">
               Take LifePartner AI Anywhere
             </h2>
             <p className="text-base sm:text-lg text-gray-600 dark:text-gray-300 leading-relaxed font-light">
-              Use immediately from Chrome or Safari with Add to Home Screen, or install our signed Android APK without waiting on app store approvals.
+              Join our Google Play Early Access closed beta for automatic Play Store updates, use instantly from Chrome or Safari, or install our signed Android APK.
             </p>
+          </div>
+
+          {/* Interactive Google Play Closed Beta Tester Card */}
+          <div className="max-w-4xl mx-auto mb-12">
+            <GooglePlayTesterCard />
           </div>
 
           <div className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto items-stretch">

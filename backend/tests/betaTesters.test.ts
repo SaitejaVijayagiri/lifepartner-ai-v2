@@ -52,7 +52,9 @@ import { prisma } from '../src/prisma';
 import {
     parseTesterEmails,
     getDataFilePath,
-    getTestersWithDailyLoginStats
+    getTestersWithDailyLoginStats,
+    autoEnrollAndroidTester,
+    clearAutoEnrollCache
 } from '../src/services/betaTesters';
 import { detectRequestPlatform, recordDailyUserActive } from '../src/services/growthAnalytics';
 
@@ -218,5 +220,43 @@ describe('Beta Testers & Daily Login Tracking', () => {
         expect(report.testers).toEqual([]);
         expect(report.summary.dailySummary).toHaveLength(14);
         expect(report.summary.activeTodayCount).toBe(0);
+    });
+
+    it('autoEnrollAndroidTester inserts new Android users once and preserves existing added_to_console status', async () => {
+        clearAutoEnrollCache();
+
+        (prisma.$queryRawUnsafe as jest.Mock).mockImplementation(async (sql: string) => {
+            if (sql.includes('SELECT id, email, name, status, source, created_at, updated_at FROM beta_testers WHERE LOWER(email)')) {
+                return [{
+                    id: '44444444-4444-4444-8444-444444444444',
+                    email: 'existing.tester@gmail.com',
+                    name: 'Existing Tester',
+                    status: 'added_to_console',
+                    source: 'landing_page'
+                }];
+            }
+            if (sql.includes('UPDATE beta_testers') || sql.includes('INSERT INTO beta_testers')) {
+                return [{
+                    id: '44444444-4444-4444-8444-444444444444',
+                    email: 'existing.tester@gmail.com',
+                    name: 'Existing Tester',
+                    status: 'added_to_console',
+                    source: 'landing_page'
+                }];
+            }
+            return [];
+        });
+
+        const first = await autoEnrollAndroidTester({ email: 'Existing.Tester@gmail.com', name: 'Android User' });
+        const second = await autoEnrollAndroidTester({ email: 'existing.tester@gmail.com', name: 'Android User' });
+
+        expect(first).toBe(true);
+        expect(second).toBe(false);
+
+        const updateCalls = (prisma.$queryRawUnsafe as jest.Mock).mock.calls.filter(
+            (call) => typeof call[0] === 'string' && call[0].includes('UPDATE beta_testers')
+        );
+        expect(updateCalls).toHaveLength(1);
+        expect(updateCalls[0][2]).toBe('added_to_console');
     });
 });

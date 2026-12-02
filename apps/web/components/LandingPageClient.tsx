@@ -1357,7 +1357,7 @@ export default function LandingPageClient() {
             {/* 2. Direct APK Download Card */}
             <div className="relative rounded-3xl bg-white dark:bg-gray-900 border-2 border-purple-500/40 p-6 sm:p-8 shadow-xl hover:shadow-2xl hover:border-purple-500 transition-all flex flex-col justify-between group">
               <div className="absolute top-4 right-4 bg-gradient-to-r from-pink-500 to-rose-500 text-white text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm">
-                Android • v1.0.9
+                Android • v1.1.0
               </div>
               <div>
                 <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center shadow-lg mb-5 group-hover:scale-110 transition-transform">
@@ -1401,7 +1401,7 @@ export default function LandingPageClient() {
 
           <div className="mt-10 text-center text-xs text-gray-500 dark:text-gray-400 flex items-center justify-center gap-2">
             <ShieldCheck size={16} className="text-emerald-500" />
-            <span>Signed Android Release v1.0.9 • Full feature parity on lifepartnerai.in Web App</span>
+            <span>Signed Android Release v1.1.0 • Full feature parity on lifepartnerai.in Web App</span>
           </div>
         </div>
       </section>

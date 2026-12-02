@@ -17,7 +17,7 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
 
     const playStoreUrl = 'https://play.google.com/store/apps/details?id=com.lifepartner.ai';
     const webTestingUrl = 'https://play.google.com/apps/testing/com.lifepartner.ai';
-    const googleGroupUrl = (process.env.NEXT_PUBLIC_GOOGLE_GROUP_URL || '').trim();
+    const googleGroupUrl = (process.env.NEXT_PUBLIC_GOOGLE_GROUP_URL || 'https://groups.google.com/g/lifepartner-ai-beta').trim();
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();

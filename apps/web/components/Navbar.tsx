@@ -17,8 +17,8 @@ export default function Navbar() {
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
     const [mounted, setMounted] = useState(false);
-    const { theme, setTheme } = useTheme();
-    const isDark = mounted && theme === 'dark';
+    const { theme, resolvedTheme, setTheme } = useTheme();
+    const isDark = mounted && (resolvedTheme === 'dark' || theme === 'dark');
     const { t } = useLanguage();
 
     const [user, setUser] = useState<any>(null);
@@ -178,6 +178,15 @@ export default function Navbar() {
                             <span>{t('navGetStarted')}</span>
                         </Link>
                     )}
+                    <button
+                        type="button"
+                        onClick={() => setTheme(isDark ? 'light' : 'dark')}
+                        className="p-2 text-gray-700 dark:text-gray-200 hover:text-indigo-600 transition-colors rounded-xl bg-gray-100/80 dark:bg-gray-900 border border-gray-200/60 dark:border-gray-800 active:scale-95"
+                        title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                        aria-label="Toggle dark mode"
+                    >
+                        {isDark ? <Sun size={20} className="text-amber-400" /> : <Moon size={20} />}
+                    </button>
                     <button
                         className="p-2 text-gray-700 dark:text-gray-200 hover:text-indigo-600 transition-colors rounded-xl bg-gray-100/80 dark:bg-gray-900 border border-gray-200/60 dark:border-gray-800"
                         onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}

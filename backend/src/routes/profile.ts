@@ -1270,10 +1270,19 @@ router.put('/me', authenticateToken, async (req: any, res) => {
     try {
         const userId = req.user.userId;
 
-        // Fetch user's existing gender and avatar to enforce read-only protection & preserve avatars
+        // Fetch user's existing gender, onboarding completion status, and profile metadata to enforce read-only protection AFTER onboarding
         const existingUser = await prisma.users.findUnique({
             where: { id: userId },
-            select: { gender: true, avatar_url: true, full_name: true, phone: true, is_premium: true }
+            select: {
+                gender: true,
+                avatar_url: true,
+                full_name: true,
+                phone: true,
+                is_premium: true,
+                profiles: {
+                    select: { metadata: true, raw_prompt: true, photos: true }
+                }
+            }
         });
 
         // ...
@@ -1297,15 +1306,20 @@ router.put('/me', authenticateToken, async (req: any, res) => {
             metadata: rawMetadata
         } = req.body;
 
-        // IMMUTABLE GENDER LOCK:
-        // Once a user has registered their gender, it is permanently locked and CANNOT be altered
-        // via profile editing! This guarantees that males cannot flip to female (or vice versa),
-        // preventing gender queue pollution, female VIP coin exploits, and cross-gender mismatching.
+        // IMMUTABLE GENDER LOCK (after onboarding completion):
+        // Before a user finishes onboarding (onboarding_completed !== true), allow correcting accidental gender
+        // choices or OAuth pre-fills. Once onboarding is completed, permanently lock gender to prevent
+        // gender queue pollution, female VIP coin exploits, and cross-gender mismatching.
+        const preFetchedProfile = (existingUser as any)?.profiles || null;
+        const preFetchedMeta = (preFetchedProfile?.metadata as any) || {};
+        const isOnboardingAlreadyComplete = Boolean(preFetchedMeta?.onboarding_completed === true);
         const normalizedGender = normalizeGender(gender);
+        const existingNormalizedGender = normalizeGender(existingUser?.gender) || existingUser?.gender || undefined;
 
-        // Retain existing registered gender permanently; only allow setting if no gender exists yet
-        let finalGender = normalizeGender(existingUser?.gender) || existingUser?.gender || undefined;
-        if (!finalGender && normalizedGender) {
+        let finalGender = existingNormalizedGender;
+        if (!isOnboardingAlreadyComplete && normalizedGender) {
+            finalGender = normalizedGender;
+        } else if (!finalGender && normalizedGender) {
             finalGender = normalizedGender;
         }
 
@@ -1532,19 +1546,10 @@ router.put('/me', authenticateToken, async (req: any, res) => {
             }
         }
 
-        // Pre-fetch existing profile to merge metadata OUTSIDE transaction
-        // (to prevent 'prisma find unique() transaction api error' locks)
-        let existingMeta: any = {};
-        let existingRawPrompt: string | null = null;
-        let existingPhotos: any[] = [];
-        try {
-            const existingProfile = await prisma.profiles.findUnique({ where: { user_id: userId } });
-            existingMeta = (existingProfile?.metadata as any) || {};
-            existingRawPrompt = existingProfile?.raw_prompt || null;
-            existingPhotos = (existingProfile?.photos as any[]) || [];
-        } catch (e) {
-            console.warn('[profile] Could not pre-fetch existing profile, proceeding with empty meta', e);
-        }
+        // Reuse pre-fetched existing profile metadata (or fall back cleanly if needed)
+        const existingMeta: any = preFetchedMeta;
+        const existingRawPrompt: string | null = preFetchedProfile?.raw_prompt || null;
+        const existingPhotos: any[] = (preFetchedProfile?.photos as any[]) || [];
 
         const finalName = name?.trim() || req.body.full_name?.trim() || undefined;
         const inputCity = location?.city !== undefined ? location.city.trim() : undefined;
@@ -1623,9 +1628,11 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                         city: inputCity,
                         district: inputDistrict,
                         state: inputState,
-                        ...(isFemaleUser 
-                            ? { free_direct_messages: 999999, is_premium: true } 
-                            : {}
+                        ...(isFemaleUser
+                            ? { free_direct_messages: 999999, is_premium: true }
+                            : (!isOnboardingAlreadyComplete && existingNormalizedGender === 'Female'
+                                ? { free_direct_messages: 3, is_premium: false }
+                                : {})
                         )
                     }
                 });

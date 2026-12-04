@@ -93,8 +93,9 @@ function DashboardContent() {
     const searchParams = useSearchParams();
     const toast = useToast();
     const { socket, onlineUsers } = useSocket() as any;
-    const { theme, setTheme } = useTheme();
+    const { theme, resolvedTheme, setTheme } = useTheme();
     const [mounted, setMounted] = useState(false);
+    const isDarkMode = mounted && (resolvedTheme === 'dark' || theme === 'dark');
     const [matches, setMatches] = useState<any[]>([]);
     const [page, setPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
@@ -1691,14 +1692,14 @@ function DashboardContent() {
                         </button>
                     )}
 
-                    {/* Theme Toggle - Desktop and Tablets (Mobile has it in profile settings) */}
+                    {/* Theme Toggle - Visible across Mobile, Tablet, and Desktop */}
                     <button
-                        onClick={() => setTheme(mounted && theme === 'dark' ? 'light' : 'dark')}
-                        className="hidden sm:flex w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:bg-secondary/20 items-center justify-center transition-colors text-muted-foreground"
-                        title={mounted && theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                        onClick={() => setTheme(isDarkMode ? 'light' : 'dark')}
+                        className="flex w-8 h-8 sm:w-10 sm:h-10 rounded-full hover:bg-secondary/20 items-center justify-center transition-colors text-muted-foreground active:scale-95 shrink-0"
+                        title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
                         aria-label="Toggle dark mode"
                     >
-                        {mounted && theme === 'dark' ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} />}
+                        {isDarkMode ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} />}
                     </button>
                     <NotificationBell />
 
@@ -2061,8 +2062,8 @@ function DashboardContent() {
                                         </div>
                                     </div>
 
-                                    {/* Quick Actions - Symmetrical 5-Column Grid on Desktop, Balanced on Mobile/Tablet */}
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                                    {/* Quick Actions - Symmetrical 6-Column Grid on Desktop, Balanced on Mobile/Tablet */}
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                                         {/* Premium Status Card */}
                                         <div
                                             onClick={() => {
@@ -2160,10 +2161,36 @@ function DashboardContent() {
                                             </div>
                                         </div>
 
+                                        {/* Appearance / Dark-Light Mode Card */}
+                                        <div
+                                            onClick={() => setTheme(isDarkMode ? 'light' : 'dark')}
+                                            className={`p-3.5 rounded-2xl border cursor-pointer transition-all hover:scale-[1.02] flex flex-col items-center justify-center gap-2 ${
+                                                isDarkMode
+                                                    ? 'bg-slate-800/80 border-amber-500/30 hover:border-amber-400/60'
+                                                    : 'bg-amber-50/70 border-amber-200/80 hover:border-indigo-300'
+                                            }`}
+                                        >
+                                            <div className={`p-2 rounded-full transition-colors ${
+                                                isDarkMode
+                                                    ? 'bg-amber-500/20 text-amber-400'
+                                                    : 'bg-indigo-100 text-indigo-600'
+                                            }`}>
+                                                {isDarkMode ? <Sun size={20} /> : <Moon size={20} />}
+                                            </div>
+                                            <div className="text-center">
+                                                <div className={`font-bold text-sm ${
+                                                    isDarkMode ? 'text-amber-200' : 'text-gray-800'
+                                                }`}>{isDarkMode ? 'Light Mode' : 'Dark Mode'}</div>
+                                                <div className={`text-[10px] ${
+                                                    isDarkMode ? 'text-amber-400/80' : 'text-indigo-600'
+                                                }`}>{isDarkMode ? 'Tap for Light' : 'Tap for Dark'}</div>
+                                            </div>
+                                        </div>
+
                                         {/* Logout Card */}
                                         <div
                                             onClick={handleLogout}
-                                            className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800 cursor-pointer hover:border-red-300 dark:hover:border-red-500/50 transition-all hover:scale-[1.02] flex flex-col items-center justify-center gap-2"
+                                            className="col-span-2 sm:col-span-1 p-3.5 rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800 cursor-pointer hover:border-red-300 dark:hover:border-red-500/50 transition-all hover:scale-[1.02] flex flex-row sm:flex-col items-center justify-center gap-2"
                                         >
                                             <div className="p-2 rounded-full bg-red-100 dark:bg-red-900/50 text-red-500 dark:text-red-400">
                                                 <LogOut size={20} />

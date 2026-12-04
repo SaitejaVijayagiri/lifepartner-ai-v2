@@ -234,7 +234,7 @@ function RegisterForm() {
                 localStorage.setItem('userId', res.userId);
                 localStorage.setItem('token', res.token);
 
-                const savedGender = localStorage.getItem('pendingUserGender') || form.gender || 'Male';
+                const savedGender = localStorage.getItem('pendingUserGender') || form.gender || '';
                 const savedAge = parseInt(localStorage.getItem('pendingUserAge') || form.age || '24', 10);
                 const savedName = localStorage.getItem('pendingUserName') || form.full_name || '';
 
@@ -488,14 +488,17 @@ function RegisterForm() {
                     </div>
 
                     <div className="space-y-4">
-                        {/* Gender Selection at the top so women immediately see Free Queen VIP */}
-                        <div id="register-gender-selector" className="space-y-1">
-                            <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide ml-1">I am joining as</label>
+                        {/* Gender Selection at the top with unambiguous Self vs Partner phrasing */}
+                        <div id="register-gender-selector" className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 ml-1">
+                                <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Your Gender (Profile Owner)</label>
+                                <span className="text-[10px] font-medium text-gray-400 dark:text-gray-500">Not who you seek</span>
+                            </div>
                             <div className="grid grid-cols-2 gap-2">
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        setForm({ ...form, gender: 'Female' });
+                                        setForm({ ...form, gender: 'Female', looking_for: form.looking_for || 'Male' });
                                         localStorage.setItem('pendingUserGender', 'Female');
                                     }}
                                     className={`relative h-12 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1 border transition-all ${
@@ -504,14 +507,14 @@ function RegisterForm() {
                                             : 'bg-pink-50/70 dark:bg-pink-950/30 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-800 hover:border-pink-400'
                                     }`}
                                 >
-                                    <span>👰</span>
-                                    <span>{isDating ? 'Female' : 'Female / Bride'}</span>
+                                    <span>👩</span>
+                                    <span>Woman</span>
                                     <span className="bg-amber-300 text-amber-950 text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase ml-0.5">VIP Free</span>
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        setForm({ ...form, gender: 'Male' });
+                                        setForm({ ...form, gender: 'Male', looking_for: form.looking_for || 'Female' });
                                         localStorage.setItem('pendingUserGender', 'Male');
                                     }}
                                     className={`h-12 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 border transition-all ${
@@ -520,8 +523,8 @@ function RegisterForm() {
                                             : 'bg-gray-50 dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-800 hover:border-gray-300'
                                     }`}
                                 >
-                                    <span>🤵</span>
-                                    <span>{isDating ? 'Male' : 'Male / Groom'}</span>
+                                    <span>👨</span>
+                                    <span>Man</span>
                                 </button>
                             </div>
                             {form.gender === 'Female' && (
@@ -636,18 +639,24 @@ function RegisterForm() {
                             type="button"
                             onClick={() => {
                                 const selectedGender = form.gender || '';
-                                if (!selectedGender) {
-                                    document.getElementById('register-gender-selector')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                                    toast.error("Please select whether you are Female or Male above before continuing with Google.");
-                                    return;
-                                }
                                 const selectedAge = form.age || localStorage.getItem('pendingUserAge') || '';
-                                localStorage.setItem('pendingUserGender', selectedGender);
+                                if (selectedGender) {
+                                    localStorage.setItem('pendingUserGender', selectedGender);
+                                } else {
+                                    localStorage.removeItem('pendingUserGender');
+                                }
                                 if (selectedAge) {
                                     localStorage.setItem('pendingUserAge', selectedAge);
                                 }
                                 const selectedCountry = localStorage.getItem('pendingUserCountry') || '';
-                                startGoogleOAuthFlow({ gender: selectedGender, looking_for: form.looking_for || (selectedGender === 'Female' ? 'Male' : 'Female'), age: selectedAge, intent: intentParam, country: selectedCountry, referralCode: form.referralCode });
+                                startGoogleOAuthFlow({
+                                    ...(selectedGender ? { gender: selectedGender } : {}),
+                                    ...(form.looking_for || selectedGender ? { looking_for: form.looking_for || (selectedGender === 'Female' ? 'Male' : 'Female') } : {}),
+                                    age: selectedAge,
+                                    intent: intentParam,
+                                    country: selectedCountry,
+                                    referralCode: form.referralCode
+                                });
                             }}
                             className="w-full flex items-center justify-center h-12 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800 transition-all group shadow-sm hover:shadow-md hover:border-gray-300 dark:hover:border-gray-600"
                         >

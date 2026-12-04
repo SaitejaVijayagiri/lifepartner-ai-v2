@@ -6,7 +6,7 @@ import { useTheme } from 'next-themes';
 import { motion, useDragControls, AnimatePresence } from 'framer-motion';
 
 export function ThemeToggle() {
-    const { theme, setTheme } = useTheme();
+    const { theme, resolvedTheme, setTheme } = useTheme();
     const [mounted, setMounted] = React.useState(false);
     const [isDragging, setIsDragging] = React.useState(false);
     const [isMinimized, setIsMinimized] = React.useState(false);
@@ -33,7 +33,7 @@ export function ThemeToggle() {
         return null;
     }
 
-    const isDark = theme === 'dark';
+    const isDark = resolvedTheme === 'dark' || theme === 'dark';
 
     return (
         <motion.div

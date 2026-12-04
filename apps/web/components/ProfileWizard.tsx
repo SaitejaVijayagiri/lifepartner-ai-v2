@@ -17,14 +17,14 @@ const UID_STORAGE_KEY = 'lifepartner_onboarding_uid';
 
 const STEPS = [
     { id: 'basics', title: 'Personal & Location' },
-    { id: 'astrology_hobbies', title: 'Astrology & Hobbies' },
+    { id: 'astrology_hobbies', title: 'Lifestyle & Interests' },
     { id: 'expectations', title: 'Partner Expectations' },
     { id: 'photos', title: 'Photos & Trust' },
 ];
 
 const QUOTES = {
-    basics: "Tell us who you are and where you are based. Real details power accurate local & global matching.",
-    astrology_hobbies: "Share your Vedic horoscope, lifestyle rhythm, and hobbies so we match your mind, heart, and stars.",
+    basics: "Tell us who you are and where you are based. Only 4 quick essentials are required — everything else is optional.",
+    astrology_hobbies: "Share your lifestyle, family values, hobbies, and optional Vedic horoscope so AI finds a deeper match.",
     expectations: "Tell us what matters most in your ideal partner — age range, city, lifestyle, and life values.",
     photos: "Real photos build genuine trust and unlock 10x more responses. Verify optionally for a blue trust badge."
 };
@@ -181,7 +181,8 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
             }
 
             const validPendingGender = (pendingGender === 'Female' || pendingGender === 'Male') ? pendingGender : '';
-            if (u.gender === 'Female' || u.gender === 'Male') {
+            const isLocalCompleted = Boolean(u.onboarding_completed === true || localStorage.getItem('onboarding_completed') === 'true');
+            if (isLocalCompleted && (u.gender === 'Female' || u.gender === 'Male')) {
                 setIsGenderLocked(true);
             }
 
@@ -196,8 +197,11 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
 
             api.profile.getMe().then((me: any) => {
                 if (!me) return;
-                if (me.gender === 'Female' || me.gender === 'Male') {
+                const isRemoteCompleted = Boolean(me.onboarding_completed === true || me.metadata?.onboarding_completed === true);
+                if (isRemoteCompleted && (me.gender === 'Female' || me.gender === 'Male')) {
                     setIsGenderLocked(true);
+                } else {
+                    setIsGenderLocked(false);
                 }
                 const meHobbies = parseHobbiesList(me.interests, me.lifestyle?.hobbies);
                 const meAgeRange = me.partnerPreferences?.ageRange || '';
@@ -438,21 +442,25 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
     const validateStep = () => {
         const step = STEPS[currentStep].id;
         if (step === 'basics') {
-            if (!data.name || !String(data.name).trim()) {
-                toast.error("Please enter your Full Name (*)");
+            if (!data.gender) {
+                document.getElementById('wizard-gender-selector')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                toast.error("Please select the profile owner's gender (Woman or Man) (*)");
                 return false;
             }
-            if (!data.gender) {
-                toast.error("Please select your Gender (Female or Male) (*)");
+            if (!data.name || !String(data.name).trim()) {
+                document.getElementById('wizard-name-field')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                toast.error("Please enter your Full Name (*)");
                 return false;
             }
             const parsedAge = parseInt(String(data.age), 10);
             if (!data.age || isNaN(parsedAge) || parsedAge < 18 || parsedAge > 99) {
+                document.getElementById('wizard-age-field')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 toast.error("Please enter a valid Age between 18 and 99 (*)");
                 return false;
             }
             if (!data.city || !String(data.city).trim()) {
-                toast.error("Please enter your City / Location (*)");
+                document.getElementById('wizard-city-field')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                toast.error("Please enter your City / Town (*)");
                 return false;
             }
         }
@@ -461,9 +469,22 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
 
     const stepId = STEPS[currentStep].id;
     const selectedHobbiesList = parseHobbiesList(data.interests, data.hobbies);
+    const handleSkipAction = () => {
+        if (stepId === 'photos') {
+            if (data.gender === 'Female' && (!data.photos || data.photos.length === 0)) {
+                toast.info('Photo skipped — add a photo & quick selfie check anytime from Profile to unlock unlimited direct chat.');
+            }
+            onComplete({ ...data, interests: selectedHobbiesList, hobbies: selectedHobbiesList.join(', ') });
+            return;
+        }
+        setCurrentStep(s => Math.min(STEPS.length - 1, s + 1));
+    };
+    const skipLabel = stepId === 'photos' ? 'Skip photo & Finish →' : stepId !== 'basics' && currentStep < STEPS.length - 1 ? 'Skip step →' : '';
     const nextButtonLabel = currentStep === STEPS.length - 1
         ? "Finish Profile"
-        : `Next: ${STEPS[currentStep + 1].title.split(' ')[0]}`;
+        : currentStep === 0
+            ? "Next: Lifestyle"
+            : `Next: ${STEPS[currentStep + 1].title.split(' ')[0]}`;
 
     return (
         <div className="flex flex-col lg:flex-row w-full min-h-[100dvh] lg:min-h-0 lg:h-[85dvh] bg-white dark:bg-gray-900 lg:rounded-2xl shadow-none lg:shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-500">
@@ -589,13 +610,18 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                         )}
                                     </div>
                                 ) : (
-                                    <div className="col-span-1 md:col-span-2 space-y-2">
-                                        <div className="flex items-center justify-between">
-                                            <label className="text-sm font-bold dark:text-gray-200">Select Your Gender *</label>
+                                    <div id="wizard-gender-selector" className="col-span-1 md:col-span-2 space-y-2">
+                                        <div className="flex flex-wrap items-center justify-between gap-1">
+                                            <label className="text-sm font-bold dark:text-gray-200">Profile Owner&apos;s Gender *</label>
                                             <span className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold">
-                                                ⚠️ Permanent identity lock after setup
+                                                ⚠️ Double-check (locks after finishing setup)
                                             </span>
                                         </div>
+                                        <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                                            {data.managed_by && data.managed_by !== 'Self'
+                                                ? `Select the gender of the bride/groom you are creating this profile for — not yours.`
+                                                : `Select your own gender — not who you are looking for.`}
+                                        </p>
                                         <div className="grid grid-cols-2 gap-3">
                                             <button
                                                 type="button"
@@ -613,13 +639,17 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                                         : 'bg-pink-50/70 dark:bg-pink-950/30 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-800 hover:border-rose-400'
                                                 }`}
                                             >
-                                                <span>👰</span>
-                                                <span>Female</span>
+                                                <span>👩</span>
+                                                <span>Woman (Female)</span>
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => {
-                                                    update('gender', 'Male');
+                                                    setData((prev: any) => ({
+                                                        ...prev,
+                                                        gender: 'Male',
+                                                        photo_privacy: prev.photo_privacy === 'blurred_until_accept' ? 'public' : (prev.photo_privacy || 'public')
+                                                    }));
                                                     localStorage.setItem('pendingUserGender', 'Male');
                                                 }}
                                                 className={`h-12 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
@@ -628,8 +658,8 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                                         : 'bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-gray-200 border-gray-200 dark:border-gray-700 hover:border-indigo-400'
                                                 }`}
                                             >
-                                                <span>🤵</span>
-                                                <span>Male</span>
+                                                <span>👨</span>
+                                                <span>Man (Male)</span>
                                             </button>
                                         </div>
                                         {data.gender === 'Female' && (
@@ -641,9 +671,13 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                     </div>
                                 )}
 
-                                <Input label="Full Name *" value={data.name} onChange={e => update('name', e.target.value)} />
+                                <div id="wizard-name-field">
+                                    <Input label="Full Name *" placeholder="e.g. Ananya Rao" value={data.name} onChange={e => update('name', e.target.value)} />
+                                </div>
 
-                                <Input label="Age (18+) *" type="number" min={18} max={95} placeholder="e.g. 24" value={data.age} onChange={e => update('age', e.target.value)} />
+                                <div id="wizard-age-field">
+                                    <Input label="Age (18+) *" type="number" min={18} max={95} placeholder="e.g. 24" value={data.age} onChange={e => update('age', e.target.value)} />
+                                </div>
 
                                 <Input
                                     label="Date of Birth (Auto-computes Zodiac)"
@@ -688,14 +722,14 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                     </select>
                                 </div>
 
-                                <div className="col-span-1 md:col-span-2 space-y-2">
+                                <div id="wizard-city-field" className="col-span-1 md:col-span-2 space-y-2">
                                     <label className="text-sm font-medium dark:text-gray-200 flex items-center gap-1">
-                                        <span>City / Location</span>
+                                        <span>City / Town</span>
                                         <span className="text-rose-500 font-bold">*</span>
                                     </label>
                                     <div className="flex gap-2 w-full">
                                         <div className="flex-1">
-                                            <Input placeholder="Enter your city (e.g. Mumbai, Bangalore, Dallas)" value={data.city} onChange={e => update('city', e.target.value)} />
+                                            <Input placeholder="e.g. Mumbai, Jalandhar, Colombo, Dallas" value={data.city} onChange={e => update('city', e.target.value)} />
                                         </div>
                                         <Button
                                             type="button"
@@ -1234,13 +1268,15 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
 
                             {data.photos && data.photos.length > 0 && (
                                 <div className="space-y-2 text-left">
-                                    <div className="flex items-center justify-between">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
                                         <p className="text-xs font-bold text-gray-700 dark:text-gray-300">
-                                            Your Photos ({data.photos.length}/10)
+                                            {data.photos.every((p: string) => typeof p === 'string' && p.includes('googleusercontent.com'))
+                                                ? 'Google Thumbnail Only (0 Real Photos Uploaded)'
+                                                : `Your Photos (${data.photos.length}/10)`}
                                         </p>
                                         {data.photos.every((p: string) => typeof p === 'string' && p.includes('googleusercontent.com')) && (
                                             <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                                                Google thumbnail imported — upload a clear photo for top ranking
+                                                Upload at least 1 real selfie/photo so matches see you clearly
                                             </span>
                                         )}
                                     </div>
@@ -1313,43 +1349,40 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                     )}
                 </div>
 
-                {/* Footer Buttons */}
-                <div className="mt-8 pt-4 border-t dark:border-gray-800 flex justify-between items-center">
-                    {currentStep > 0 ? (
-                        <Button type="button" variant="outline" onClick={handleBack} className="w-28 sm:w-32 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">Back</Button>
-                    ) : (
-                        <div />
-                    )}
-                    <div className="flex items-center gap-3">
-                        {stepId !== 'basics' && currentStep < STEPS.length - 1 && (
+                {/* Footer Buttons - Mobile-first stacked layout avoids horizontal overflow */}
+                <div className="mt-8 pt-4 border-t dark:border-gray-800 flex flex-col-reverse sm:flex-row sm:justify-between sm:items-center gap-2.5">
+                    <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
+                        {currentStep > 0 ? (
+                            <Button type="button" variant="outline" onClick={handleBack} className="w-28 sm:w-32 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">Back</Button>
+                        ) : (
+                            <div />
+                        )}
+                        {skipLabel && (
                             <Button
                                 variant="ghost"
                                 type="button"
-                                onClick={() => setCurrentStep(s => Math.min(STEPS.length - 1, s + 1))}
-                                className="text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white font-semibold text-xs sm:text-sm"
+                                onClick={handleSkipAction}
+                                className="sm:hidden text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white font-semibold text-xs"
                             >
-                                Skip step →
+                                {skipLabel}
                             </Button>
                         )}
-                        {stepId === 'photos' && (
+                    </div>
+                    <div className="flex items-center justify-end gap-3 w-full sm:w-auto">
+                        {skipLabel && (
                             <Button
                                 variant="ghost"
                                 type="button"
-                                onClick={() => {
-                                    if (data.gender === 'Female' && (!data.photos || data.photos.length === 0)) {
-                                        toast.info('Photo skipped — add a photo & quick selfie check anytime from Profile to unlock unlimited direct chat.');
-                                    }
-                                    onComplete({ ...data, interests: selectedHobbiesList, hobbies: selectedHobbiesList.join(', ') });
-                                }}
-                                className="text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white font-semibold text-xs sm:text-sm"
+                                onClick={handleSkipAction}
+                                className="hidden sm:inline-flex text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white font-semibold text-xs sm:text-sm"
                             >
-                                Skip photo &amp; Finish →
+                                {skipLabel}
                             </Button>
                         )}
                         <Button
                             type="button"
                             onClick={handleNext}
-                            className="w-32 sm:w-40 bg-indigo-600 hover:bg-indigo-700 font-bold"
+                            className="w-full sm:w-44 h-11 bg-indigo-600 hover:bg-indigo-700 font-bold"
                         >
                             {nextButtonLabel}
                         </Button>

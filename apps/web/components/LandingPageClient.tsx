@@ -65,8 +65,8 @@ export default function LandingPageClient() {
   const [otpLoading, setOtpLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
 
-  // Quick Match Finder State
-  const [quickGender, setQuickGender] = useState('Male');
+  // Quick Match Finder State (keep quickGender unset until chosen so landing CTAs never prefill Male by default)
+  const [quickGender, setQuickGender] = useState('');
   const [quickLookingFor, setQuickLookingFor] = useState('Female');
   const [quickIntent, setQuickIntent] = useState<'dating' | 'matrimony'>('matrimony');
   const [quickCountry, setQuickCountry] = useState('Worldwide');
@@ -85,19 +85,19 @@ export default function LandingPageClient() {
   }, []);
 
   const handleGoogleSignIn = () => {
-    if (!signupForm.gender) {
-      setGenderError(true);
-      toast.error("Please select whether you are Female or Male before continuing with Google.");
-      document.getElementById('hero-gender-selector')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
     setGenderError(false);
 
-    // Save selected gender, photo privacy preference, age, and detected country so Google OAuth & Onboarding preserve them
-    localStorage.setItem('pendingUserGender', signupForm.gender);
-    if (signupForm.gender === 'Female') {
-      localStorage.setItem('pendingPhotoPrivacy', preferBlurredPhotos ? 'blurred_until_accept' : 'public');
+    // Save selected gender, photo privacy preference, age, and detected country if provided
+    // (If gender wasn't picked yet, Step 1 of Onboarding will ask cleanly without pre-selecting Male)
+    if (signupForm.gender) {
+      localStorage.setItem('pendingUserGender', signupForm.gender);
+      if (signupForm.gender === 'Female') {
+        localStorage.setItem('pendingPhotoPrivacy', preferBlurredPhotos ? 'blurred_until_accept' : 'public');
+      } else {
+        localStorage.removeItem('pendingPhotoPrivacy');
+      }
     } else {
+      localStorage.removeItem('pendingUserGender');
       localStorage.removeItem('pendingPhotoPrivacy');
     }
     if (signupForm.age) {
@@ -108,8 +108,8 @@ export default function LandingPageClient() {
     }
 
     startGoogleOAuthFlow({
-      gender: signupForm.gender,
-      looking_for: signupForm.looking_for,
+      ...(signupForm.gender ? { gender: signupForm.gender } : {}),
+      ...(signupForm.looking_for || signupForm.gender ? { looking_for: signupForm.looking_for || (signupForm.gender === 'Female' ? 'Male' : 'Female') } : {}),
       age: signupForm.age || '',
       country: visitorGeo.country && visitorGeo.country !== 'Worldwide' ? visitorGeo.country : '',
       intent: signupForm.intent || 'matrimony'
@@ -620,9 +620,12 @@ export default function LandingPageClient() {
                   <form onSubmit={handleInstantRegister} className="space-y-3">
                     {/* Prominent Top Gender Toggle so Female Perks are Front & Center */}
                     <div id="hero-gender-selector" className={genderError && !signupForm.gender ? 'rounded-2xl p-2 -m-2 bg-rose-50/70 dark:bg-rose-950/30 ring-2 ring-rose-400 transition-all' : ''}>
-                      <label className="text-[11px] font-bold text-gray-500 dark:text-gray-400 block mb-1.5 uppercase tracking-wider">
-                        I am joining as: {genderError && !signupForm.gender && <span className="text-rose-600 dark:text-rose-400 font-extrabold normal-case ml-1">(Please choose one)</span>}
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                          Your Gender (Profile Owner): {genderError && !signupForm.gender && <span className="text-rose-600 dark:text-rose-400 font-extrabold normal-case ml-1">(Please choose one)</span>}
+                        </label>
+                        <span className="text-[10px] text-gray-400 dark:text-gray-500 font-medium">Not partner gender</span>
+                      </div>
                       <div className="grid grid-cols-2 gap-2.5">
                         <button
                           type="button"
@@ -638,8 +641,8 @@ export default function LandingPageClient() {
                               : 'bg-pink-50/70 dark:bg-pink-950/30 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-800/70 hover:border-pink-400'
                           }`}
                         >
-                          <span>👰</span>
-                          <span>Female</span>
+                          <span>👩</span>
+                          <span>Woman</span>
                           <span className="bg-amber-300 text-amber-950 text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase">👑 Free VIP</span>
                         </button>
                         <button
@@ -656,8 +659,8 @@ export default function LandingPageClient() {
                               : 'bg-gray-50 dark:bg-gray-900 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-800 hover:border-indigo-400'
                           }`}
                         >
-                          <span>🤵</span>
-                          <span>Male</span>
+                          <span>👨</span>
+                          <span>Man</span>
                         </button>
                       </div>
                       {signupForm.gender === 'Female' && (
@@ -827,8 +830,9 @@ export default function LandingPageClient() {
                         onChange={(e) => setQuickGender(e.target.value)}
                         className="w-full h-11 px-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-xs font-bold text-gray-800 dark:text-gray-200 focus:outline-none focus:border-indigo-500"
                       >
-                        <option value="Male">Male</option>
-                        <option value="Female">Female</option>
+                        <option value="">Select</option>
+                        <option value="Female">Woman (Female)</option>
+                        <option value="Male">Man (Male)</option>
                       </select>
                     </div>
                     <div>
@@ -883,7 +887,7 @@ export default function LandingPageClient() {
                   <Link 
                     href={isLoggedIn 
                       ? `/dashboard?tab=matches&intent=${quickIntent}&gender=${quickLookingFor}&country=${quickCountry}`
-                      : `/register?new=true&intent=${quickIntent}&gender=${quickGender}&looking_for=${quickLookingFor}&country=${quickCountry}`
+                      : `/register?new=true&intent=${quickIntent}${quickGender ? `&gender=${quickGender}` : ''}&looking_for=${quickLookingFor}&country=${quickCountry}`
                     }
                     onClick={() => {
                       if (quickCountry && quickCountry !== 'Worldwide') {

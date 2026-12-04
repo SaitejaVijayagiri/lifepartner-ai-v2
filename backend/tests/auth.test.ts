@@ -147,6 +147,39 @@ describe('Auth Routes (Integration)', () => {
                 })
             }));
         });
+
+        it('normalizes female gender synonyms such as Woman to Female with Queen VIP status', async () => {
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue(null);
+            (prisma.users.create as jest.Mock).mockImplementation(async ({ data }: any) => ({
+                id: 'user-woman-1',
+                full_name: data.full_name,
+                gender: data.gender,
+                age: data.age,
+                is_premium: data.is_premium,
+                coins: data.coins
+            }));
+
+            const res = await request(app)
+                .post('/auth/register')
+                .send({
+                    email: 'kavya@example.com',
+                    password: 'password123',
+                    full_name: 'Kavya Nair',
+                    age: 25,
+                    gender: ' Woman '
+                });
+
+            expect(res.status).toBe(200);
+            expect(res.body.user.gender).toBe('Female');
+            expect(res.body.user.is_premium).toBe(true);
+            expect(prisma.users.create).toHaveBeenCalledWith(expect.objectContaining({
+                data: expect.objectContaining({
+                    gender: 'Female',
+                    is_premium: true,
+                    free_direct_messages: 999999
+                })
+            }));
+        });
     });
 
     describe('POST /auth/google', () => {

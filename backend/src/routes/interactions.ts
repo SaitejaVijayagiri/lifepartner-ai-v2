@@ -7,6 +7,7 @@ import { trackGrowthEvent } from '../services/growthAnalytics';
 import { upsertBetaTesters } from '../services/betaTesters';
 import { sanitizePhotoUrl, extractPhotosList, hasValidPhoto, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, areUsersConnected, getBlockedUserIdSet } from '../utils/photoUrl';
 import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
+import { isFemaleUser } from '../utils/gender';
 import { analyzeMessageSafety } from '../utils/contentFilter';
 import { matchCache, invalidateUserMatchCache } from './matches'; // Import to invalidate match cache on interest send
 import { mergeStoriesHelper } from './profile';
@@ -576,7 +577,7 @@ router.post('/interest', authenticateToken, async (req: any, res) => {
             const targetName = target.full_name || "User";
             const targetEmail = target.email;
             const isPremium = user.is_premium;
-            const isFemaleSender = user.gender?.toLowerCase() === 'female';
+            const isFemaleSender = isFemaleUser(user);
 
             // Anti-spam outreach protection: cap non-premium free outreach (even if ID-verified) at 25 new requests / 24h
             if (!isPremium && !isFemaleSender && typeof (prisma.interactions as any)?.count === 'function') {
@@ -967,7 +968,7 @@ router.post('/direct', authenticateToken, async (req: any, res) => {
 
         if (!user) return res.status(404).json({ error: "User not found" });
 
-        const isFemale = Boolean(user.gender && user.gender.toLowerCase() === 'female');
+        const isFemale = isFemaleUser(user);
 
         // Check if already connected
         const existingConnection = await prisma.interactions.findFirst({
@@ -1791,7 +1792,7 @@ router.get('/who-liked-me', authenticateToken, async (req: any, res) => {
             where: { id: userId },
             select: { is_premium: true, gender: true }
         });
-        const isPremium = Boolean(user?.is_premium || user?.gender?.toLowerCase() === 'female');
+        const isPremium = Boolean(user?.is_premium || isFemaleUser(user));
 
         // Get likes
         const likes = await prisma.matches.findMany({
@@ -2145,7 +2146,7 @@ router.get('/visitors', authenticateToken, async (req: any, res) => {
         const user = await prisma.users.findUnique({
             where: { id: userId }, select: { is_premium: true, gender: true }
         });
-        const isPremium = Boolean(user?.is_premium || user?.gender?.toLowerCase() === 'female');
+        const isPremium = Boolean(user?.is_premium || isFemaleUser(user));
 
         const visitors = await prisma.interactions.findMany({
             where: {

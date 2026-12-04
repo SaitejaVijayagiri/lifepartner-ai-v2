@@ -76,6 +76,14 @@ describe('Interactions Routes (Prisma)', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        (prisma.users.findFirst as jest.Mock).mockResolvedValue(null);
+        (prisma.interactions.findFirst as jest.Mock).mockResolvedValue(null);
+        (prisma.interactions.findUnique as jest.Mock).mockResolvedValue(null);
+        (prisma.interactions.count as jest.Mock).mockResolvedValue(0);
+        (prisma.interactions.upsert as jest.Mock).mockResolvedValue({ id: 'int1' });
+        (prisma.notifications.create as jest.Mock).mockResolvedValue({ id: 'notif1' });
+        (prisma.matches.findFirst as jest.Mock).mockResolvedValue(null);
+        (prisma.blocks.findFirst as jest.Mock).mockResolvedValue(null);
     });
 
     describe('POST /interest', () => {
@@ -101,6 +109,84 @@ describe('Interactions Routes (Prisma)', () => {
                     from_user_id_to_user_id_type: expect.anything()
                 })
             }));
+        });
+    });
+
+    describe('POST /interest unlimited female friend requests', () => {
+        it('allows females (even non-premium) to send unlimited friend requests past 25/day', async () => {
+            (prisma.interactions.count as jest.Mock).mockResolvedValue(100);
+
+            for (let i = 0; i < 30; i++) {
+                (prisma.users.findUnique as jest.Mock)
+                    .mockResolvedValueOnce({
+                        full_name: 'Ananya',
+                        gender: 'Female',
+                        is_premium: false,
+                        profiles: { photos: [], metadata: {} }
+                    })
+                    .mockResolvedValueOnce({ full_name: `Target ${i}`, email: `t${i}@example.com` });
+
+                const res = await request(app)
+                    .post('/interactions/interest')
+                    .send({ toUserId: `female-unlimited-target-${i}` });
+
+                expect(res.status).toBe(200);
+                expect(res.body.success).toBe(true);
+            }
+
+            expect(prisma.interactions.count).not.toHaveBeenCalled();
+            expect(prisma.interactions.upsert).toHaveBeenCalledTimes(30);
+        });
+
+        it('recognizes trimmed, synonym, and profile-metadata female genders for unlimited requests', async () => {
+            (prisma.interactions.count as jest.Mock).mockResolvedValue(50);
+
+            const femaleSenderVariants = [
+                { id: 'v1', user: { full_name: 'Riya', gender: ' female ', is_premium: false, profiles: { metadata: {} } } },
+                { id: 'v2', user: { full_name: 'Meera', gender: 'Woman', is_premium: false, profiles: { metadata: {} } } },
+                { id: 'v3', user: { full_name: 'Neha', gender: null, is_premium: false, profiles: { metadata: { gender: 'Female' } } } },
+            ];
+
+            for (const variant of femaleSenderVariants) {
+                (prisma.users.findUnique as jest.Mock)
+                    .mockResolvedValueOnce(variant.user)
+                    .mockResolvedValueOnce({ full_name: 'Target', email: 't@example.com' });
+
+                const res = await request(app)
+                    .post('/interactions/interest')
+                    .send({ toUserId: `variant-target-${variant.id}` });
+
+                expect(res.status).toBe(200);
+                expect(res.body.success).toBe(true);
+            }
+
+            expect(prisma.interactions.count).not.toHaveBeenCalled();
+        });
+
+        it('caps non-premium male users at 25 requests per 24h while allowing premium males', async () => {
+            (prisma.interactions.count as jest.Mock).mockResolvedValueOnce(25);
+            (prisma.users.findUnique as jest.Mock)
+                .mockResolvedValueOnce({ full_name: 'Rahul', gender: 'Male', is_premium: false, profiles: { metadata: {} } })
+                .mockResolvedValueOnce({ full_name: 'Target', email: 't@example.com' });
+
+            const cappedRes = await request(app)
+                .post('/interactions/interest')
+                .send({ toUserId: 'male-capped-target' });
+
+            expect(cappedRes.status).toBe(429);
+            expect(cappedRes.body.requiresUpgrade).toBe(true);
+            expect(prisma.interactions.upsert).not.toHaveBeenCalled();
+
+            (prisma.users.findUnique as jest.Mock)
+                .mockResolvedValueOnce({ full_name: 'Vikram', gender: 'Male', is_premium: true, profiles: { metadata: {} } })
+                .mockResolvedValueOnce({ full_name: 'Target', email: 't@example.com' });
+
+            const premiumRes = await request(app)
+                .post('/interactions/interest')
+                .send({ toUserId: 'male-premium-target' });
+
+            expect(premiumRes.status).toBe(200);
+            expect(premiumRes.body.success).toBe(true);
         });
     });
 

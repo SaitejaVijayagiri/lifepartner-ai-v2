@@ -36,6 +36,7 @@ import { isR2Configured, uploadBase64ToR2, uploadBufferToR2, deleteFromR2 } from
 import { isUserOnline } from '../socket';
 import { isStory24hActive, isStoryHighlight, isStoryActive, filterActive24hStories, filterHighlights, filterActiveStories, mergeStoriesHelper } from '../utils/story';
 import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
+import { normalizeGender } from '../utils/gender';
 export { isStory24hActive, isStoryHighlight, isStoryActive, filterActive24hStories, filterHighlights, filterActiveStories, mergeStoriesHelper };
 
 /**
@@ -345,7 +346,7 @@ export function formatFullProfile(user: any, profileRecord: any, isIdVerifiedOve
         resolvedGender = String(meta.gender).trim();
     }
     if (resolvedGender) {
-        resolvedGender = String(resolvedGender).trim().toLowerCase() === 'female' ? 'Female' : 'Male';
+        resolvedGender = normalizeGender(resolvedGender) ?? resolvedGender;
     }
 
     const resolvedName = user.full_name || meta.name || user.email?.split('@')[0] || "Member";
@@ -479,7 +480,7 @@ router.get('/me', authenticateToken, async (req: any, res) => {
         const profile = formatFullProfile(user, user.profiles, isIdVerified);
 
         // Self-Healing: Asynchronously persist healed fields to database so subsequent queries have them immediately
-        const isFemaleResolved = profile.gender === 'Female';
+        const isFemaleResolved = normalizeGender(profile.gender) === 'Female';
         const needsFemaleVipHeal = isFemaleResolved && (!user.is_premium || (user.free_direct_messages ?? 0) < 999999 || (user.coins ?? 0) === 0);
 
         if ((!user.age && profile.age) || (!user.gender && profile.gender) || (!user.full_name && profile.name) || needsFemaleVipHeal) {
@@ -1270,13 +1271,10 @@ router.put('/me', authenticateToken, async (req: any, res) => {
         // Once a user has registered their gender, it is permanently locked and CANNOT be altered
         // via profile editing! This guarantees that males cannot flip to female (or vice versa),
         // preventing gender queue pollution, female VIP coin exploits, and cross-gender mismatching.
-        const gLower = gender ? String(gender).trim().toLowerCase() : '';
-        const normalizedGender = (gLower === 'female' || gLower === 'woman' || gLower === 'women' || gLower === 'f')
-            ? 'Female'
-            : ((gLower === 'male' || gLower === 'man' || gLower === 'men' || gLower === 'm') ? 'Male' : undefined);
+        const normalizedGender = normalizeGender(gender);
 
         // Retain existing registered gender permanently; only allow setting if no gender exists yet
-        let finalGender = existingUser?.gender || undefined;
+        let finalGender = normalizeGender(existingUser?.gender) || existingUser?.gender || undefined;
         if (!finalGender && normalizedGender) {
             finalGender = normalizedGender;
         }
@@ -1570,7 +1568,7 @@ router.put('/me', authenticateToken, async (req: any, res) => {
 
         try {
             await prisma.$transaction(async (tx) => {
-                const isFemaleUser = Boolean(finalGender && String(finalGender).trim().toLowerCase() === 'female');
+                const isFemaleUser = normalizeGender(finalGender) === 'Female';
                 // 2. Update Core User Info
                 await tx.users.update({
                     where: { id: userId },

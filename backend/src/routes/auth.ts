@@ -10,6 +10,7 @@ import { authenticateToken } from '../middleware/auth';
 import { trackGrowthEvent, parseTrafficSource, detectRequestPlatform, recordDailyUserActive } from '../services/growthAnalytics';
 import { autoEnrollAndroidTester } from '../services/betaTesters';
 import { EmailService } from '../services/email';
+import { normalizeGender, isFemaleUser } from '../utils/gender';
 
 const DEFAULT_GOOGLE_CLIENT_ID = '326304538770-5tskm10njnb8e5kkh1gdp4as7sb7km9b.apps.googleusercontent.com';
 
@@ -69,7 +70,7 @@ router.post('/register', async (req, res) => {
         // Clean & parse demographic values
         const parsedAge = age ? parseInt(String(age), 10) : undefined;
         const validAge = (parsedAge && !isNaN(parsedAge) && parsedAge >= 18 && parsedAge <= 99) ? parsedAge : undefined;
-        const cleanGender = gender ? (String(gender).trim().toLowerCase() === 'female' ? 'Female' : 'Male') : undefined;
+        const cleanGender = normalizeGender(gender);
         const cleanIntent = req.body?.intent && String(req.body.intent).trim().toLowerCase() === 'dating' ? 'dating' : 'matrimony';
 
         // 1. Validation
@@ -125,9 +126,9 @@ router.post('/register', async (req, res) => {
                 console.log(`♻️ Self-Healing / Idempotent Registration for user: ${email || phone}`);
 
                 const passwordHash = existingUser.password_hash;
-                const resolvedGender = cleanGender || existingUser.gender || null;
+                const resolvedGender = cleanGender || normalizeGender(existingUser.gender) || existingUser.gender || null;
                 const resolvedAge = validAge || existingUser.age || null;
-                const isFemale = resolvedGender === 'Female';
+                const isFemale = normalizeGender(resolvedGender) === 'Female';
 
                 const updatedUser = await prisma.users.update({
                     where: { id: existingUser.id },
@@ -389,7 +390,7 @@ router.post('/verify-otp', async (req, res) => {
         // Return Token
         const token = generateToken(user.id);
         setTokenCookie(res, token);
-        const isFemale = String(user.gender || '').trim().toLowerCase() === 'female';
+        const isFemale = isFemaleUser(user);
         res.json({
             success: true,
             token,
@@ -510,7 +511,8 @@ router.post('/login', async (req, res) => {
         const requiresOnboarding = !isCompleted;
 
         // Ensure Female Queen VIP perks are always active
-        if (String(resolvedGender || '').trim().toLowerCase() === 'female' && (!user.is_premium || (user.free_direct_messages ?? 0) < 999999)) {
+        const isLoginFemale = normalizeGender(resolvedGender) === 'Female';
+        if (isLoginFemale && (!user.is_premium || (user.free_direct_messages ?? 0) < 999999)) {
             prisma.users.update({
                 where: { id: user.id },
                 data: { is_premium: true, free_direct_messages: 999999, coins: Math.max(user.coins || 0, 100) }
@@ -526,7 +528,7 @@ router.post('/login', async (req, res) => {
                 gender: resolvedGender,
                 age: resolvedAge,
                 is_admin: user.is_admin,
-                is_premium: String(resolvedGender || '').trim().toLowerCase() === 'female' ? true : user.is_premium
+                is_premium: isLoginFemale ? true : user.is_premium
             },
             requiresOnboarding 
         });
@@ -785,9 +787,7 @@ router.post('/google', async (req, res) => {
         } = req.body;
         const parsedGoogleAge = pendingAge ? parseInt(String(pendingAge), 10) : undefined;
         const validGoogleAge = (parsedGoogleAge && !isNaN(parsedGoogleAge) && parsedGoogleAge >= 18 && parsedGoogleAge <= 99) ? parsedGoogleAge : undefined;
-        const cleanGoogleGender = pendingGender
-            ? (String(pendingGender).trim().toLowerCase() === 'female' ? 'Female' : (String(pendingGender).trim().toLowerCase() === 'male' ? 'Male' : undefined))
-            : undefined;
+        const cleanGoogleGender = normalizeGender(pendingGender);
         const cleanGoogleIntent = pendingIntent && String(pendingIntent).trim().toLowerCase() === 'dating' ? 'dating' : 'matrimony';
         const cleanGoogleCountry = (typeof pendingCountry === 'string' && pendingCountry.trim() && pendingCountry.trim() !== 'Worldwide')
             ? pendingCountry.trim()
@@ -883,7 +883,7 @@ router.post('/google', async (req, res) => {
             // NEVER overwrite an existing user gender!
             const existingGender = user.gender;
             const finalGender = existingGender || cleanGoogleGender || (nameIsFemale ? 'Female' : undefined);
-            const isFemale = finalGender === 'Female';
+            const isFemale = normalizeGender(finalGender) === 'Female';
 
             // Update existing
             user = await prisma.users.update({
@@ -1030,6 +1030,9 @@ router.post('/google', async (req, res) => {
             (!googleMeta.onboarding_completed && (!googleHasAge || !googleHasGender || !googleHasCity || !hasRealPhotos))
         );
 
+        const googleResolvedGender = (user as any).gender || googleMeta.gender || null;
+        const isGoogleFemale = normalizeGender(googleResolvedGender) === 'Female';
+
         setTokenCookie(res, token);
         res.json({
             success: true,
@@ -1038,10 +1041,10 @@ router.post('/google', async (req, res) => {
             user: {
                 id: user!.id,
                 name: user!.full_name,
-                gender: (user as any).gender || googleMeta.gender || null,
+                gender: googleResolvedGender,
                 age: (user as any).age || googleMeta.age || null,
                 avatar_url: (user as any).avatar_url || picture || null,
-                is_premium: (user as any).is_premium || false,
+                is_premium: isGoogleFemale ? true : ((user as any).is_premium || false),
                 coins: (user as any).coins || 0
             },
             isNewUser,

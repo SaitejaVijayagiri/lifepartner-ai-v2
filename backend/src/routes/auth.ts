@@ -166,6 +166,8 @@ router.post('/register', async (req, res) => {
                                 ...(resolvedAge ? { age: resolvedAge } : {}),
                                 ...(signupCountry ? { location: { country: signupCountry } } : {}),
                                 intent: cleanIntent,
+                                last_seen_at: new Date().toISOString(),
+                                last_active_at: new Date().toISOString(),
                                 onboarding_completed: false
                             },
                             photos: [],
@@ -179,6 +181,8 @@ router.post('/register', async (req, res) => {
                                 ...(resolvedAge ? { age: resolvedAge } : {}),
                                 ...(signupCountry && !prevMeta.location?.country ? { location: { ...(prevMeta.location || {}), country: signupCountry } } : {}),
                                 intent: prevMeta.intent || cleanIntent,
+                                last_seen_at: new Date().toISOString(),
+                                last_active_at: new Date().toISOString(),
                                 onboarding_completed: Boolean(prevMeta.onboarding_completed === true)
                             }
                         }
@@ -267,6 +271,8 @@ router.post('/register', async (req, res) => {
                         ...(validAge ? { age: validAge } : {}),
                         ...(signupCountry ? { location: { country: signupCountry } } : {}),
                         intent: cleanIntent,
+                        last_seen_at: new Date().toISOString(),
+                        last_active_at: new Date().toISOString(),
                         onboarding_completed: false
                     },
                     photos: [],

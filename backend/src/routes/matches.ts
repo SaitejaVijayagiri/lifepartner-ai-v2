@@ -5,9 +5,10 @@ import { Prisma } from '@prisma/client';
 import { authenticateToken } from '../middleware/auth';
 import { trackGrowthEvent } from '../services/growthAnalytics';
 import { AstrologyService } from '../services/astrology';
-import { isUserOnline, getOnlineUserIds } from '../socket';
+import { isUserOnline, getOnlineUserIds, getOnlineUserIdsAsync } from '../socket';
 import { sanitizePhotoUrl, extractPhotosList, isPhotoPrivacyShieldEnabled, redactStoriesIfBlurred, getBlockedUserIdSet, getConnectedUserIdSet, areUsersConnected, resolveMatchStatus } from '../utils/photoUrl';
 import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
+import { parseValidTimestamp, resolveLatestActivityAt, isWithinHours } from '../utils/activity';
 import { mergeStoriesHelper, calculateProfileCompleteness } from './profile';
 import { AIMatchEngine } from '../services/aiMatchEngine';
 import { onCacheInvalidation, publishCacheInvalidation } from '../services/redisClient';
@@ -535,7 +536,72 @@ router.get('/public-preview', async (req: any, res) => {
     }
 });
 
-// Live Online Opposite-Gender Users endpoint (instant access for both Females and Males)
+// Helper to build a consistent radar member payload for both onlineNow and activeTodayMembers
+function formatRadarMemberPayload(
+    u: any,
+    viewerId: string,
+    targetGender: 'male' | 'female',
+    options: {
+        isOnline: boolean;
+        isConnected: boolean;
+        isWaved: boolean;
+        isIdVerified: boolean;
+        latestActivityHint?: unknown;
+    }
+) {
+    const meta = (u.profiles?.metadata as any) || {};
+    const rawPhotoList = extractPhotosList(u.profiles, meta, u.avatar_url);
+    const sanitizedPhotos = rawPhotoList
+        .map((p: string) => sanitizePhotoUrl(p, u.full_name || u.id))
+        .filter((p: string) => Boolean(p));
+    const fallbackSingle = sanitizePhotoUrl(
+        u.avatar_url || (u.profiles?.photos as any)?.[0] || meta.photos?.[0],
+        u.full_name || u.id
+    );
+    const photo = sanitizedPhotos[0] || fallbackSingle;
+    const finalPhotos = sanitizedPhotos.length > 0 ? sanitizedPhotos : (photo ? [photo] : []);
+    const memberHasValidPhoto = finalPhotos.some((p: string) => hasValidPhoto(p)) || hasValidPhoto(photo);
+    const shieldOn = isPhotoPrivacyShieldEnabled(meta);
+    const isBlurred = shieldOn && !options.isConnected && u.id !== viewerId;
+    const resolvedAge = u.age ?? (typeof meta.age === 'number' ? meta.age : parseInt(String(meta.age || ''), 10) || null);
+    const resolvedLastSeenAt = resolveLatestActivityAt(
+        meta.last_seen_at,
+        meta.last_active_at,
+        u.profiles?.updated_at,
+        u.created_at,
+        options.latestActivityHint,
+        options.isOnline ? new Date() : null
+    );
+
+    return {
+        id: u.id,
+        name: u.full_name || 'Member',
+        age: resolvedAge,
+        gender: u.gender || meta.gender || (targetGender === 'female' ? 'Female' : 'Male'),
+        isVerified: options.isIdVerified,
+        photoUrl: isBlurred ? '/avatar-fallback.svg' : photo,
+        avatar_url: isBlurred ? null : photo,
+        photos: isBlurred ? [] : finalPhotos,
+        hasValidPhoto: memberHasValidPhoto,
+        location: [meta.location?.city || u.city, meta.location?.state || u.state].filter(Boolean).join(', ') || u.location_name || 'Global',
+        role: meta.career?.profession || 'Member',
+        profession: meta.career?.profession || 'Member',
+        managed_by: meta.managed_by || meta.managedBy || 'Self',
+        height: meta.height || '',
+        maritalStatus: meta.maritalStatus || 'Single',
+        isOnline: options.isOnline,
+        isConnected: options.isConnected,
+        isWaved: options.isWaved,
+        match_status: options.isConnected ? 'connected' : options.isWaved ? 'pending' : null,
+        last_seen_at: resolvedLastSeenAt,
+        created_at: u.created_at ? new Date(u.created_at).toISOString() : null,
+        isNewToday: isWithinHours(u.created_at, 24),
+        photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
+        isBlurred
+    };
+}
+
+// Live Online & Active Today Opposite-Gender Users endpoint (powers Live Radar)
 router.get('/online-now', authenticateToken, async (req: any, res) => {
     try {
         const userId = req.user.userId;
@@ -545,122 +611,245 @@ router.get('/online-now', authenticateToken, async (req: any, res) => {
         });
         const meMeta = (me?.profiles?.metadata as any) || {};
         const myGender = resolveViewerGender(me, meMeta);
-        const targetGender = myGender === 'female' ? 'male' : 'female';
-        const targetGenderClause = targetGender === 'male' ? ['Male', 'male', 'MALE', 'man', 'men'] : ['Female', 'female', 'FEMALE', 'woman', 'women'];
+        const targetGender: 'male' | 'female' = myGender === 'female' ? 'male' : 'female';
 
-        const onlineIds = getOnlineUserIds().filter(id => id !== userId).slice(0, 120);
-        if (onlineIds.length === 0) {
-            return res.json({ onlineMembers: [] });
+        const [rawOnlineIds, blockedIdSet] = await Promise.all([
+            typeof getOnlineUserIdsAsync === 'function' ? getOnlineUserIdsAsync() : Promise.resolve(getOnlineUserIds()),
+            getBlockedUserIdSet(prisma, userId)
+        ]);
+
+        const eligibleOnlineIds = (Array.isArray(rawOnlineIds) ? rawOnlineIds : [])
+            .filter(id => id && id !== userId && !blockedIdSet.has(id))
+            .slice(0, 120);
+
+        const cutoff24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const activityHintMap = new Map<string, number>();
+        const recordHint = (id: unknown, ts: unknown) => {
+            if (!id) return;
+            const key = String(id);
+            if (key === userId || blockedIdSet.has(key)) return;
+            const parsed = parseValidTimestamp(ts);
+            const ms = parsed ? parsed.getTime() : 0;
+            if (ms > (activityHintMap.get(key) || 0)) {
+                activityHintMap.set(key, ms);
+            }
+        };
+
+        // Gather all users active or newly joined in the past 24h across signups, sessions, messages & interactions
+        if (typeof (prisma as any).$queryRaw === 'function') {
+            const [coreActivityRows, growthActivityRows] = await Promise.all([
+                Promise.resolve(prisma.$queryRaw<any[]>`
+                    WITH recent_activity AS (
+                        SELECT u.id AS user_id, u.created_at AS activity_at
+                        FROM users u
+                        WHERE u.created_at >= ${cutoff24h}
+                          AND u.id != ${userId}::uuid
+                          AND u.is_verified = true
+                          AND u.is_banned = false
+                          AND (u.is_deactivated = false OR u.is_deactivated IS NULL OR (u.deactivated_until IS NOT NULL AND u.deactivated_until < NOW()))
+                        UNION ALL
+                        SELECT p.user_id, p.updated_at AS activity_at
+                        FROM profiles p
+                        WHERE p.updated_at >= ${cutoff24h}
+                          AND p.user_id != ${userId}::uuid
+                        UNION ALL
+                        SELECT p.user_id, (p.metadata->>'last_seen_at')::timestamptz AS activity_at
+                        FROM profiles p
+                        WHERE p.user_id != ${userId}::uuid
+                          AND (p.metadata->>'last_seen_at') ~ '^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])[T ]\\d{2}:\\d{2}:\\d{2}'
+                          AND (p.metadata->>'last_seen_at')::timestamptz >= ${cutoff24h}
+                        UNION ALL
+                        SELECT p.user_id, (p.metadata->>'last_active_at')::timestamptz AS activity_at
+                        FROM profiles p
+                        WHERE p.user_id != ${userId}::uuid
+                          AND (p.metadata->>'last_active_at') ~ '^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])[T ]\\d{2}:\\d{2}:\\d{2}'
+                          AND (p.metadata->>'last_active_at')::timestamptz >= ${cutoff24h}
+                        UNION ALL
+                        SELECT m.sender_id AS user_id, m.created_at AS activity_at
+                        FROM messages m
+                        WHERE m.sender_id IS NOT NULL
+                          AND m.created_at >= ${cutoff24h}
+                          AND m.sender_id != ${userId}::uuid
+                        UNION ALL
+                        SELECT i.from_user_id AS user_id, i.created_at AS activity_at
+                        FROM interactions i
+                        WHERE i.from_user_id IS NOT NULL
+                          AND i.created_at >= ${cutoff24h}
+                          AND i.from_user_id != ${userId}::uuid
+                    )
+                    SELECT user_id, MAX(activity_at) AS latest_activity_at
+                    FROM recent_activity
+                    GROUP BY user_id
+                    ORDER BY latest_activity_at DESC
+                    LIMIT 250
+                `).catch(() => []),
+                (typeof (prisma as any).$queryRawUnsafe === 'function'
+                    ? Promise.resolve(prisma.$queryRawUnsafe<any[]>(`
+                        SELECT user_id, MAX(created_at) AS latest_activity_at
+                        FROM growth_events
+                        WHERE user_id IS NOT NULL
+                          AND user_id != $1::uuid
+                          AND created_at >= $2
+                        GROUP BY user_id
+                        ORDER BY latest_activity_at DESC
+                        LIMIT 250
+                    `, userId, cutoff24h)).catch(() => [])
+                    : Promise.resolve([]))
+            ]);
+            for (const row of (Array.isArray(coreActivityRows) ? coreActivityRows : [])) {
+                recordHint(row?.user_id, row?.latest_activity_at);
+            }
+            for (const row of (Array.isArray(growthActivityRows) ? growthActivityRows : [])) {
+                recordHint(row?.user_id, row?.latest_activity_at);
+            }
         }
 
-        // Exclude blocked users in either direction
-        const blockRecords = await prisma.blocks.findMany({
-            where: {
-                OR: [
-                    { blocker_id: userId },
-                    { blocked_id: userId }
-                ]
-            },
-            select: { blocker_id: true, blocked_id: true }
-        });
-        const blockedIdSet = new Set<string>();
-        blockRecords.forEach(b => {
-            if (b.blocker_id === userId) blockedIdSet.add(b.blocked_id);
-            if (b.blocked_id === userId) blockedIdSet.add(b.blocker_id);
-        });
-        const eligibleOnlineIds = onlineIds.filter(id => !blockedIdSet.has(id));
-
-        if (eligibleOnlineIds.length === 0) {
-            return res.json({ onlineMembers: [] });
-        }
-
-        const onlineUsersDB = await prisma.users.findMany({
-            where: {
-                id: { in: eligibleOnlineIds },
-                gender: { in: targetGenderClause },
-                is_verified: true,
-                is_banned: false,
-                full_name: { not: null },
-                age: { gte: 18 },
-                AND: [
-                    { OR: [{ is_deactivated: false }, { is_deactivated: null }, { deactivated_until: { lt: new Date() } }] }
-                ]
-            },
-            select: {
-                id: true,
-                full_name: true,
-                age: true,
-                gender: true,
-                avatar_url: true,
-                city: true,
-                state: true,
-                location_name: true,
-                profiles: {
-                    select: {
-                        photos: true,
-                        metadata: true,
-                        updated_at: true
-                    }
+        const radarUserSelect = {
+            id: true,
+            full_name: true,
+            age: true,
+            gender: true,
+            avatar_url: true,
+            city: true,
+            state: true,
+            location_name: true,
+            created_at: true,
+            profiles: {
+                select: {
+                    photos: true,
+                    metadata: true,
+                    updated_at: true
                 }
             }
+        };
+        const activeUserWhereBase: any = {
+            is_verified: true,
+            is_banned: false,
+            full_name: { not: null },
+            AND: [
+                { OR: [{ is_deactivated: false }, { is_deactivated: null }, { deactivated_until: { lt: new Date() } }] }
+            ]
+        };
+
+        const activeCandidateIds = Array.from(activityHintMap.keys()).slice(0, 250);
+        const onlineIdSet = new Set(eligibleOnlineIds);
+
+        const [onlineUsersRaw, activeUsersRaw] = await Promise.all([
+            eligibleOnlineIds.length > 0
+                ? prisma.users.findMany({
+                    where: { ...activeUserWhereBase, id: { in: eligibleOnlineIds } },
+                    select: radarUserSelect
+                })
+                : Promise.resolve([]),
+            activeCandidateIds.length > 0
+                ? prisma.users.findMany({
+                    where: { ...activeUserWhereBase, id: { in: activeCandidateIds } },
+                    select: radarUserSelect
+                })
+                : prisma.users.findMany({
+                    where: {
+                        ...activeUserWhereBase,
+                        id: { notIn: [userId, ...Array.from(blockedIdSet)] },
+                        OR: [
+                            { created_at: { gte: cutoff24h } },
+                            { profiles: { updated_at: { gte: cutoff24h } } }
+                        ]
+                    },
+                    orderBy: { created_at: 'desc' },
+                    take: 120,
+                    select: radarUserSelect
+                })
+        ]);
+
+        const isEligibleRadarCandidate = (u: any): boolean => {
+            if (!u || !u.id || u.id === userId || blockedIdSet.has(u.id)) return false;
+            if (!u.full_name || !String(u.full_name).trim()) return false;
+            if (!isCandidateOfTargetGender(u, targetGender)) return false;
+            const meta = (u.profiles?.metadata as any) || {};
+            const ageVal = u.age ?? (typeof meta.age === 'number' ? meta.age : parseInt(String(meta.age || ''), 10));
+            return Number.isFinite(ageVal) && ageVal >= 18;
+        };
+
+        const eligibleOnlineUsers = (Array.isArray(onlineUsersRaw) ? onlineUsersRaw : []).filter(isEligibleRadarCandidate);
+        const eligibleActiveUsers = (Array.isArray(activeUsersRaw) ? activeUsersRaw : []).filter(u => {
+            if (onlineIdSet.has(u.id)) return false;
+            if (!isEligibleRadarCandidate(u)) return false;
+            const meta = (u.profiles?.metadata as any) || {};
+            const latestIso = resolveLatestActivityAt(
+                meta.last_seen_at,
+                meta.last_active_at,
+                u.profiles?.updated_at,
+                u.created_at,
+                activityHintMap.get(u.id)
+            );
+            return isWithinHours(latestIso, 24);
         });
 
-        const onlineInteractions = await prisma.interactions.findMany({
-            where: {
-                OR: [
-                    { from_user_id: userId, to_user_id: { in: eligibleOnlineIds } },
-                    { to_user_id: userId, from_user_id: { in: eligibleOnlineIds } }
-                ]
-            },
-            select: { from_user_id: true, to_user_id: true, status: true }
-        });
-        const connectedOnlineIds = new Set<string>();
+        const allRadarIds = Array.from(new Set([
+            ...eligibleOnlineUsers.map(u => u.id),
+            ...eligibleActiveUsers.map(u => u.id)
+        ]));
+
+        const [radarInteractions, approvedIds] = allRadarIds.length > 0
+            ? await Promise.all([
+                prisma.interactions.findMany({
+                    where: {
+                        OR: [
+                            { from_user_id: userId, to_user_id: { in: allRadarIds } },
+                            { to_user_id: userId, from_user_id: { in: allRadarIds } }
+                        ]
+                    },
+                    select: { from_user_id: true, to_user_id: true, status: true }
+                }),
+                getApprovedVerificationUserIds(allRadarIds)
+            ])
+            : [[], new Set<string>()];
+
+        const connectedIds = new Set<string>();
         const pendingSentIds = new Set<string>();
-
-        for (const conn of onlineInteractions) {
+        for (const conn of (Array.isArray(radarInteractions) ? radarInteractions : [])) {
             const partnerId = conn.from_user_id === userId ? conn.to_user_id : conn.from_user_id;
             if (!partnerId) continue;
             if (conn.status === 'accepted' || conn.status === 'connected') {
-                connectedOnlineIds.add(partnerId);
+                connectedIds.add(partnerId);
             } else if (conn.status === 'pending' && conn.from_user_id === userId) {
                 pendingSentIds.add(partnerId);
             }
         }
 
-        const eligibleOnlineUsers = onlineUsersDB.filter(u => isCandidateOfTargetGender(u, targetGender));
-        const approvedOnlineIds = await getApprovedVerificationUserIds(eligibleOnlineUsers.map(u => u.id));
-        const onlineMembers = eligibleOnlineUsers.map(u => {
+        const buildMember = (u: any, isOnline: boolean) => {
             const meta = (u.profiles?.metadata as any) || {};
-            const photo = sanitizePhotoUrl(u.avatar_url || (u.profiles?.photos as any)?.[0] || meta.photos?.[0], u.full_name || u.id);
-            const shieldOn = isPhotoPrivacyShieldEnabled(meta);
-            const isConn = connectedOnlineIds.has(u.id);
-            const isWaved = pendingSentIds.has(u.id);
-            const isBlurred = shieldOn && !isConn && u.id !== userId;
-            return {
-                id: u.id,
-                name: u.full_name || 'Member',
-                age: u.age,
-                gender: u.gender,
-                isVerified: approvedOnlineIds.has(u.id) || hasMetadataIdVerification(meta),
-                photoUrl: isBlurred ? '/avatar-fallback.svg' : photo,
-                avatar_url: isBlurred ? null : photo,
-                location: [meta.location?.city || u.city, meta.location?.state || u.state].filter(Boolean).join(', ') || u.location_name || 'Global',
-                role: meta.career?.profession || 'Member',
-                profession: meta.career?.profession || 'Member',
-                managed_by: meta.managed_by || meta.managedBy || 'Self',
-                height: meta.height || '',
-                maritalStatus: meta.maritalStatus || 'Single',
-                isOnline: true,
-                isConnected: isConn,
-                isWaved,
-                match_status: isConn ? 'connected' : isWaved ? 'pending' : null,
-                last_seen_at: meta.last_seen_at || u.profiles?.updated_at || new Date().toISOString(),
-                photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
-                isBlurred
-            };
-        });
+            return formatRadarMemberPayload(u, userId, targetGender, {
+                isOnline,
+                isConnected: connectedIds.has(u.id),
+                isWaved: pendingSentIds.has(u.id),
+                isIdVerified: approvedIds.has(u.id) || hasMetadataIdVerification(meta),
+                latestActivityHint: activityHintMap.get(u.id)
+            });
+        };
 
-        res.json({ onlineMembers });
+        const onlineMembers = eligibleOnlineUsers
+            .map(u => buildMember(u, true))
+            .sort((a, b) => Number(b.hasValidPhoto) - Number(a.hasValidPhoto));
+
+        const sortedActiveToday = eligibleActiveUsers
+            .map(u => buildMember(u, false))
+            .sort((a, b) => {
+                if (a.hasValidPhoto !== b.hasValidPhoto) return Number(b.hasValidPhoto) - Number(a.hasValidPhoto);
+                const tA = a.last_seen_at ? new Date(a.last_seen_at).getTime() : 0;
+                const tB = b.last_seen_at ? new Date(b.last_seen_at).getTime() : 0;
+                return tB - tA;
+            });
+
+        // Ensure newly joined profiles today are also surfaced even if many older members were active with photos
+        const topActive = sortedActiveToday.slice(0, 30);
+        const topIds = new Set(topActive.map(m => m.id));
+        const extraNewToday = sortedActiveToday.filter(m => m.isNewToday && !topIds.has(m.id)).slice(0, 5);
+        const activeTodayMembers = extraNewToday.length > 0
+            ? [...topActive.slice(0, 30 - extraNewToday.length), ...extraNewToday]
+            : topActive;
+
+        res.json({ onlineMembers, activeTodayMembers });
     } catch (err) {
         console.error("Failed to fetch online members:", err);
         res.status(500).json({ error: "Failed to fetch online members" });
@@ -1525,7 +1714,8 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
                 isVerified: isIdVerified,
                 isPremium: c.is_premium || false,
                 isOnline: isUserOnline(c.id),
-                last_seen_at: meta.last_seen_at || c.profiles?.updated_at || null,
+                last_seen_at: resolveLatestActivityAt(meta.last_seen_at, meta.last_active_at, c.profiles?.updated_at, c.created_at),
+                created_at: c.created_at ? new Date(c.created_at).toISOString() : null,
                 photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
                 isBlurred,
                 managed_by: meta.managed_by || meta.managedBy || 'Self',
@@ -2186,7 +2376,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 ai_icebreaker: aiEngineResult.icebreaker,
                 ai_strengths: aiEngineResult.strengths,
                 isOnline: isUserOnline(c.id),
-                last_seen_at: meta.last_seen_at || c.profiles?.updated_at || null, // Fixed ID issue
+                last_seen_at: resolveLatestActivityAt(meta.last_seen_at, meta.last_active_at, c.profiles?.updated_at, c.created_at), // Fixed ID issue
                 summary: generateSmartSummary(
                     Math.min(99, (c.avatar_url && !c.avatar_url.startsWith('data:') && !c.avatar_url.includes('dicebear')) ? score + 40 : score),
                     reasons,
@@ -2316,7 +2506,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 match_reasons: ["🎯 Exact Profile Match"],
                 analysis: { emotional: 99, vision: 99 },
                 isOnline: isUserOnline(c.id),
-                last_seen_at: meta.last_seen_at || c.profiles?.updated_at || null,
+                last_seen_at: resolveLatestActivityAt(meta.last_seen_at, meta.last_active_at, c.profiles?.updated_at, c.created_at),
                 summary: `🎯 **Exact Profile Match** for "${query}".`,
                 reels: isBlurred ? [] : (meta.reels || []),
                 photos: isBlurred ? [] : finalPhotos,

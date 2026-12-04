@@ -1709,6 +1709,25 @@ export const getOnlineUserIds = (): string[] => {
     return Array.from(combined);
 };
 
+/**
+ * Returns online user IDs across local sockets, cluster cache, and Redis active zset (last 6 min heartbeat).
+ */
+export const getOnlineUserIdsAsync = async (): Promise<string[]> => {
+    const combined = new Set<string>(getOnlineUserIds());
+    if (isRedisReady()) {
+        try {
+            const cutoff = Date.now() - 6 * 60 * 1000;
+            const redisIds = await getRedisClient()!.zrevrangebyscore(REDIS_ONLINE_ZSET, '+inf', cutoff, 'LIMIT', 0, 500);
+            for (const id of redisIds) {
+                if (id) combined.add(id);
+            }
+        } catch {
+            // Non-fatal fallback to local/cluster presence
+        }
+    }
+    return Array.from(combined);
+};
+
 export const isUserActiveInChat = (userId: string, partnerId: string): boolean => {
     if (!userId || !partnerId) return false;
     const u = String(userId).trim().toLowerCase();

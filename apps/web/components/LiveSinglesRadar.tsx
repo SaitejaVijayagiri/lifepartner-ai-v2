@@ -1,12 +1,70 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Radio, Sparkles, Send, Heart, Flame, MessageCircle, Zap, HelpCircle, X, ShieldCheck, Clock, RefreshCw, Eye } from 'lucide-react';
 import { useSocket } from '@/context/SocketContext';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
-import { isProfilePhotoBlurred } from '@/lib/utils';
+import { isProfilePhotoBlurred, isPlaceholderPhoto } from '@/lib/utils';
+
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+
+function parseTimestampMs(val: unknown): number {
+    if (!val) return NaN;
+    const ms = new Date(String(val)).getTime();
+    return Number.isFinite(ms) ? ms : NaN;
+}
+
+function isJoinedTodayMember(m: any): boolean {
+    if (!m) return false;
+    if (m.isNewToday === true) return true;
+    const createdMs = parseTimestampMs(m.created_at);
+    if (!Number.isFinite(createdMs)) return false;
+    const ageMs = Date.now() - createdMs;
+    return ageMs >= -60_000 && ageMs <= TWENTY_FOUR_HOURS_MS;
+}
+
+function getLatestActivityMs(m: any): number {
+    if (!m) return 0;
+    const candidates = [m.last_seen_at, m.last_active_at, m.created_at];
+    let latest = 0;
+    for (const c of candidates) {
+        const ms = parseTimestampMs(c);
+        if (Number.isFinite(ms) && ms > latest) latest = ms;
+    }
+    return latest;
+}
+
+function formatRadarPresenceLabel(m: any, isLive: boolean, isToday: boolean): string {
+    if (isLive) return 'Live Now';
+    if (isJoinedTodayMember(m)) {
+        const createdMs = parseTimestampMs(m?.created_at);
+        if (Number.isFinite(createdMs) && (Date.now() - createdMs) <= 3 * 60 * 60 * 1000) {
+            return 'Just Joined';
+        }
+        return 'New Today';
+    }
+    if (isToday) {
+        const lastMs = getLatestActivityMs(m);
+        if (lastMs > 0) {
+            const diffMin = Math.max(0, Math.floor((Date.now() - lastMs) / 60_000));
+            if (diffMin < 5) return 'Active Now';
+            if (diffMin < 60) return `Active ${diffMin}m ago`;
+            const diffHr = Math.floor(diffMin / 60);
+            if (diffHr < 24) return `Active ${diffHr}h ago`;
+        }
+        return 'Active Today';
+    }
+    return m?.score ? `${m.score}% Match` : 'Match';
+}
+
+function memberHasRealPhoto(m: any): boolean {
+    if (!m) return false;
+    if (typeof m.hasValidPhoto === 'boolean') return m.hasValidPhoto;
+    const primary = m.photoUrl || m.avatar_url || (Array.isArray(m.photos) ? m.photos[0] : '');
+    return Boolean(primary && !isPlaceholderPhoto(primary));
+}
 
 interface LiveSinglesRadarProps {
     matches: any[];
@@ -27,10 +85,13 @@ export default function LiveSinglesRadar({
     const toast = useToast();
     const [wavedIds, setWavedIds] = useState<Set<string>>(new Set());
     const [fetchedOnlineMembers, setFetchedOnlineMembers] = useState<any[]>([]);
+    const [fetchedActiveTodayMembers, setFetchedActiveTodayMembers] = useState<any[]>([]);
+    const [recentlyOfflineIds, setRecentlyOfflineIds] = useState<Set<string>>(new Set());
     const [showHelpModal, setShowHelpModal] = useState(false);
     const [mounted, setMounted] = useState(false);
     const [activeTab, setActiveTab] = useState<'live' | 'recent'>('live');
     const [isRefreshing, setIsRefreshing] = useState(false);
+    const userSelectedTabRef = useRef(false);
 
     useEffect(() => {
         setMounted(true);
@@ -48,15 +109,27 @@ export default function LiveSinglesRadar({
 
     const myId = currentUserId || currentUser?.id;
 
-    // 1. Fetch verified online members directly from /matches/online-now
+    // 1. Fetch verified live online & active-today members directly from /matches/online-now
     const loadOnlineMembers = useCallback(async () => {
         try {
             setIsRefreshing(true);
             const data: any = await api.matches.getOnlineNow();
-            if (Array.isArray(data?.onlineMembers)) {
-                setFetchedOnlineMembers(data.onlineMembers);
+            const nextOnline = Array.isArray(data?.onlineMembers) ? data.onlineMembers : null;
+            const nextActiveToday = Array.isArray(data?.activeTodayMembers) ? data.activeTodayMembers : null;
+            if (nextOnline) {
+                setFetchedOnlineMembers(nextOnline);
+                setRecentlyOfflineIds(new Set());
+            }
+            if (nextActiveToday) {
+                setFetchedActiveTodayMembers(nextActiveToday);
+            }
+            if (nextOnline || nextActiveToday) {
                 try {
-                    localStorage.setItem('live_singles_radar_cache', JSON.stringify({ data: data.onlineMembers, ts: Date.now() }));
+                    localStorage.setItem('live_singles_radar_cache', JSON.stringify({
+                        onlineMembers: nextOnline || [],
+                        activeTodayMembers: nextActiveToday || [],
+                        ts: Date.now()
+                    }));
                 } catch (_) {}
             }
         } catch (e) {
@@ -67,27 +140,50 @@ export default function LiveSinglesRadar({
     }, []);
 
     useEffect(() => {
-        // PERF: 0ms instant hydration from cache
+        // PERF: Instant hydration from fresh local cache (strict TTL prevents stale online status)
         try {
             const cached = localStorage.getItem('live_singles_radar_cache');
             if (cached) {
-                const { data } = JSON.parse(cached);
-                if (Array.isArray(data) && data.length > 0) {
-                    setFetchedOnlineMembers(data);
+                const parsed = JSON.parse(cached);
+                const ageMs = typeof parsed?.ts === 'number' ? (Date.now() - parsed.ts) : Infinity;
+                if (ageMs >= 0 && ageMs < 60_000 && Array.isArray(parsed?.onlineMembers) && parsed.onlineMembers.length > 0) {
+                    setFetchedOnlineMembers(parsed.onlineMembers);
+                }
+                if (ageMs >= 0 && ageMs < 5 * 60_000 && Array.isArray(parsed?.activeTodayMembers) && parsed.activeTodayMembers.length > 0) {
+                    setFetchedActiveTodayMembers(parsed.activeTodayMembers);
                 }
             }
         } catch (_) {}
 
         loadOnlineMembers();
-        // Periodically sync live online list every 45 seconds (skip when tab is backgrounded)
         const interval = setInterval(() => {
             if (typeof document !== 'undefined' && document.hidden) return;
             loadOnlineMembers();
         }, 45000);
-        return () => clearInterval(interval);
+
+        const handleVisibility = () => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+                loadOnlineMembers();
+            }
+        };
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', handleVisibility);
+        }
+        return () => {
+            clearInterval(interval);
+            if (typeof document !== 'undefined') {
+                document.removeEventListener('visibilitychange', handleVisibility);
+            }
+        };
     }, [loadOnlineMembers]);
 
-    // 2. Real-time Socket Listener: When another active user waves at ME
+    useEffect(() => {
+        if (socket?.connected) {
+            loadOnlineMembers();
+        }
+    }, [socket?.connected, loadOnlineMembers]);
+
+    // 2. Real-time Socket Listeners: incoming Live Waves & instant offline tracking
     useEffect(() => {
         if (!socket) return;
 
@@ -96,10 +192,31 @@ export default function LiveSinglesRadar({
                 toast.success(`👋 ${data.senderName} just sent you a Live Wave! They are active right now!`);
             }
         };
+        const handleUserOffline = (offlineUserId: string) => {
+            if (!offlineUserId) return;
+            setRecentlyOfflineIds(prev => {
+                const next = new Set(prev);
+                next.add(offlineUserId);
+                return next;
+            });
+        };
+        const handleUserOnline = (onlineUserId: string) => {
+            if (!onlineUserId) return;
+            setRecentlyOfflineIds(prev => {
+                if (!prev.has(onlineUserId)) return prev;
+                const next = new Set(prev);
+                next.delete(onlineUserId);
+                return next;
+            });
+        };
 
         socket.on('live_wave_received', handleIncomingWave);
+        socket.on('userOffline', handleUserOffline);
+        socket.on('userOnline', handleUserOnline);
         return () => {
             socket.off('live_wave_received', handleIncomingWave);
+            socket.off('userOffline', handleUserOffline);
+            socket.off('userOnline', handleUserOnline);
         };
     }, [socket, toast]);
 
@@ -107,61 +224,103 @@ export default function LiveSinglesRadar({
         return new Set(Array.isArray(onlineUsers) ? onlineUsers : []);
     }, [onlineUsers]);
 
-    // 3. Strictly Genuine Live Singles (Connected to WebSocket right now)
+    // 3. Genuine Live Singles (from authoritative /matches/online-now + real-time socket onlineUsers)
     const liveSingles = useMemo(() => {
         const liveMap = new Map<string, any>();
 
-        // (a) Members confirmed from /matches/online-now
+        // (a) Members confirmed live from /matches/online-now
         (Array.isArray(fetchedOnlineMembers) ? fetchedOnlineMembers : []).forEach(m => {
             if (!m) return;
             const mId = m.id || m.userId || m.user_id;
-            if (!mId || mId === myId) return;
-            // If socket is connected and user list is loaded, verify still present
-            if (socket?.connected && onlineSet.size > 0 && !onlineSet.has(mId)) {
-                return;
-            }
+            if (!mId || mId === myId || recentlyOfflineIds.has(mId)) return;
             liveMap.set(mId, { ...m, isLiveNow: true });
         });
 
-        // (b) Candidate matches confirmed in current real-time online set
-        (Array.isArray(matches) ? matches : []).forEach(m => {
+        // (b) Candidate matches or active-today members who just came online via WebSocket
+        [...(Array.isArray(fetchedActiveTodayMembers) ? fetchedActiveTodayMembers : []), ...(Array.isArray(matches) ? matches : [])].forEach(m => {
             if (!m) return;
             const mId = m.id || m.userId || m.user_id;
-            if (!mId || mId === myId) return;
-            if (onlineSet.has(mId)) {
+            if (!mId || mId === myId || recentlyOfflineIds.has(mId)) return;
+            if (onlineSet.has(mId) && !liveMap.has(mId)) {
                 liveMap.set(mId, { ...m, isLiveNow: true });
             }
         });
 
         return Array.from(liveMap.values());
-    }, [fetchedOnlineMembers, matches, onlineSet, myId, socket?.connected]);
+    }, [fetchedOnlineMembers, fetchedActiveTodayMembers, matches, onlineSet, recentlyOfflineIds, myId]);
 
-    // Helper to check if user has verified activity strictly within the past 24 hours
+    // Helper to check if user has verified activity or joined within the past 24 hours
     const isActivelyActiveToday = useCallback((m: any) => {
-        if (!m || !m.last_seen_at) return false;
-        const lastSeen = new Date(m.last_seen_at).getTime();
-        if (isNaN(lastSeen)) return false;
-        return (Date.now() - lastSeen) <= (24 * 60 * 60 * 1000);
+        if (!m) return false;
+        if (isJoinedTodayMember(m)) return true;
+        const latestMs = getLatestActivityMs(m);
+        if (latestMs <= 0) return false;
+        const ageMs = Date.now() - latestMs;
+        return ageMs >= -60_000 && ageMs <= TWENTY_FOUR_HOURS_MS;
     }, []);
 
-    // 4. Truly Active Today vs Top Compatible Matches
+    // 4. Truly Active Today & Newly Joined (from DB + matches) vs Top Compatible Matches
     const { activeTodaySingles, recommendedSingles } = useMemo(() => {
         const liveIds = new Set(liveSingles.map(m => m.id || m.userId || m.user_id));
-        const pool = (Array.isArray(matches) ? matches : []).filter(m => {
-            if (!m) return false;
-            const mId = m.id || m.userId || m.user_id;
-            if (!mId || mId === myId) return false;
-            return !liveIds.has(mId);
-        });
 
-        const activeToday = pool.filter(m => isActivelyActiveToday(m)).slice(0, 12);
-        const recommended = pool.slice(0, 12);
+        const activeMap = new Map<string, any>();
+        const addIfActive = (m: any) => {
+            if (!m) return;
+            const mId = m.id || m.userId || m.user_id;
+            if (!mId || mId === myId || liveIds.has(mId)) return;
+            if (!isActivelyActiveToday(m)) return;
+            const existing = activeMap.get(mId);
+            if (!existing) {
+                activeMap.set(mId, m);
+            } else {
+                // Keep whichever copy has richer photos / newer timestamp
+                const mergedLast = Math.max(getLatestActivityMs(existing), getLatestActivityMs(m));
+                activeMap.set(mId, {
+                    ...m,
+                    ...existing,
+                    photos: (Array.isArray(existing.photos) && existing.photos.length > 0) ? existing.photos : (m.photos || []),
+                    photoUrl: memberHasRealPhoto(existing) ? existing.photoUrl : (m.photoUrl || existing.photoUrl),
+                    last_seen_at: mergedLast > 0 ? new Date(mergedLast).toISOString() : (existing.last_seen_at || m.last_seen_at),
+                    isNewToday: Boolean(existing.isNewToday || m.isNewToday)
+                });
+            }
+        };
+
+        (Array.isArray(fetchedActiveTodayMembers) ? fetchedActiveTodayMembers : []).forEach(addIfActive);
+        (Array.isArray(matches) ? matches : []).forEach(addIfActive);
+
+        const activeToday = Array.from(activeMap.values())
+            .sort((a, b) => {
+                const photoA = Number(memberHasRealPhoto(a));
+                const photoB = Number(memberHasRealPhoto(b));
+                if (photoA !== photoB) return photoB - photoA;
+                return getLatestActivityMs(b) - getLatestActivityMs(a);
+            })
+            .slice(0, 30);
+
+        const recommended = (Array.isArray(matches) ? matches : [])
+            .filter(m => {
+                if (!m) return false;
+                const mId = m.id || m.userId || m.user_id;
+                return Boolean(mId && mId !== myId && !liveIds.has(mId));
+            })
+            .slice(0, 12);
 
         return {
             activeTodaySingles: activeToday,
             recommendedSingles: recommended
         };
-    }, [matches, liveSingles, myId, isActivelyActiveToday]);
+    }, [fetchedActiveTodayMembers, matches, liveSingles, myId, isActivelyActiveToday]);
+
+    // Auto-select the richest active presence tab unless user manually toggled
+    useEffect(() => {
+        if (userSelectedTabRef.current) return;
+        if (liveSingles.length > 0) {
+            setActiveTab('live');
+        } else if (activeTodaySingles.length > 0) {
+            setActiveTab('recent');
+        }
+    }, [liveSingles.length, activeTodaySingles.length]);
 
     const hasActiveToday = activeTodaySingles.length > 0;
     const secondaryList = hasActiveToday ? activeTodaySingles : recommendedSingles;
@@ -247,7 +406,10 @@ export default function LiveSinglesRadar({
                     <div className="flex items-center bg-white/70 dark:bg-slate-800/80 border border-indigo-200/80 dark:border-indigo-500/30 rounded-full p-0.5 shadow-sm text-[11px] font-bold">
                         <button
                             type="button"
-                            onClick={() => setActiveTab('live')}
+                            onClick={() => {
+                                userSelectedTabRef.current = true;
+                                setActiveTab('live');
+                            }}
                             className={`px-2.5 py-0.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
                                 activeTab === 'live'
                                     ? hasLiveUsers
@@ -270,7 +432,10 @@ export default function LiveSinglesRadar({
 
                         <button
                             type="button"
-                            onClick={() => setActiveTab('recent')}
+                            onClick={() => {
+                                userSelectedTabRef.current = true;
+                                setActiveTab('recent');
+                            }}
                             className={`px-2.5 py-0.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
                                 activeTab === 'recent'
                                     ? hasActiveToday
@@ -346,7 +511,10 @@ export default function LiveSinglesRadar({
                         <div className="flex items-center gap-2 pt-1">
                             <button
                                 type="button"
-                                onClick={() => setActiveTab('recent')}
+                                onClick={() => {
+                                    userSelectedTabRef.current = true;
+                                    setActiveTab('recent');
+                                }}
                                 className={`px-3.5 py-1.5 rounded-xl text-xs font-bold text-white shadow-sm flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
                                     hasActiveToday
                                         ? 'bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700'
@@ -377,7 +545,9 @@ export default function LiveSinglesRadar({
                         const age = match.age || 25;
                         const city = match.city || (typeof match.location === 'string' ? match.location.split(',')[0] : 'Nearby');
                         const isLive = activeTab === 'live';
+                        const isNewToday = !isLive && isJoinedTodayMember(match);
                         const isToday = !isLive && isActivelyActiveToday(match);
+                        const presenceLabel = formatRadarPresenceLabel(match, isLive, isToday);
 
                         return (
                             <div
@@ -390,9 +560,11 @@ export default function LiveSinglesRadar({
                                         className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 shadow-md group-hover:scale-105 transition-transform ${
                                             isLive
                                                 ? 'border-emerald-400/90'
-                                                : isToday
-                                                    ? 'border-amber-400/80'
-                                                    : 'border-purple-400/80'
+                                                : isNewToday
+                                                    ? 'border-teal-400/90'
+                                                    : isToday
+                                                        ? 'border-amber-400/80'
+                                                        : 'border-purple-400/80'
                                         }`}
                                     >
                                         <img
@@ -405,10 +577,14 @@ export default function LiveSinglesRadar({
                                             <div className="absolute inset-0 bg-black/35 flex items-center justify-center text-white text-sm">🔒</div>
                                         )}
                                     </div>
-                                    {/* Presence Dot: Emerald pulse for Live, Amber clock badge for Active Today, Purple sparkle for Recommended */}
+                                    {/* Presence Dot: Emerald pulse for Live, Teal star for New Today, Amber clock for Active Today, Purple sparkle for Recommended */}
                                     {isLive ? (
                                         <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 border-2 border-white dark:border-slate-900 rounded-full shadow-sm">
                                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                        </span>
+                                    ) : isNewToday ? (
+                                        <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-teal-500 border-2 border-white dark:border-slate-900 rounded-full shadow-sm flex items-center justify-center text-[7px] text-white font-black" title="Joined today">
+                                            ★
                                         </span>
                                     ) : isToday ? (
                                         <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-amber-500 border-2 border-white dark:border-slate-900 rounded-full shadow-sm flex items-center justify-center text-[7px] text-white font-black" title="Active today">
@@ -429,14 +605,16 @@ export default function LiveSinglesRadar({
                                     {age} • {city}
                                 </p>
 
-                                <span className={`text-[9px] font-extrabold uppercase tracking-wide px-1.5 py-0.2 rounded-full mt-1 ${
+                                <span className={`text-[9px] font-extrabold uppercase tracking-wide px-1.5 py-0.2 rounded-full mt-1 max-w-full truncate ${
                                     isLive
                                         ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                                        : isToday
-                                            ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                                            : 'bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300'
+                                        : isNewToday
+                                            ? 'bg-teal-100 dark:bg-teal-500/20 text-teal-700 dark:text-teal-300'
+                                            : isToday
+                                                ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                                                : 'bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300'
                                 }`}>
-                                    {isLive ? 'Live Now' : isToday ? 'Active Today' : match.score ? `${match.score}% Match` : 'Match'}
+                                    {presenceLabel}
                                 </span>
 
                                 <button

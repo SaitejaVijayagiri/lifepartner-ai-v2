@@ -40,7 +40,8 @@ jest.mock('../src/middleware/auth', () => ({
 // Mock Socket
 jest.mock('../src/socket', () => ({
     isUserOnline: jest.fn(() => true),
-    getOnlineUserIds: jest.fn(() => [])
+    getOnlineUserIds: jest.fn(() => []),
+    getOnlineUserIdsAsync: jest.fn(async () => [])
 }));
 
 // Mock AI Service (Constructed in route)
@@ -227,6 +228,169 @@ describe('Matches Routes', () => {
 
             expect(res.status).toBe(200);
             expect(res.body.matches).toHaveLength(1);
+        });
+    });
+
+    describe('GET /matches/online-now', () => {
+        it('returns live onlineMembers and activeTodayMembers including newly joined and session-active users', async () => {
+            const { getOnlineUserIdsAsync } = require('../src/socket');
+            (getOnlineUserIdsAsync as jest.Mock).mockResolvedValueOnce(['live-female-1', 'blocked-user-1', 'same-gender-male']);
+
+            (prisma.users.findUnique as jest.Mock).mockResolvedValue({
+                id: 'my-user-id',
+                gender: 'Male',
+                profiles: { metadata: {} }
+            });
+            (prisma.blocks.findMany as jest.Mock).mockResolvedValue([
+                { blocker_id: 'my-user-id', blocked_id: 'blocked-user-1' }
+            ]);
+
+            const now = Date.now();
+            const joined1hAgo = new Date(now - 60 * 60 * 1000);
+            const active2hAgo = new Date(now - 2 * 60 * 60 * 1000).toISOString();
+            const stale3dAgo = new Date(now - 3 * 24 * 60 * 60 * 1000);
+
+            (prisma.$queryRaw as jest.Mock).mockResolvedValueOnce([]);
+            (prisma.$queryRawUnsafe as jest.Mock).mockResolvedValueOnce([]);
+
+            (prisma.users.findMany as jest.Mock)
+                .mockResolvedValueOnce([
+                    {
+                        id: 'live-female-1',
+                        full_name: 'Swetha Reddy',
+                        age: 25,
+                        gender: ' Woman ',
+                        avatar_url: 'https://cdn.example.com/swetha.jpg',
+                        city: 'Hyderabad',
+                        state: 'Telangana',
+                        location_name: 'Hyderabad, India',
+                        created_at: stale3dAgo,
+                        profiles: { photos: ['https://cdn.example.com/swetha.jpg'], metadata: {}, updated_at: stale3dAgo }
+                    },
+                    {
+                        id: 'same-gender-male',
+                        full_name: 'Kiran Male',
+                        age: 27,
+                        gender: 'Male',
+                        avatar_url: 'https://cdn.example.com/kiran.jpg',
+                        created_at: joined1hAgo,
+                        profiles: { photos: [], metadata: {}, updated_at: joined1hAgo }
+                    }
+                ])
+                .mockResolvedValueOnce([
+                    {
+                        id: 'new-female-photo',
+                        full_name: 'Ananya Joined',
+                        age: 24,
+                        gender: 'Female',
+                        avatar_url: 'https://cdn.example.com/ananya.jpg',
+                        city: 'Bengaluru',
+                        state: 'Karnataka',
+                        created_at: joined1hAgo,
+                        profiles: { photos: ['https://cdn.example.com/ananya.jpg'], metadata: {}, updated_at: joined1hAgo }
+                    },
+                    {
+                        id: 'new-female-nophoto',
+                        full_name: 'Divya New',
+                        age: 23,
+                        gender: null,
+                        avatar_url: null,
+                        city: 'Chennai',
+                        state: 'Tamil Nadu',
+                        created_at: joined1hAgo,
+                        profiles: { photos: [], metadata: { gender: 'Female' }, updated_at: joined1hAgo }
+                    },
+                    {
+                        id: 'active-female-session',
+                        full_name: 'Meera Active',
+                        age: 26,
+                        gender: 'Female',
+                        avatar_url: 'https://cdn.example.com/meera.jpg',
+                        city: 'Pune',
+                        state: 'Maharashtra',
+                        created_at: stale3dAgo,
+                        profiles: { photos: ['https://cdn.example.com/meera.jpg'], metadata: { last_active_at: active2hAgo }, updated_at: stale3dAgo }
+                    },
+                    {
+                        id: 'inactive-female-old',
+                        full_name: 'Old Inactive',
+                        age: 28,
+                        gender: 'Female',
+                        avatar_url: 'https://cdn.example.com/old.jpg',
+                        created_at: stale3dAgo,
+                        profiles: { photos: ['https://cdn.example.com/old.jpg'], metadata: { last_seen_at: stale3dAgo.toISOString() }, updated_at: stale3dAgo }
+                    }
+                ]);
+
+            const res = await request(app).get('/matches/online-now');
+
+            expect(res.status).toBe(200);
+            expect(res.body.onlineMembers).toHaveLength(1);
+            expect(res.body.onlineMembers[0].id).toBe('live-female-1');
+            expect(res.body.onlineMembers[0].isOnline).toBe(true);
+
+            const activeIds = res.body.activeTodayMembers.map((m: any) => m.id);
+            expect(activeIds).toContain('new-female-photo');
+            expect(activeIds).toContain('new-female-nophoto');
+            expect(activeIds).toContain('active-female-session');
+            expect(activeIds).not.toContain('inactive-female-old');
+            expect(activeIds).not.toContain('live-female-1');
+
+            const divya = res.body.activeTodayMembers.find((m: any) => m.id === 'new-female-nophoto');
+            expect(divya.isNewToday).toBe(true);
+            expect(divya.hasValidPhoto).toBe(false);
+
+            const ananya = res.body.activeTodayMembers.find((m: any) => m.id === 'new-female-photo');
+            expect(ananya.isNewToday).toBe(true);
+            expect(ananya.hasValidPhoto).toBe(true);
+            expect(res.body.activeTodayMembers[0].hasValidPhoto).toBe(true);
+        });
+
+        it('uses SQL activity hints when $queryRaw returns recent signups, messages, and growth events', async () => {
+            (prisma.users.findUnique as jest.Mock).mockResolvedValue({
+                id: 'my-user-id',
+                gender: 'Female',
+                profiles: { metadata: {} }
+            });
+            (prisma.blocks.findMany as jest.Mock).mockResolvedValue([]);
+
+            const now = Date.now();
+            const active10mAgo = new Date(now - 10 * 60 * 1000);
+            const stale5dAgo = new Date(now - 5 * 24 * 60 * 60 * 1000);
+
+            (prisma.$queryRaw as jest.Mock).mockResolvedValueOnce([
+                { user_id: 'hinted-male-1', latest_activity_at: active10mAgo }
+            ]);
+            (prisma.$queryRawUnsafe as jest.Mock).mockResolvedValueOnce([
+                { user_id: 'hinted-male-2', latest_activity_at: new Date(now - 5 * 60 * 1000) }
+            ]);
+
+            (prisma.users.findMany as jest.Mock).mockResolvedValueOnce([
+                {
+                    id: 'hinted-male-1',
+                    full_name: 'Arjun Active',
+                    age: 29,
+                    gender: 'Male',
+                    avatar_url: 'https://cdn.example.com/arjun.jpg',
+                    created_at: stale5dAgo,
+                    profiles: { photos: ['https://cdn.example.com/arjun.jpg'], metadata: {}, updated_at: stale5dAgo }
+                },
+                {
+                    id: 'hinted-male-2',
+                    full_name: 'Rohan AppUser',
+                    age: 27,
+                    gender: 'Male',
+                    avatar_url: 'https://cdn.example.com/rohan.jpg',
+                    created_at: stale5dAgo,
+                    profiles: { photos: ['https://cdn.example.com/rohan.jpg'], metadata: {}, updated_at: stale5dAgo }
+                }
+            ]);
+
+            const res = await request(app).get('/matches/online-now');
+
+            expect(res.status).toBe(200);
+            expect(res.body.onlineMembers).toEqual([]);
+            expect(res.body.activeTodayMembers.map((m: any) => m.id)).toEqual(['hinted-male-2', 'hinted-male-1']);
         });
     });
 

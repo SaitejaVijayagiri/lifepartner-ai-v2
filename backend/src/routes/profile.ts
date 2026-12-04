@@ -464,6 +464,10 @@ export function formatFullProfile(user: any, profileRecord: any, isIdVerifiedOve
     };
 }
 
+// Throttle last_active_at metadata writes on GET /me so active sessions show on Live Radar without flooding DB
+const lastActivePingCache = new Map<string, number>();
+const LAST_ACTIVE_PING_TTL_MS = 5 * 60 * 1000;
+
 // 2. GET /me (Fetch from DB)
 router.get('/me', authenticateToken, async (req: any, res) => {
     try {
@@ -497,6 +501,30 @@ router.get('/me', authenticateToken, async (req: any, res) => {
                     } : {})
                 }
             }).catch(e => console.warn('[profile /me self-heal users row error]:', e?.message));
+        }
+
+        // Persist throttled last_active_at (preserving last_seen_at for socket offline-duration checks)
+        const nowMs = Date.now();
+        const lastPinged = lastActivePingCache.get(user.id) || 0;
+        const currentMeta = (user.profiles?.metadata as any) || {};
+        if (user.profiles && typeof prisma.profiles?.update === 'function' && (nowMs - lastPinged >= LAST_ACTIVE_PING_TTL_MS || !currentMeta.last_active_at)) {
+            if (lastActivePingCache.size > 10000) {
+                const oldestKey = lastActivePingCache.keys().next().value;
+                if (oldestKey) lastActivePingCache.delete(oldestKey);
+            }
+            lastActivePingCache.set(user.id, nowMs);
+            const nowIso = new Date(nowMs).toISOString();
+            Promise.resolve(prisma.profiles.update({
+                where: { user_id: user.id },
+                data: {
+                    updated_at: new Date(nowMs),
+                    metadata: {
+                        ...currentMeta,
+                        last_active_at: nowIso,
+                        ...(!currentMeta.last_seen_at ? { last_seen_at: nowIso } : {})
+                    }
+                }
+            })).catch(() => {});
         }
 
         // Non-blocking daily active session ping & automatic Android tester enrollment
@@ -1561,6 +1589,8 @@ router.put('/me', authenticateToken, async (req: any, res) => {
             profile_completed_tracked: Boolean(existingMeta?.profile_completed_tracked || (finalAge && finalGender)),
             age: finalAge || undefined,
             gender: finalGender || undefined,
+            last_seen_at: new Date().toISOString(),
+            last_active_at: new Date().toISOString(),
             timezone: timezone || rawMetadata?.timezone || (location?.timezone || undefined)
         };
 
@@ -1609,6 +1639,7 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                     update: {
                         raw_prompt: resolvedRawPrompt,
                         metadata: newMeta,
+                        updated_at: new Date(),
                         photos: finalPhotos.length > 0 ? finalPhotos : (existingPhotos.length > 0 ? existingPhotos : undefined)
                     }
                 });

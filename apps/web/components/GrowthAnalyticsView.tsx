@@ -21,7 +21,12 @@ import {
     Compass,
     Share2,
     AlertCircle,
-    CheckCircle2
+    CheckCircle2,
+    Search,
+    Layers,
+    Lightbulb,
+    Smartphone,
+    Monitor
 } from 'lucide-react';
 import {
     ResponsiveContainer,
@@ -56,7 +61,11 @@ export default function GrowthAnalyticsView({ initialMetrics }: GrowthAnalyticsV
     const [isMounted, setIsMounted] = useState(false);
     const [range, setRange] = useState<'7d' | '30d' | '90d' | 'all'>('30d');
     const [metrics, setMetrics] = useState<any>(initialMetrics || null);
+    const [featureReport, setFeatureReport] = useState<any>(null);
+    const [featureCategory, setFeatureCategory] = useState<string>('All');
+    const [userSearch, setUserSearch] = useState<string>('');
     const [loading, setLoading] = useState(!initialMetrics);
+    const [featureLoading, setFeatureLoading] = useState(false);
 
     useEffect(() => {
         setIsMounted(true);
@@ -64,6 +73,7 @@ export default function GrowthAnalyticsView({ initialMetrics }: GrowthAnalyticsV
 
     useEffect(() => {
         loadMetrics(range);
+        loadFeatureReport(range, userSearch);
     }, [range]);
 
     const loadMetrics = async (selectedRange: '7d' | '30d' | '90d' | 'all') => {
@@ -77,6 +87,22 @@ export default function GrowthAnalyticsView({ initialMetrics }: GrowthAnalyticsV
             console.error('Failed to load growth metrics', e);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const loadFeatureReport = async (selectedRange: '7d' | '30d' | '90d' | 'all', queryText = '') => {
+        setFeatureLoading(true);
+        try {
+            const qs = new URLSearchParams({ range: selectedRange });
+            if (queryText.trim()) qs.set('userQuery', queryText.trim());
+            const data = await fetchAPI(`/analytics/feature-usage?${qs.toString()}`);
+            if (data && data.success) {
+                setFeatureReport(data);
+            }
+        } catch (e) {
+            console.error('Failed to load feature usage analytics', e);
+        } finally {
+            setFeatureLoading(false);
         }
     };
 
@@ -104,6 +130,20 @@ export default function GrowthAnalyticsView({ initialMetrics }: GrowthAnalyticsV
         value: t.count || 1,
         color: TRAFFIC_COLORS[t.key] || '#64748b',
         percentage: t.percentage || 0
+    }));
+
+    const featureSummary = featureReport?.summary || {};
+    const allFeatures: any[] = Array.isArray(featureReport?.features) ? featureReport.features : [];
+    const improvements: any[] = Array.isArray(featureReport?.improvements) ? featureReport.improvements : [];
+    const engagedUsers: any[] = Array.isArray(featureReport?.engagedUsers) ? featureReport.engagedUsers : [];
+    const featureCategories = ['All', 'Discovery', 'Messaging', 'Live & Video', 'Social & Fun', 'Trust & Profile', 'Monetization'];
+    const filteredFeatures = featureCategory === 'All'
+        ? allFeatures
+        : allFeatures.filter(f => f.category === featureCategory);
+    const topFeatureChartData = allFeatures.slice(0, 10).map((f: any) => ({
+        name: f.label.length > 18 ? `${f.label.slice(0, 16)}…` : f.label,
+        uniqueUsers: f.uniqueUsers || 0,
+        totalEvents: f.totalEvents || 0
     }));
 
     return (
@@ -412,6 +452,311 @@ export default function GrowthAnalyticsView({ initialMetrics }: GrowthAnalyticsV
                                 </div>
                             ))}
                         </div>
+                    </CardContent>
+                </Card>
+            </div>
+
+            {/* 5.5 Feature Activity Tracking & Product Improvement Insights */}
+            <div className="space-y-6 pt-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                            <Layers className="w-5 h-5 text-indigo-500" />
+                            <span>Feature Activity &amp; Where to Improve</span>
+                        </h3>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                            All-user feature adoption across {featureSummary.trackedFeaturesCount || 0} / {featureSummary.totalCatalogFeatures || 22} features ({(featureSummary.totalFeatureEvents || 0).toLocaleString()} tracked actions, {featureSummary.activeUsersInPeriod || 0} active users).
+                        </p>
+                    </div>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => loadFeatureReport(range, userSearch)}
+                        disabled={featureLoading}
+                        className="self-start sm:self-auto text-xs"
+                    >
+                        {featureLoading ? 'Refreshing...' : 'Refresh Feature Stats'}
+                    </Button>
+                </div>
+
+                {/* Actionable Improvement Opportunities */}
+                {improvements.length > 0 && (
+                    <Card className="rounded-3xl border-amber-200/80 dark:border-amber-900/40 bg-gradient-to-br from-amber-50/40 via-white to-indigo-50/30 dark:from-amber-950/15 dark:via-slate-900 dark:to-indigo-950/15 shadow-sm">
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-base font-bold flex items-center gap-2">
+                                <Lightbulb className="w-5 h-5 text-amber-500" />
+                                <span>Priority Improvement Opportunities</span>
+                            </CardTitle>
+                            <CardDescription className="text-xs">
+                                Automatically diagnosed from user adoption, conversion, search zero-results, and feedback signals.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                                {improvements.map((item: any) => {
+                                    const badgeCls =
+                                        item.severity === 'high'
+                                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                                            : item.severity === 'medium'
+                                                ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                                                : item.severity === 'strength'
+                                                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                                                    : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800';
+                                    return (
+                                        <div key={item.id} className="p-4 rounded-2xl bg-white/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 space-y-2 shadow-sm">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                                                    {item.severity === 'strength' ? (
+                                                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                                                    ) : (
+                                                        <AlertCircle className={`w-4 h-4 shrink-0 ${item.severity === 'high' ? 'text-rose-500' : 'text-amber-500'}`} />
+                                                    )}
+                                                    {item.area}
+                                                </span>
+                                                <Badge variant="outline" className={`text-[10px] font-bold ${badgeCls}`}>
+                                                    {item.metric}
+                                                </Badge>
+                                            </div>
+                                            <p className="text-xs text-slate-600 dark:text-slate-300">{item.finding}</p>
+                                            <p className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/40 px-2.5 py-1.5 rounded-xl">
+                                                Action: {item.recommendation}
+                                            </p>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </CardContent>
+                    </Card>
+                )}
+
+                {/* Feature Adoption Chart + Full Feature Usage Table */}
+                <Card className="rounded-3xl border-slate-200 dark:border-slate-800 shadow-sm">
+                    <CardHeader className="space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <CardTitle className="text-base font-bold">Feature Usage &amp; Adoption Across All Users</CardTitle>
+                                <CardDescription className="text-xs">
+                                    Unique active users, total interactions, gender split, Android vs Web split, and top actions per feature.
+                                </CardDescription>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                                {featureCategories.map(cat => (
+                                    <button
+                                        key={cat}
+                                        type="button"
+                                        onClick={() => setFeatureCategory(cat)}
+                                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                                            featureCategory === cat
+                                                ? 'bg-indigo-600 text-white shadow-sm'
+                                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                                        }`}
+                                    >
+                                        {cat}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {isMounted && topFeatureChartData.length > 0 && (
+                            <div className="h-[230px] w-full pt-2">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={topFeatureChartData} margin={{ top: 5, right: 10, left: -15, bottom: 25 }}>
+                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                                        <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} angle={-18} textAnchor="end" />
+                                        <YAxis tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
+                                        <Tooltip
+                                            contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', color: '#fff', fontSize: '12px' }}
+                                        />
+                                        <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }} />
+                                        <Bar dataKey="uniqueUsers" name="Unique Users" fill="#6366f1" radius={[6, 6, 0, 0]} />
+                                        <Bar dataKey="totalEvents" name="Total Actions" fill="#ec4899" radius={[6, 6, 0, 0]} />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        )}
+                    </CardHeader>
+                    <CardContent>
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                                <thead>
+                                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-400">
+                                        <th className="py-2.5 pr-3">Feature</th>
+                                        <th className="py-2.5 px-2">Category</th>
+                                        <th className="py-2.5 px-2 text-right">Users</th>
+                                        <th className="py-2.5 px-2 text-right">Adoption</th>
+                                        <th className="py-2.5 px-2 text-right">Events</th>
+                                        <th className="py-2.5 px-2">Gender (F/M)</th>
+                                        <th className="py-2.5 px-2">Platform (App/Web)</th>
+                                        <th className="py-2.5 px-2">Top Actions</th>
+                                        <th className="py-2.5 pl-2">Health</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                                    {filteredFeatures.map((f: any) => {
+                                        const healthCls =
+                                            f.healthStatus === 'Strong'
+                                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                                : f.healthStatus === 'Moderate'
+                                                    ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                                                    : f.healthStatus === 'Underused'
+                                                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                                                        : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400';
+                                        return (
+                                            <tr key={f.key} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                                                <td className="py-3 pr-3">
+                                                    <p className="font-bold text-slate-900 dark:text-white">{f.label}</p>
+                                                    <p className="text-[10px] text-slate-400 line-clamp-1">{f.description}</p>
+                                                </td>
+                                                <td className="py-3 px-2">
+                                                    <Badge variant="outline" className="text-[10px]">{f.category}</Badge>
+                                                </td>
+                                                <td className="py-3 px-2 text-right font-extrabold text-slate-900 dark:text-white">
+                                                    {(f.uniqueUsers || 0).toLocaleString()}
+                                                </td>
+                                                <td className="py-3 px-2 text-right font-bold text-indigo-600 dark:text-indigo-400">
+                                                    {f.adoptionRate || 0}%
+                                                </td>
+                                                <td className="py-3 px-2 text-right text-slate-600 dark:text-slate-300 font-semibold">
+                                                    {(f.totalEvents || 0).toLocaleString()}
+                                                </td>
+                                                <td className="py-3 px-2 whitespace-nowrap text-[11px]">
+                                                    <span className="text-pink-600 dark:text-pink-400 font-semibold">{f.femaleUsers || 0}F</span>
+                                                    <span className="text-slate-400 mx-1">/</span>
+                                                    <span className="text-indigo-600 dark:text-indigo-400 font-semibold">{f.maleUsers || 0}M</span>
+                                                </td>
+                                                <td className="py-3 px-2 whitespace-nowrap text-[11px]">
+                                                    <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400 font-semibold">
+                                                        <Smartphone className="w-3 h-3" /> {f.androidUsers || 0}
+                                                    </span>
+                                                    <span className="text-slate-400 mx-1">/</span>
+                                                    <span className="inline-flex items-center gap-0.5 text-slate-600 dark:text-slate-300 font-semibold">
+                                                        <Monitor className="w-3 h-3" /> {f.webUsers || 0}
+                                                    </span>
+                                                </td>
+                                                <td className="py-3 px-2 max-w-[200px]">
+                                                    {Array.isArray(f.topActions) && f.topActions.length > 0 ? (
+                                                        <div className="flex flex-wrap gap-1">
+                                                            {f.topActions.slice(0, 3).map((a: any) => (
+                                                                <span key={a.action} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                                                    {a.action.replace(/_/g, ' ')} ({a.count})
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-[10px] text-slate-400">—</span>
+                                                    )}
+                                                </td>
+                                                <td className="py-3 pl-2">
+                                                    <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${healthCls}`}>
+                                                        {f.healthStatus}
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                {/* Per-User Feature Activity Explorer */}
+                <Card className="rounded-3xl border-slate-200 dark:border-slate-800 shadow-sm">
+                    <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <CardTitle className="text-base font-bold flex items-center gap-2">
+                                <Users className="w-4 h-4 text-indigo-500" />
+                                <span>Per-User Feature Activity Explorer</span>
+                            </CardTitle>
+                            <CardDescription className="text-xs">
+                                Inspect which features individual users are engaging with (search any user by name or email).
+                            </CardDescription>
+                        </div>
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                loadFeatureReport(range, userSearch);
+                            }}
+                            className="flex items-center gap-2"
+                        >
+                            <div className="relative">
+                                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                <input
+                                    type="text"
+                                    value={userSearch}
+                                    onChange={(e) => setUserSearch(e.target.value)}
+                                    placeholder="Name or email..."
+                                    className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                            </div>
+                            <Button type="submit" size="sm" variant="secondary" className="text-xs">
+                                Search
+                            </Button>
+                        </form>
+                    </CardHeader>
+                    <CardContent>
+                        {engagedUsers.length === 0 ? (
+                            <div className="text-center py-8 text-xs text-slate-400">
+                                No per-user feature events recorded in this time window yet. Activity populates automatically as users browse features.
+                            </div>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left text-xs">
+                                    <thead>
+                                        <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-400">
+                                            <th className="py-2 pr-3">User</th>
+                                            <th className="py-2 px-2">Gender</th>
+                                            <th className="py-2 px-2 text-right">Features</th>
+                                            <th className="py-2 px-2 text-right">Actions</th>
+                                            <th className="py-2 px-2">Platform</th>
+                                            <th className="py-2 px-2">Features Used</th>
+                                            <th className="py-2 pl-2">Last Active</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                                        {engagedUsers.map((u: any) => (
+                                            <tr key={u.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                                                <td className="py-2.5 pr-3">
+                                                    <p className="font-bold text-slate-900 dark:text-white">{u.name}</p>
+                                                    <p className="text-[10px] text-slate-400">{u.email || u.id}</p>
+                                                </td>
+                                                <td className="py-2.5 px-2 text-[11px] text-slate-600 dark:text-slate-300">
+                                                    {u.gender || '—'}
+                                                </td>
+                                                <td className="py-2.5 px-2 text-right font-extrabold text-indigo-600 dark:text-indigo-400">
+                                                    {u.distinctFeatures} / {featureSummary.totalCatalogFeatures || 22}
+                                                </td>
+                                                <td className="py-2.5 px-2 text-right font-bold text-slate-800 dark:text-slate-200">
+                                                    {u.totalActions}
+                                                </td>
+                                                <td className="py-2.5 px-2">
+                                                    <Badge variant="outline" className="text-[10px]">
+                                                        {u.usedAndroid ? 'Android + Web' : 'Web'}
+                                                    </Badge>
+                                                </td>
+                                                <td className="py-2.5 px-2 max-w-[320px]">
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {(u.featuresUsed || []).slice(0, 6).map((label: string) => (
+                                                            <span key={label} className="text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-medium">
+                                                                {label}
+                                                            </span>
+                                                        ))}
+                                                        {(u.featuresUsed || []).length > 6 && (
+                                                            <span className="text-[10px] text-slate-400">
+                                                                +{u.featuresUsed.length - 6} more
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td className="py-2.5 pl-2 text-[11px] text-slate-400 whitespace-nowrap">
+                                                    {u.lastActiveAt ? new Date(u.lastActiveAt).toLocaleString() : '—'}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </CardContent>
                 </Card>
             </div>

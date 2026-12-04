@@ -18,6 +18,7 @@ interface TrackEventPayload {
 
 // Memory cache to prevent duplicate events within the same page session
 const sentEventsCache = new Set<string>();
+const featureThrottleCache = new Map<string, number>();
 
 /**
  * Extracts and persists UTM parameters in sessionStorage.
@@ -106,9 +107,15 @@ export async function trackEvent(
         };
 
         const apiUrl = getApiUrl();
+        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+        }
         fetch(`${apiUrl}/analytics/track`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
+            credentials: 'include',
             body: JSON.stringify(payload),
             keepalive: true
         }).catch(() => {});
@@ -157,6 +164,36 @@ export const growthTracker = {
         trackEvent('user_active', {
             user_id: resolvedUserId,
             metadata: { platform, source, ist_date: istDate }
+        });
+    },
+
+    trackFeature: (
+        feature: string,
+        action: string = 'open',
+        metadata: Record<string, any> = {},
+        throttleMs: number = 60_000
+    ) => {
+        if (typeof window === 'undefined' || !feature) return;
+        const cleanFeature = feature.trim().toLowerCase();
+        const cleanAction = (action || 'open').trim().toLowerCase();
+        const cacheKey = `${cleanFeature}:${cleanAction}`;
+        const now = Date.now();
+        const lastSent = featureThrottleCache.get(cacheKey);
+        if (throttleMs > 0 && lastSent && (now - lastSent) < throttleMs) {
+            return;
+        }
+        if (featureThrottleCache.size > 500) {
+            featureThrottleCache.clear();
+        }
+        featureThrottleCache.set(cacheKey, now);
+
+        trackEvent(`feature:${cleanFeature}`, {
+            metadata: {
+                feature: cleanFeature,
+                action: cleanAction,
+                throttleMs,
+                ...metadata
+            }
         });
     }
 };

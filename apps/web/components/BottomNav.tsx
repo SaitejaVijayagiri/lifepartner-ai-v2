@@ -60,14 +60,17 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, r
     };
 
     return (
-        <div className="fixed bottom-0 left-0 right-0 z-[1000] pb-[max(0.875rem,calc(env(safe-area-inset-bottom,0px)+0.625rem))] sm:pb-6 px-2.5 sm:px-4 lg:hidden transform-gpu pl-[max(0.625rem,calc(env(safe-area-inset-left,0px)+0.625rem))] pr-[max(0.625rem,calc(env(safe-area-inset-right,0px)+0.625rem))]">
-            <div className="relative flex justify-center">
+        <nav
+            aria-label="Mobile Navigation"
+            className="fixed bottom-0 left-0 right-0 z-[1000] lg:hidden w-full bg-white/95 dark:bg-gray-950/95 backdrop-blur-xl border-t border-gray-200/80 dark:border-gray-800/80 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.35)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] select-none"
+        >
+            <div className="relative w-full max-w-lg mx-auto">
 
                 {/* ─── More Popup (renders ABOVE the nav bar) ─── */}
                 {showMore && (
                     <div
                         ref={moreRef}
-                        className="absolute bottom-full mb-3 right-2 sm:right-3 w-52 bg-white dark:bg-gray-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-800 overflow-hidden animate-in slide-in-from-bottom-4 fade-in duration-200"
+                        className="absolute bottom-full mb-2 right-2 sm:right-3 w-52 bg-white dark:bg-gray-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-800 overflow-hidden animate-in slide-in-from-bottom-4 fade-in duration-200"
                         style={{ zIndex: 1001 }}
                     >
                         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-800">
@@ -103,8 +106,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, r
                     </div>
                 )}
 
-                {/* ─── Main Nav Bar ─── */}
-                <div className="bg-white/90 dark:bg-gray-900/90 backdrop-blur-2xl rounded-3xl shadow-2xl shadow-black/10 border border-gray-100/50 dark:border-gray-800/50 flex justify-between items-center px-1.5 sm:px-2 py-1.5 sm:py-2 w-full max-w-md">
+                {/* ─── Main Nav Bar (Instagram-style Edge-to-Edge Docked) ─── */}
+                <div className="flex justify-around items-center w-full h-14 px-2">
                     {primaryItems.map((item) => {
                         const isActive = activeTab === item.id;
                         return (
@@ -114,42 +117,37 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, r
                                     setShowMore(false);
                                     setActiveTab(item.id);
                                 }}
-                                className="relative flex-1 flex flex-col items-center justify-center py-1 group min-w-0"
+                                className="relative flex-1 h-full flex flex-col items-center justify-center gap-0.5 group min-w-0 active:scale-95 transition-transform"
                             >
                                 {isActive && (
-                                    <div className={`absolute inset-x-0.5 inset-y-0.5 sm:inset-x-1 sm:inset-y-1 bg-gradient-to-r ${item.gradient} rounded-xl opacity-10`} />
+                                    <span className={`absolute top-0 w-7 h-0.5 rounded-b-full bg-gradient-to-r ${item.gradient}`} />
                                 )}
 
                                 <div className={`
-                                    relative p-1.5 sm:p-2 rounded-xl transition-all duration-200
+                                    relative p-1 rounded-lg transition-colors duration-150
                                     ${isActive
-                                        ? `bg-gradient-to-r ${item.gradient} text-white shadow-md scale-105 sm:scale-110`
-                                        : 'text-gray-400 dark:text-gray-500 group-active:bg-gray-100 dark:group-active:bg-gray-800'
+                                        ? `bg-gradient-to-r ${item.gradient} text-white shadow-sm`
+                                        : 'text-gray-500 dark:text-gray-400 group-active:bg-gray-100 dark:group-active:bg-gray-800'
                                     }
                                 `}>
                                     <item.icon
-                                        size={18}
-                                        strokeWidth={isActive ? 2.5 : 2}
+                                        size={20}
+                                        strokeWidth={isActive ? 2.4 : 1.9}
                                         fill={isActive ? 'currentColor' : 'none'}
-                                        className="sm:w-5 sm:h-5"
                                     />
                                     {item.badge && item.badge > 0 ? (
-                                        <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full bg-red-500 text-[8px] sm:text-[9px] font-bold text-white ring-2 ring-white dark:ring-gray-900">
+                                        <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-500 text-[8px] font-bold text-white ring-2 ring-white dark:ring-gray-950">
                                             {item.badge > 9 ? '9+' : item.badge}
                                         </span>
                                     ) : null}
                                 </div>
 
-                                <span className={`mt-0.5 sm:mt-1 text-[9px] sm:text-[10px] font-bold leading-tight truncate max-w-[50px] sm:max-w-none transition-colors ${isActive ? 'text-gray-800 dark:text-gray-200' : 'text-gray-400 dark:text-gray-500'}`}>
+                                <span className={`text-[10px] leading-none truncate max-w-[54px] sm:max-w-none transition-colors ${isActive ? 'font-bold text-gray-900 dark:text-white' : 'font-medium text-gray-500 dark:text-gray-400'}`}>
                                     {item.label}
                                     {'fullLabel' in item && item.fullLabel && (
                                         <span className="hidden sm:inline"> {item.fullLabel}</span>
                                     )}
                                 </span>
-
-                                {isActive && (
-                                    <div className={`absolute -bottom-0.5 w-1 h-1 rounded-full bg-gradient-to-r ${item.gradient}`} />
-                                )}
                             </button>
                         );
                     })}
@@ -158,31 +156,31 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, r
                     <button
                         ref={moreButtonRef}
                         onClick={() => setShowMore(prev => !prev)}
-                        className="relative flex-1 flex flex-col items-center justify-center py-1 group min-w-0"
+                        className="relative flex-1 h-full flex flex-col items-center justify-center gap-0.5 group min-w-0 active:scale-95 transition-transform"
                     >
                         {(showMore || isMoreActive) && (
-                            <div className="absolute inset-x-0.5 inset-y-0.5 sm:inset-x-1 sm:inset-y-1 bg-gray-200 dark:bg-gray-700 rounded-xl opacity-40" />
+                            <span className="absolute top-0 w-7 h-0.5 rounded-b-full bg-gray-800 dark:bg-gray-200" />
                         )}
                         <div className={`
-                            relative p-1.5 sm:p-2 rounded-xl transition-all duration-200
+                            relative p-1 rounded-lg transition-colors duration-150
                             ${showMore || isMoreActive
-                                ? 'bg-gray-700 dark:bg-gray-600 text-white shadow-md scale-105 sm:scale-110'
-                                : 'text-gray-400 dark:text-gray-500 group-active:bg-gray-100 dark:group-active:bg-gray-800'
+                                ? 'bg-gray-800 dark:bg-gray-700 text-white shadow-sm'
+                                : 'text-gray-500 dark:text-gray-400 group-active:bg-gray-100 dark:group-active:bg-gray-800'
                             }
                         `}>
-                            <MoreHorizontal size={18} strokeWidth={2} className="sm:w-5 sm:h-5" />
+                            <MoreHorizontal size={20} strokeWidth={2} />
                             {moreBadge > 0 && !showMore ? (
-                                <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full bg-red-500 text-[8px] sm:text-[9px] font-bold text-white ring-2 ring-white dark:ring-gray-900">
+                                <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-500 text-[8px] font-bold text-white ring-2 ring-white dark:ring-gray-950">
                                     {moreBadge > 9 ? '9+' : moreBadge}
                                 </span>
                             ) : null}
                         </div>
-                        <span className={`mt-0.5 sm:mt-1 text-[9px] sm:text-[10px] font-bold leading-tight ${showMore || isMoreActive ? 'text-gray-800 dark:text-gray-200' : 'text-gray-400 dark:text-gray-500'}`}>
+                        <span className={`text-[10px] leading-none ${showMore || isMoreActive ? 'font-bold text-gray-900 dark:text-white' : 'font-medium text-gray-500 dark:text-gray-400'}`}>
                             More
                         </span>
                     </button>
                 </div>
             </div>
-        </div>
+        </nav>
     );
 };

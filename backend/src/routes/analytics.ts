@@ -1,8 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
-import { authenticateToken } from '../middleware/auth';
+import { authenticateToken, authenticateOptional } from '../middleware/auth';
 import { adminAuth } from '../middleware/adminAuth';
 import { trackGrowthEvent, getGrowthMetrics, parseTrafficSource, normalizeCountryCode, detectRequestPlatform } from '../services/growthAnalytics';
+import { getFeatureAnalytics, normalizeFeatureKey, trackFeatureActivity } from '../services/featureAnalytics';
 
 const router = Router();
 
@@ -66,7 +67,7 @@ ensureAppFeedbackTable().catch(console.error);
  * POST /api/analytics/event
  * Log telemetry events (e.g. image_load_failure, match_swipe, drop_off_detected)
  */
-router.post('/event', async (req: Request, res: Response) => {
+router.post('/event', authenticateOptional, async (req: any, res: Response) => {
     try {
         const { event_type, page, metadata, session_id, user_id } = req.body;
 
@@ -74,11 +75,13 @@ router.post('/event', async (req: Request, res: Response) => {
             return res.status(400).json({ error: 'event_type is required' });
         }
 
+        const resolvedUserId = req.user?.userId || (typeof user_id === 'string' && UUID_REGEX.test(user_id.trim()) ? user_id.trim() : null);
+
         const event: TelemetryEvent = {
             id: `evt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
             event_type,
             page: page || 'unknown',
-            user_id: user_id || null,
+            user_id: resolvedUserId || undefined,
             session_id: session_id || null,
             metadata: metadata || {},
             created_at: new Date().toISOString()
@@ -91,6 +94,19 @@ router.post('/event', async (req: Request, res: Response) => {
 
         if (event_type === 'image_load_failure') {
             console.warn(`[Analytics] ⚠️ Image load failure reported on ${event.page}:`, metadata?.url || metadata);
+        }
+
+        if (event_type === 'drop_off_detected' || event_type === 'image_load_failure') {
+            trackGrowthEvent(event_type, {
+                userId: resolvedUserId,
+                sessionId: session_id || null,
+                country: detectCountry(req, req.body),
+                metadata: {
+                    page: event.page,
+                    platform: detectRequestPlatform(req),
+                    ...(metadata && typeof metadata === 'object' ? metadata : {})
+                }
+            }).catch(() => {});
         }
 
         return res.status(200).json({ success: true, event_id: event.id });
@@ -558,7 +574,7 @@ router.get('/email-stats', authenticateToken, adminAuth, async (req: Request, re
  * POST /api/analytics/track
  * Records high-priority growth funnel events (landing_visit, registration_started, etc.)
  */
-router.post('/track', async (req: Request, res: Response) => {
+router.post('/track', authenticateOptional, async (req: any, res: Response) => {
     try {
         const { event_name, user_id, session_id, referrer, utm_source, utm_medium, country, gender, metadata, platform } = req.body;
 
@@ -569,10 +585,29 @@ router.post('/track', async (req: Request, res: Response) => {
         const detectedCountry = country || detectCountry(req, req.body);
         const trafficSource = parseTrafficSource(referrer, utm_source, utm_medium);
         const resolvedPlatform = detectRequestPlatform(req, platform || metadata?.platform);
-        const validUserId = typeof user_id === 'string' && UUID_REGEX.test(user_id.trim()) ? user_id.trim() : null;
+        const bodyUserId = typeof user_id === 'string' && UUID_REGEX.test(user_id.trim()) ? user_id.trim() : null;
+        const resolvedUserId = req.user?.userId || bodyUserId;
+
+        const featureKey = normalizeFeatureKey(event_name === 'feature_used' ? metadata?.feature : event_name);
+        if (featureKey) {
+            const clientThrottle = typeof metadata?.throttleMs === 'number' && Number.isFinite(metadata.throttleMs)
+                ? Math.max(0, Math.min(metadata.throttleMs, 24 * 60 * 60 * 1000))
+                : 60_000;
+            await trackFeatureActivity(featureKey, {
+                userId: resolvedUserId,
+                action: typeof metadata?.action === 'string' ? metadata.action : 'use',
+                platform: resolvedPlatform,
+                gender: gender || null,
+                country: detectedCountry,
+                sessionId: session_id || null,
+                metadata: metadata && typeof metadata === 'object' ? metadata : undefined,
+                throttleMs: clientThrottle
+            });
+            return res.status(200).json({ success: true });
+        }
 
         await trackGrowthEvent(event_name as any, {
-            userId: validUserId,
+            userId: resolvedUserId,
             sessionId: session_id || null,
             trafficSource,
             country: detectedCountry,
@@ -586,6 +621,24 @@ router.post('/track', async (req: Request, res: Response) => {
         return res.status(200).json({ success: true });
     } catch (err: any) {
         return res.status(200).json({ success: false, error: err.message });
+    }
+});
+
+/**
+ * GET /api/analytics/feature-usage
+ * Returns per-feature adoption, unique users, platform/gender breakdown, engaged user search, and improvement insights.
+ */
+router.get('/feature-usage', authenticateToken, adminAuth, async (req: Request, res: Response) => {
+    try {
+        const rawRange = String(req.query.range || '30d');
+        const range: '7d' | '30d' | '90d' | 'all' =
+            rawRange === '7d' || rawRange === '90d' || rawRange === 'all' ? rawRange : '30d';
+        const userQuery = typeof req.query.userQuery === 'string' ? req.query.userQuery.slice(0, 100) : undefined;
+        const data = await getFeatureAnalytics(range, userQuery);
+        return res.status(200).json(data);
+    } catch (err: any) {
+        console.error('[Analytics] Error fetching feature usage:', err);
+        return res.status(500).json({ error: 'Failed to fetch feature usage analytics', message: err.message });
     }
 });
 

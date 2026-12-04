@@ -23,6 +23,7 @@ import SpeedDatingLobby from '@/components/SpeedDatingLobby';
 import SpeedDateFeedbackModal from '@/components/SpeedDateFeedbackModal';
 import AppExperienceFeedback from '@/components/AppExperienceFeedback';
 import { fetchAPI } from '@/lib/api';
+import { growthTracker } from '@/lib/growthTracker';
 
 // Direct imports for primary dashboard tabs for 0ms instantaneous tab switching
 import HomeTab from '@/components/dashboard/HomeTab';
@@ -976,7 +977,39 @@ function DashboardContent() {
             fetchRequests();
         }
         if (activeTab === 'map' && mapProfiles.length === 0) fetchMapProfiles();
+
+        const tabFeatureMap: Record<string, string> = {
+            map: 'nearby_map',
+            events: 'meetups',
+            community: 'verified_lounge',
+            live_events: 'speed_dating',
+            refer: 'referrals',
+            matches: 'ai_search',
+            connections: 'chat_messaging',
+            requests: 'match_request',
+            profile: 'profile_growth'
+        };
+        const mappedFeature = tabFeatureMap[activeTab];
+        if (mappedFeature) {
+            growthTracker.trackFeature(mappedFeature, `visit_${activeTab}_tab`, {}, 10 * 60_000);
+        }
     }, [activeTab]);
+
+    useEffect(() => {
+        if (selectedKundli) growthTracker.trackFeature('kundli_astrology', 'open_kundli_modal', {}, 60_000);
+    }, [selectedKundli]);
+
+    useEffect(() => {
+        if (showFilterModal) growthTracker.trackFeature('ai_search', 'open_filter_modal', {}, 120_000);
+    }, [showFilterModal]);
+
+    useEffect(() => {
+        if (showCoinStore) growthTracker.trackFeature('monetization', 'open_coin_store', {}, 120_000);
+    }, [showCoinStore]);
+
+    useEffect(() => {
+        if (showSpeedDatingLobby) growthTracker.trackFeature('blind_chat', 'open_speed_dating_lobby', {}, 120_000);
+    }, [showSpeedDatingLobby]);
 
     const fetchMapProfiles = async () => {
         try {
@@ -1732,8 +1765,8 @@ function DashboardContent() {
                 {/* Main Feed Column */}
                 <div className={`flex-1 min-w-0 flex flex-col ${
                     activeTab === 'map' ? 'pb-0 h-full' :
-                    activeTab === 'community' ? 'pb-20 sm:pb-4 h-[calc(100dvh-80px)] sm:h-[calc(100vh-95px)]' :
-                    'pb-28 sm:pb-24'
+                    activeTab === 'community' ? 'pb-16 sm:pb-4 h-[calc(100dvh-80px)] sm:h-[calc(100vh-95px)]' :
+                    'pb-20 sm:pb-20'
                 }`}>
                     <div className={activeTab === 'home' ? 'block' : 'hidden'}>
                         {visitedTabs.has('home') && (
@@ -2553,7 +2586,7 @@ function DashboardContent() {
                 </div>
             )}
 
-            {/* Mobile Bottom Navigation - Premium Floating */}
+            {/* Mobile Bottom Navigation - Docked Edge-to-Edge */}
             <div className="lg:hidden block">
                 <BottomNav
                     activeTab={activeTab}

@@ -3,6 +3,7 @@ import express from 'express';
 import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
 import { sanitizePhotoUrl, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, getConnectedUserIdSet, areUsersConnected } from '../utils/photoUrl';
+import { trackFeatureActivity } from '../services/featureAnalytics';
 
 const router = express.Router();
 
@@ -119,6 +120,9 @@ router.post('/log', authenticateToken, async (req: any, res) => {
             }
         });
 
+        const callFeature = isSpeedDateCall ? 'speed_dating' : 'audio_video_calls';
+        const callAction = `${String(type || 'video').toLowerCase()}_${String(status || 'completed').toLowerCase()}`;
+        trackFeatureActivity(callFeature, { userId: callerId, req, action: callAction, throttleMs: 10_000 }).catch(() => {});
         res.json({ success: true });
     } catch (e) {
         console.error(e);
@@ -225,6 +229,8 @@ router.post('/buzz', authenticateToken, async (req: any, res) => {
                 url: `/chat/${callerId}`
             }
         ).catch(() => {});
+
+        trackFeatureActivity('audio_video_calls', { userId: callerId, req, action: `buzz_${String(type || 'video').toLowerCase()}`, throttleMs: 10_000 }).catch(() => {});
 
         // 3. Socket broadcast if receiver has any active connection
         try {

@@ -6,6 +6,7 @@ import axios from 'axios';
 import { guruResponse, FALLBACK_RESPONSES, personalize, pickRandom } from '../services/guruEngine';
 import { AIMatchEngine } from '../services/aiMatchEngine';
 import { callGeminiGenerate, isGeminiConfigured } from '../utils/geminiClient';
+import { trackFeatureActivity } from '../services/featureAnalytics';
 
 const router = express.Router();
 
@@ -173,6 +174,7 @@ Return JSON ONLY: { "suggestions": ["msg1", "msg2", "msg3"] }`,
             finalSuggestions = shuffled.slice(0, 3);
         }
 
+        trackFeatureActivity('love_guru', { userId, req, action: 'icebreaker', throttleMs: 10_000 }).catch(() => {});
         res.json({
             suggestions: finalSuggestions,
             targetName: firstName,
@@ -244,6 +246,7 @@ router.post('/chat', authenticateToken, async (req: any, res) => {
             reply = personalize(pickRandom(FALLBACK_RESPONSES), name);
         }
 
+        trackFeatureActivity('love_guru', { userId, req, action: 'love_guru_chat', throttleMs: 10_000 }).catch(() => {});
         res.json({ reply });
 
     } catch (error: any) {
@@ -387,6 +390,7 @@ DO NOT use markdown wrappers like \`\`\`json around the output. Only return raw 
             score: typeof parsed.score === 'string' ? parseInt(parsed.score, 10) || 5 : (parsed.score || 5)
         };
 
+        trackFeatureActivity('love_guru', { userId, req, action: 'profile_roast', throttleMs: 10_000 }).catch(() => {});
         res.json(result);
 
     } catch (error: any) {
@@ -498,6 +502,7 @@ IMPORTANT: 'score' MUST be an integer between 0 and 100. DO NOT use markdown wra
         const engineAnalysis = AIMatchEngine.computeMatch(userA, userB);
 
         if (!compatibilityText) {
+             trackFeatureActivity('ai_spotlight', { userId, req, action: 'compatibility_analysis', throttleMs: 30_000 }).catch(() => {});
              return res.json({
                  score: engineAnalysis.score,
                  dimensions: engineAnalysis.dimensions,
@@ -514,6 +519,7 @@ IMPORTANT: 'score' MUST be an integer between 0 and 100. DO NOT use markdown wra
         const cleanedText = compatibilityText.replace(/```json/g, '').replace(/```/g, '').trim();
         const parsed = JSON.parse(cleanedText);
         
+        trackFeatureActivity('ai_spotlight', { userId, req, action: 'compatibility_analysis', throttleMs: 30_000 }).catch(() => {});
         res.json({
             ...parsed,
             score: typeof parsed.score === 'string' ? parseInt(parsed.score, 10) || engineAnalysis.score : (parsed.score || engineAnalysis.score),

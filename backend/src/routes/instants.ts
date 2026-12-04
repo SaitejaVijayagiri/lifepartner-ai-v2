@@ -7,6 +7,7 @@ import { deleteFromCloudinary } from '../services/cloudinaryStorage';
 import { isR2Configured, uploadBase64ToR2, deleteFromR2 } from '../services/r2Storage';
 import { getIO } from '../socket';
 import { sanitizePhotoUrl, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, getConnectedUserIdSet, getBlockedUserIdSet, areUsersConnected } from '../utils/photoUrl';
+import { trackFeatureActivity } from '../services/featureAnalytics';
 
 const router = express.Router();
 
@@ -172,6 +173,7 @@ router.post('/', authenticateToken, memoryUpload.single('file'), async (req: any
             }
         }
 
+        trackFeatureActivity('instants', { userId, req, action: 'create_instant', throttleMs: 5_000 }).catch(() => {});
         return res.json({
             success: true,
             instant: createdInstant
@@ -470,6 +472,7 @@ router.post('/:id/view', authenticateToken, async (req: any, res) => {
             }
         }
 
+        trackFeatureActivity('instants', { userId, req, action: 'view_instant', throttleMs: 10_000 }).catch(() => {});
         return res.json({
             success: true,
             instant: {

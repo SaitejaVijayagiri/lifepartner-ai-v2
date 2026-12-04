@@ -4,6 +4,7 @@ import { prisma } from '../prisma';
 import { getIO, isUserOnline } from '../socket'; // Import socket getter
 import { authenticateToken } from '../middleware/auth';
 import { trackGrowthEvent } from '../services/growthAnalytics';
+import { trackFeatureActivity } from '../services/featureAnalytics';
 import { upsertBetaTesters } from '../services/betaTesters';
 import { sanitizePhotoUrl, extractPhotosList, hasValidPhoto, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, areUsersConnected, getBlockedUserIdSet } from '../utils/photoUrl';
 import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
@@ -906,6 +907,7 @@ router.post('/interest', authenticateToken, async (req: any, res) => {
             }
         }
 
+        trackFeatureActivity('match_request', { userId, req, action: 'send_interest', throttleMs: 10_000 }).catch(() => {});
         res.json({ success: true });
 
         // Bust the match cache for BOTH users so next fetch returns updated status
@@ -1169,6 +1171,7 @@ router.post('/direct', authenticateToken, async (req: any, res) => {
         invalidateUserMatchCache(userId);
         invalidateUserMatchCache(toUserId);
 
+        trackFeatureActivity('chat_messaging', { userId, req, action: cleanText.startsWith('[STORY_REPLY:') ? 'story_reply_dm' : 'direct_message', throttleMs: 10_000 }).catch(() => {});
         res.json({ success: true, remaining });
 
     } catch (e) {
@@ -1375,6 +1378,7 @@ router.post('/requests/:interactionId/accept', authenticateToken, async (req: an
             }
         } catch (_) {}
 
+        trackFeatureActivity('match_request', { userId: req.user.userId, req, action: 'accept_request', throttleMs: 10_000 }).catch(() => {});
         res.json({ 
             success: true, 
             connected: true, 
@@ -1749,6 +1753,7 @@ router.post('/like', authenticateToken, async (req: any, res) => {
             console.error("Failed to notify profile like:", notifErr);
         }
 
+        trackFeatureActivity('match_request', { userId, req, action: 'like_profile', throttleMs: 10_000 }).catch(() => {});
         res.json({ success: true, message: "Profile Liked!" });
     } catch (e) {
         console.error("Like Error", e);

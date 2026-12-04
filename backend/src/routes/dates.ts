@@ -2,6 +2,7 @@ import express from 'express';
 import { prisma } from '../prisma';
 import { authenticateToken, authenticateOptional } from '../middleware/auth';
 import { sanitizePhotoUrl, isPhotoPrivacyShieldEnabled, getConnectedUserIdSet, getBlockedUserIdSet, areUsersConnected } from '../utils/photoUrl';
+import { trackFeatureActivity } from '../services/featureAnalytics';
 
 const router = express.Router();
 
@@ -107,6 +108,7 @@ router.post('/propose', authenticateToken, async (req: any, res) => {
             });
         } catch (err) {}
 
+        trackFeatureActivity('speed_dating', { userId: senderId, req, action: 'propose_date', throttleMs: 10_000 }).catch(() => {});
         res.json({ success: true, date: newDate[0] });
     } catch (e: any) {
         console.error('Propose Date Error', e);
@@ -648,6 +650,7 @@ router.post('/events/create', authenticateToken, async (req: any, res) => {
 
         console.log(`[Live Event] ${status === 'upcoming' ? '📅 Scheduled' : '🔴 Live'} Speed Dating Hosted by ${newEvent.host_name}: "${newEvent.title}"`);
 
+        trackFeatureActivity('speed_dating', { userId, req, action: status === 'upcoming' ? 'schedule_live_room' : 'host_live_room', throttleMs: 10_000 }).catch(() => {});
         return res.status(201).json({
             success: true,
             event: { ...newEvent, isBlurred: false },
@@ -790,6 +793,7 @@ router.post('/events/join', authenticateToken, async (req: any, res) => {
         const isConnected = targetEvent.host_id === userId || await areUsersConnected(prisma, userId, targetEvent.host_id);
         const isBlurred = targetEvent.host_photo_privacy === 'blurred_until_accept' && !isConnected;
 
+        trackFeatureActivity('speed_dating', { userId, req, action: 'join_live_room', throttleMs: 10_000 }).catch(() => {});
         return res.json({
             success: true,
             event: {

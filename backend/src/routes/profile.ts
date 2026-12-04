@@ -27,6 +27,7 @@ const astrologyService = new AstrologyService();
 import { upload } from '../middleware/upload';
 import { authenticateToken, authenticateOptional } from '../middleware/auth';
 import { trackGrowthEvent, detectRequestPlatform, recordDailyUserActive } from '../services/growthAnalytics';
+import { trackFeatureActivity } from '../services/featureAnalytics';
 import { autoEnrollAndroidTester } from '../services/betaTesters';
 import { ImageOptimizer } from '../services/imageOptimizer';
 import { sanitizePhotoUrl, extractPhotosList, hasValidPhoto, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, redactStoriesIfBlurred, getBlockedUserIdSet, getConnectedUserIdSet, areUsersConnected, resolveMatchStatus } from '../utils/photoUrl';
@@ -994,6 +995,7 @@ router.get('/referrals', authenticateToken, async (req: any, res) => {
             })
         ]);
 
+        trackFeatureActivity('referrals', { userId, req, action: 'view_referrals', throttleMs: 15 * 60_000 }).catch(() => {});
         res.json({
             referralCode: user.referral_code,
             totalReferrals,
@@ -1838,6 +1840,13 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                 : false;
             const profileData = formatFullProfile(updatedUser, updatedUser?.profiles, isIdVerified);
 
+            trackFeatureActivity('profile_growth', {
+                userId,
+                req,
+                action: isDraftSave ? 'save_draft' : 'update_profile',
+                throttleMs: 5 * 60_000
+            }).catch(() => {});
+
             res.json({
                 success: true,
                 message: "Profile saved",
@@ -1928,6 +1937,13 @@ router.post('/live-location', authenticateToken, async (req: any, res) => {
         }
 
         try { require('./matches').matchCache.deletePrefix(`${userId}_`); } catch (_) {}
+
+        trackFeatureActivity('nearby_map', {
+            userId,
+            req,
+            action: enabled ? 'enable_live_location' : 'disable_live_location',
+            throttleMs: 30_000
+        }).catch(() => {});
 
         res.json({
             success: true,
@@ -2306,6 +2322,7 @@ router.post('/stories', authenticateToken, (req, res, next) => {
             console.error("Failed to trigger story notification:", storyNotifErr);
         }
 
+        trackFeatureActivity('stories', { userId, req, action: 'create_story', throttleMs: 10_000 }).catch(() => {});
         res.json({ success: true, story: newStory });
 
     } catch (e: any) {
@@ -2639,6 +2656,7 @@ router.post('/stories/:targetUserId/:storyId/view', authenticateToken, async (re
                 console.error("Failed to notify story view:", notifErr);
             }
 
+        trackFeatureActivity('stories', { userId: viewerId, req, action: 'view_story', throttleMs: 60_000 }).catch(() => {});
         res.json({ success: true });
     } catch (e) {
         console.error("Track Story View Error", e);

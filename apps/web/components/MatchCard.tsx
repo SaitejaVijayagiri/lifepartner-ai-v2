@@ -34,7 +34,15 @@ interface MatchCardProps {
 const MatchCard = React.memo(function MatchCard({ match, priority = false, onConnect, onViewProfile, onStoryClick, onShowKundli, onGift, onChat, isConnectedProp }: MatchCardProps) {
     // Card DOM Ref & Viewport Intersection Tracking
     const cardRef = useRef<HTMLDivElement | null>(null);
+    const activeImgRef = useRef<HTMLImageElement | null>(null);
+    const readyPhotosRef = useRef<Set<string>>(new Set());
+    const lastLoadedSrcRef = useRef<string>('');
+    const underlayTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+    const touchStartPosRef = useRef<{ x: number; y: number } | null>(null);
     const [isInViewport, setIsInViewport] = useState(false);
+    const [isViewportSettled, setIsViewportSettled] = useState(false);
+    const [underlayPhotoSrc, setUnderlayPhotoSrc] = useState<string | null>(null);
+    const [isTopPhotoReady, setIsTopPhotoReady] = useState(true);
 
     useEffect(() => {
         if (!cardRef.current) return;
@@ -42,11 +50,29 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
             ([entry]) => {
                 setIsInViewport(entry.isIntersecting);
             },
-            { rootMargin: '200px' } // Pre-trigger 200px before card enters viewport
+            { rootMargin: '120px' }
         );
 
         observer.observe(cardRef.current);
         return () => observer.disconnect();
+    }, []);
+
+    // Debounce viewport activation so fast flick-scrolling never starts carousel timers or decodes
+    useEffect(() => {
+        if (!isInViewport) {
+            setIsViewportSettled(false);
+            return;
+        }
+        const settleTimer = setTimeout(() => {
+            setIsViewportSettled(true);
+        }, 280);
+        return () => clearTimeout(settleTimer);
+    }, [isInViewport]);
+
+    useEffect(() => {
+        return () => {
+            if (underlayTimeoutRef.current) clearTimeout(underlayTimeoutRef.current);
+        };
     }, []);
 
     // Independent States
@@ -340,35 +366,126 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
         };
     }, []);
 
-    // Asynchronous In-Memory Preloader for Adjacent Photos (LRU Queue - Zero DOM Bloat)
-    useEffect(() => {
-        if (!hasUploadedPhoto || photos.length <= 1 || !isInViewport || isPhotoBlurred) return;
+    const fallbackAvatarUrl = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(match.name || match.id || 'Member')}`;
+    const activePhotoSrc = resolvedPhotos[currentPhotoIndex] || resolvedPhotos[0] || fallbackAvatarUrl;
 
-        // Preload next image into browser disk/RAM cache
-        const nextIdx = (currentPhotoIndex + 1) % photos.length;
-        if (photos[nextIdx]) {
-            const imgNext = new Image();
-            imgNext.src = photos[nextIdx];
+    const preloadAndDecodePhoto = (src: string, onReady?: () => void) => {
+        if (!src) return () => {};
+        if (readyPhotosRef.current.has(src)) {
+            onReady?.();
+            return () => {};
         }
+        let cancelled = false;
+        const img = new window.Image();
+        img.decoding = 'async';
+        const done = () => {
+            if (cancelled) return;
+            readyPhotosRef.current.add(src);
+            onReady?.();
+        };
+        img.onload = () => {
+            if (typeof img.decode === 'function') {
+                img.decode().catch(() => {}).finally(done);
+            } else {
+                done();
+            }
+        };
+        img.onerror = () => {
+            if (!cancelled) onReady?.();
+        };
+        img.src = src;
+        return () => { cancelled = true; };
+    };
 
-        // Preload previous image
-        const prevIdx = (currentPhotoIndex - 1 + photos.length) % photos.length;
-        if (photos[prevIdx]) {
-            const imgPrev = new Image();
-            imgPrev.src = photos[prevIdx];
+    const markTopPhotoReady = (loadedSrc: string) => {
+        if (loadedSrc) {
+            readyPhotosRef.current.add(loadedSrc);
+            lastLoadedSrcRef.current = loadedSrc;
         }
-    }, [currentPhotoIndex, photos, isInViewport, isPhotoBlurred, hasUploadedPhoto]);
+        requestAnimationFrame(() => {
+            setIsTopPhotoReady(true);
+        });
+        if (underlayTimeoutRef.current) clearTimeout(underlayTimeoutRef.current);
+        underlayTimeoutRef.current = setTimeout(() => {
+            setUnderlayPhotoSrc(null);
+        }, 480);
+    };
 
-    // Auto-Scroll Photos Carousel (3.5s interval, strictly when in viewport, pauses on hover or private blur)
+    const goToPhotoIndex = (targetIdx: number) => {
+        if (resolvedPhotos.length <= 1) return;
+        const normalizedIdx = ((targetIdx % resolvedPhotos.length) + resolvedPhotos.length) % resolvedPhotos.length;
+        if (normalizedIdx === currentPhotoIndex) return;
+        const previousVisible = lastLoadedSrcRef.current || activePhotoSrc;
+        if (underlayTimeoutRef.current) clearTimeout(underlayTimeoutRef.current);
+        if (previousVisible) {
+            setUnderlayPhotoSrc(previousVisible);
+            setIsTopPhotoReady(false);
+        }
+        setCurrentPhotoIndex(normalizedIdx);
+    };
+
     useEffect(() => {
-        if (!hasUploadedPhoto || photos.length <= 1 || isHovered || !isInViewport || isPhotoBlurred) return;
+        if (!underlayPhotoSrc && activePhotoSrc) {
+            lastLoadedSrcRef.current = activePhotoSrc;
+        }
+    }, [activePhotoSrc, underlayPhotoSrc]);
 
-        const interval = setInterval(() => {
-            setCurrentPhotoIndex((prev: number) => (prev + 1) % photos.length);
+    // Ensure cached foreground images complete decode & crossfade cleanly even if onLoad fired before paint
+    useEffect(() => {
+        const el = activeImgRef.current;
+        if (!el || !underlayPhotoSrc || isTopPhotoReady) return;
+        if (el.complete && el.naturalWidth > 0) {
+            let cancelled = false;
+            const finalize = () => {
+                if (!cancelled) markTopPhotoReady(el.currentSrc || activePhotoSrc);
+            };
+            if (typeof el.decode === 'function') {
+                el.decode().catch(() => {}).finally(finalize);
+            } else {
+                finalize();
+            }
+            return () => { cancelled = true; };
+        }
+    }, [activePhotoSrc, underlayPhotoSrc, isTopPhotoReady]);
+
+    // Asynchronous Preloader & Decoder for Adjacent Photos (strictly when viewport scroll has settled)
+    useEffect(() => {
+        if (!effectiveHasUploadedPhoto || resolvedPhotos.length <= 1 || !isViewportSettled || isPhotoBlurred) return;
+
+        const nextIdx = (currentPhotoIndex + 1) % resolvedPhotos.length;
+        const prevIdx = (currentPhotoIndex - 1 + resolvedPhotos.length) % resolvedPhotos.length;
+        const cancelNext = preloadAndDecodePhoto(resolvedPhotos[nextIdx]);
+        const cancelPrev = prevIdx !== nextIdx ? preloadAndDecodePhoto(resolvedPhotos[prevIdx]) : () => {};
+
+        return () => {
+            cancelNext();
+            cancelPrev();
+        };
+    }, [currentPhotoIndex, resolvedPhotos, isViewportSettled, isPhotoBlurred, effectiveHasUploadedPhoto]);
+
+    // Auto-Scroll Photos Carousel (3.5s dwell, pre-decodes next photo before crossfade so zero flicker)
+    useEffect(() => {
+        if (!effectiveHasUploadedPhoto || resolvedPhotos.length <= 1 || isHovered || !isViewportSettled || isPhotoBlurred) return;
+
+        let cancelled = false;
+        let cancelDecode: (() => void) | undefined;
+
+        const timer = setTimeout(() => {
+            const nextIdx = (currentPhotoIndex + 1) % resolvedPhotos.length;
+            const nextSrc = resolvedPhotos[nextIdx];
+            cancelDecode = preloadAndDecodePhoto(nextSrc, () => {
+                if (!cancelled) {
+                    goToPhotoIndex(nextIdx);
+                }
+            });
         }, 3500);
 
-        return () => clearInterval(interval);
-    }, [resolvedPhotos.length, isHovered, isInViewport, isPhotoBlurred, effectiveHasUploadedPhoto]);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+            cancelDecode?.();
+        };
+    }, [currentPhotoIndex, resolvedPhotos, isHovered, isViewportSettled, isPhotoBlurred, effectiveHasUploadedPhoto]);
 
     // 1. Handle "Send Interest" (Primary Action)
     const handleConnect = async (e: React.MouseEvent) => {
@@ -478,18 +595,33 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
     return (
         <div
             ref={cardRef}
-            className="group relative h-[560px] sm:h-[500px] w-full rounded-[2rem] overflow-hidden cursor-pointer shadow-xl hover:shadow-2xl transition-all duration-300 hover:-translate-y-1 border border-white/20 dark:border-white/10 hover:border-purple-500/40 bg-gray-900 touch-manipulation select-none"
+            className="group relative h-[560px] sm:h-[500px] w-full rounded-[2rem] overflow-hidden cursor-pointer shadow-xl [@media(hover:hover)]:hover:shadow-2xl transition-shadow duration-200 border border-white/20 dark:border-white/10 [@media(hover:hover)]:hover:border-purple-500/40 bg-gray-900 touch-manipulation select-none"
             onMouseEnter={() => {
                 if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(hover: hover)').matches) {
                     setIsHovered(true);
                 }
             }}
             onMouseLeave={() => setIsHovered(false)}
-            onTouchStart={() => {
+            onTouchStart={(e) => {
                 if (touchTimeoutRef.current) clearTimeout(touchTimeoutRef.current);
-                setIsHovered(true);
+                const t = e.touches[0];
+                touchStartPosRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+            }}
+            onTouchMove={(e) => {
+                if (!touchStartPosRef.current) return;
+                const t = e.touches[0];
+                if (!t) return;
+                const dx = Math.abs(t.clientX - touchStartPosRef.current.x);
+                const dy = Math.abs(t.clientY - touchStartPosRef.current.y);
+                if (dx > 8 || dy > 8) {
+                    // User is scrolling — cancel tap-pause so zero React state churn happens mid-scroll
+                    touchStartPosRef.current = null;
+                }
             }}
             onTouchEnd={() => {
+                if (!touchStartPosRef.current) return;
+                touchStartPosRef.current = null;
+                setIsHovered(true);
                 if (touchTimeoutRef.current) clearTimeout(touchTimeoutRef.current);
                 touchTimeoutRef.current = setTimeout(() => {
                     setIsHovered(false);
@@ -805,35 +937,62 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                 <>
                     {/* Background Image (Immersive Carousel with Zero-Lag Hardware Acceleration) */}
                     <div className="absolute inset-0 bg-gray-950">
+                {underlayPhotoSrc && (
+                    <img
+                        src={underlayPhotoSrc}
+                        alt=""
+                        aria-hidden="true"
+                        decoding="async"
+                        className={`absolute inset-0 w-full h-full object-cover pointer-events-none select-none ${isPhotoBlurred ? 'blur-2xl scale-110' : ''}`}
+                        onError={(e) => {
+                            (e.target as HTMLImageElement).style.display = 'none';
+                        }}
+                    />
+                )}
                 <img
-                    src={resolvedPhotos[currentPhotoIndex] || resolvedPhotos[0] || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(match.name || match.id || 'Member')}`}
+                    ref={activeImgRef}
+                    src={activePhotoSrc}
                     alt={match.name || 'Member'}
-                    className={`w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 will-change-transform transform-gpu ${isPhotoBlurred ? 'blur-2xl scale-110 filter' : ''}`}
+                    className={`relative z-[1] w-full h-full object-cover transition-[opacity,transform] duration-500 ease-out [@media(hover:hover)]:group-hover:scale-105 ${(!underlayPhotoSrc || isTopPhotoReady) ? 'opacity-100' : 'opacity-0'} ${isPhotoBlurred ? 'blur-2xl scale-110' : ''}`}
                     loading={priority ? "eager" : "lazy"}
                     // @ts-ignore
                     fetchPriority={priority ? "high" : "auto"}
                     decoding="async"
+                    onLoad={(e) => {
+                        const target = e.currentTarget;
+                        const loadedUrl = target.currentSrc || activePhotoSrc;
+                        if (typeof target.decode === 'function') {
+                            target.decode().catch(() => {}).finally(() => markTopPhotoReady(loadedUrl));
+                        } else {
+                            markTopPhotoReady(loadedUrl);
+                        }
+                    }}
                     onError={(e) => {
                         const target = e.target as HTMLImageElement;
                         trackImageFailure(target.src, 'MatchCard', match.id);
-                        target.onerror = () => { target.onerror = null; target.src = '/avatar-fallback.svg'; };
-                        target.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(match.name || match.id || 'Match')}`;
+                        target.onerror = () => {
+                            target.onerror = null;
+                            target.src = '/avatar-fallback.svg';
+                            markTopPhotoReady('/avatar-fallback.svg');
+                        };
+                        const initialsUrl = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(match.name || match.id || 'Match')}`;
+                        target.src = initialsUrl;
                     }}
                 />
 
                 {/* Privacy Shield Blurred Overlay — Scrim across full photo, lock badge confined to upper hero zone so bottom profile details stay clear */}
                 {isPhotoBlurred && (
                     <>
-                        <div className="absolute inset-0 z-10 bg-black/40 backdrop-blur-md pointer-events-none" />
+                        <div className="absolute inset-0 z-10 bg-black/45 backdrop-blur-md pointer-events-none" />
                         <div className="absolute inset-x-4 top-16 bottom-[54%] sm:bottom-[50%] z-20 flex flex-col items-center justify-center px-3 text-center select-none pointer-events-none">
-                            <div className="w-11 h-11 rounded-full bg-pink-500/20 border border-pink-400/40 flex items-center justify-center text-pink-300 mb-1.5 shadow-lg shadow-pink-500/10 animate-pulse">
+                            <div className="w-11 h-11 rounded-full bg-pink-500/20 border border-pink-400/40 flex items-center justify-center text-pink-300 mb-1.5 shadow-lg shadow-pink-500/10">
                                 <span className="text-xl">🔒</span>
                             </div>
                             <span className="text-white font-black text-sm tracking-wide drop-shadow">Photo Private</span>
                             <span className="text-white/85 text-[11px] mt-0.5 max-w-[200px] leading-snug drop-shadow">
                                 Connect to view full profile photos
                             </span>
-                            <span className="mt-1.5 text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-pink-950/75 text-pink-200 border border-pink-400/35 shadow-sm">
+                            <span className="mt-1.5 text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-pink-950/85 text-pink-200 border border-pink-400/35 shadow-sm">
                                 🛡️ Privacy Shield
                             </span>
                         </div>
@@ -848,7 +1007,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             title="Previous Photo"
                             onClick={(e) => {
                                 e.stopPropagation();
-                                setCurrentPhotoIndex(prev => (prev > 0 ? prev - 1 : resolvedPhotos.length - 1));
+                                goToPhotoIndex(currentPhotoIndex - 1);
                             }}
                         />
                         <div
@@ -864,7 +1023,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             title="Next Photo"
                             onClick={(e) => {
                                 e.stopPropagation();
-                                setCurrentPhotoIndex(prev => (prev < resolvedPhotos.length - 1 ? prev + 1 : 0));
+                                goToPhotoIndex(currentPhotoIndex + 1);
                             }}
                         />
                     </div>
@@ -873,11 +1032,11 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                 {/* Photo Progress Bar & Counter (Card Style) */}
                 {!isPhotoBlurred && resolvedPhotos.length > 1 && (
                     <>
-                        <div className="absolute top-2 left-3 right-3 flex gap-1 z-30 transition-opacity">
+                        <div className="absolute top-2 left-3 right-3 flex gap-1 z-30">
                             {resolvedPhotos.map((_url: string, idx: number) => (
-                                <div key={idx} className="h-1 flex-1 bg-black/40 rounded-full overflow-hidden backdrop-blur-md border border-white/10">
+                                <div key={idx} className="h-1 flex-1 bg-black/50 rounded-full overflow-hidden border border-white/15">
                                     <div
-                                        className={`h-full bg-gradient-to-r from-pink-400 to-purple-400 transition-all duration-300 ${idx === currentPhotoIndex ? 'w-full' : idx < currentPhotoIndex ? 'w-full opacity-60' : 'w-0'}`}
+                                        className={`h-full w-full origin-left bg-gradient-to-r from-pink-400 to-purple-400 transition-transform duration-300 ${idx === currentPhotoIndex ? 'scale-x-100' : idx < currentPhotoIndex ? 'scale-x-100 opacity-60' : 'scale-x-0'}`}
                                     />
                                 </div>
                             ))}
@@ -887,9 +1046,9 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         <button
                             onClick={(e) => {
                                 e.stopPropagation();
-                                setCurrentPhotoIndex(prev => (prev > 0 ? prev - 1 : resolvedPhotos.length - 1));
+                                goToPhotoIndex(currentPhotoIndex - 1);
                             }}
-                            className="absolute left-2 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/50 hover:bg-black/80 border border-white/20 text-white flex items-center justify-center transition-all opacity-80 sm:opacity-0 group-hover:opacity-100 backdrop-blur-md cursor-pointer hover:scale-110 active:scale-95"
+                            className="absolute left-2 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/65 hover:bg-black/85 border border-white/25 text-white flex items-center justify-center transition-opacity opacity-80 sm:opacity-0 group-hover:opacity-100 cursor-pointer active:scale-95"
                             title="Previous Photo"
                         >
                             <ChevronLeft className="w-5 h-5" />
@@ -898,9 +1057,9 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         <button
                             onClick={(e) => {
                                 e.stopPropagation();
-                                setCurrentPhotoIndex(prev => (prev < resolvedPhotos.length - 1 ? prev + 1 : 0));
+                                goToPhotoIndex(currentPhotoIndex + 1);
                             }}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/50 hover:bg-black/80 border border-white/20 text-white flex items-center justify-center transition-all opacity-80 sm:opacity-0 group-hover:opacity-100 backdrop-blur-md cursor-pointer hover:scale-110 active:scale-95"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/65 hover:bg-black/85 border border-white/25 text-white flex items-center justify-center transition-opacity opacity-80 sm:opacity-0 group-hover:opacity-100 cursor-pointer active:scale-95"
                             title="Next Photo"
                         >
                             <ChevronRight className="w-5 h-5" />
@@ -908,7 +1067,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
 
                         {/* Photo Index Counter Pill */}
                         <div className="absolute bottom-28 left-4 z-30 pointer-events-none">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/60 text-white text-[10px] font-bold backdrop-blur-md border border-white/20 shadow-md">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/70 text-white text-[10px] font-bold border border-white/20 shadow-md">
                                 📷 {currentPhotoIndex + 1} / {resolvedPhotos.length}
                             </span>
                         </div>
@@ -923,9 +1082,8 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
             {/* Glowing Match Score & Quick Kundli (Floating Top Right) */}
             <div className="absolute top-4 right-4 z-30 flex flex-col items-end gap-1.5">
                 <div className="relative flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16">
-                    {/* Pulsing Outer Ring */}
-                    <div className="absolute inset-0 rounded-full bg-emerald-500/20 animate-ping"></div>
-                    <div className="absolute inset-0 rounded-full border-2 border-emerald-400/60 shadow-[0_0_20px_rgba(52,211,153,0.5)]"></div>
+                    {/* Static Subtle Glow Ring (avoids 30+ simultaneous animate-ping GPU layers) */}
+                    <div className="absolute inset-0 rounded-full bg-emerald-500/15 border-2 border-emerald-400/65 shadow-[0_0_16px_rgba(52,211,153,0.4)]"></div>
 
                     {/* Glass Core */}
                     <div className="relative w-full h-full rounded-full bg-black/70 backdrop-blur-xl flex flex-col items-center justify-center border border-white/20 shadow-xl">
@@ -1049,7 +1207,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                                 audio.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
                                 audio.onended = () => setIsPlaying(false);
                             }}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-white text-[10px] font-bold uppercase tracking-wide shadow-lg hover:bg-white/30 transition-all"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/65 border border-white/25 text-white text-[10px] font-bold uppercase tracking-wide shadow-lg hover:bg-black/80 transition-colors"
                         >
                             <span>{isPlaying ? '🔊 Playing...' : '🎙️ Voice Bio'}</span>
                         </button>
@@ -1060,28 +1218,28 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
             {/* Bottom Info Section */}
             <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 z-30 flex flex-col justify-end pointer-events-none">
                 {/* Info container */}
-                <div className="transform transition-all duration-300 group-hover:-translate-y-28 [@media(hover:none)]:-translate-y-28">
+                <div className="transform transition-transform duration-300 group-hover:-translate-y-28 [@media(hover:none)]:-translate-y-28">
                     <div className="flex items-end gap-2 mb-1.5 flex-wrap">
                         <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight drop-shadow-md flex items-center gap-1">
                             {typeof match.name === 'string' ? match.name : (match.name?.first ? `${match.name.first} ${match.name.last || ''}`.trim() : 'Member')}
                             {typeof match.age === 'number' || typeof match.age === 'string' ? `, ${match.age}` : ''}
-                            {match.isPremium && <span className="text-amber-400 text-lg sm:text-xl drop-shadow-md animate-pulse" title="Premium Member">👑</span>}
+                            {match.isPremium && <span className="text-amber-400 text-lg sm:text-xl drop-shadow-md" title="Premium Member">👑</span>}
                         </h3>
                         {match.isVerified && (
                             <>
                                 <span className="text-blue-400 text-base sm:text-lg mb-0.5 drop-shadow-md" title="Verified">✓</span>
                                 {(match.completenessScore >= 90 || match.badgeLevel === 'Gold Verified') && (
-                                    <span className="inline-flex items-center gap-1 text-amber-300 text-[10px] font-black uppercase tracking-wider bg-amber-500/20 border border-amber-400/40 px-2 py-0.5 rounded-full mb-0.5 backdrop-blur-md" title="Gold Verified Profile">
+                                    <span className="inline-flex items-center gap-1 text-amber-200 text-[10px] font-black uppercase tracking-wider bg-amber-950/75 border border-amber-400/40 px-2 py-0.5 rounded-full mb-0.5" title="Gold Verified Profile">
                                         ⭐ Gold
                                     </span>
                                 )}
                                 {match.isWorldwide && (
-                                    <span className="inline-flex items-center gap-1 text-sky-200 text-[10px] font-black uppercase tracking-wider bg-sky-500/30 border border-sky-400/50 px-2 py-0.5 rounded-full mb-0.5 backdrop-blur-md shadow-sm" title="Worldwide / International Suitor">
+                                    <span className="inline-flex items-center gap-1 text-sky-200 text-[10px] font-black uppercase tracking-wider bg-sky-950/75 border border-sky-400/50 px-2 py-0.5 rounded-full mb-0.5 shadow-sm" title="Worldwide / International Suitor">
                                         🌍 Worldwide
                                     </span>
                                 )}
                                 {photos.length >= 2 && typeof photos[0] === 'string' && !photos[0].includes('dicebear') && (
-                                    <span className="inline-flex items-center gap-1 text-pink-200 text-[10px] font-black uppercase tracking-wider bg-pink-500/30 border border-pink-400/40 px-2 py-0.5 rounded-full mb-0.5 backdrop-blur-md shadow-sm" title={`${photos.length} Verified Photos Uploaded`}>
+                                    <span className="inline-flex items-center gap-1 text-pink-200 text-[10px] font-black uppercase tracking-wider bg-pink-950/75 border border-pink-400/40 px-2 py-0.5 rounded-full mb-0.5 shadow-sm" title={`${photos.length} Verified Photos Uploaded`}>
                                         📸 {photos.length} Photos
                                     </span>
                                 )}
@@ -1089,7 +1247,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         )}
                         {/* Managed By Trust Badge */}
                         {Boolean(match.managed_by && match.managed_by !== 'Self') && (
-                            <span className="inline-flex items-center gap-1 text-teal-200 text-[10px] font-bold bg-teal-950/80 border border-teal-400/40 px-2 py-0.5 rounded-full mb-0.5 backdrop-blur-md shadow-sm" title={`Profile managed by ${match.managed_by}`}>
+                            <span className="inline-flex items-center gap-1 text-teal-200 text-[10px] font-bold bg-teal-950/85 border border-teal-400/40 px-2 py-0.5 rounded-full mb-0.5 shadow-sm" title={`Profile managed by ${match.managed_by}`}>
                                 {match.managed_by === 'Parent' ? '👨‍👩‍👧 By Parent' : match.managed_by === 'Sibling' ? '👫 By Sibling' : `👤 By ${typeof match.managed_by === 'string' ? match.managed_by : 'Family'}`}
                             </span>
                         )}
@@ -1102,20 +1260,20 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                                     navigator.clipboard.writeText(idToCopy);
                                     toast.success(`Copied Profile ID: ${idToCopy}`);
                                 }}
-                                className="pointer-events-auto inline-flex items-center gap-1 text-purple-200 hover:text-white text-[10px] font-mono font-bold bg-purple-900/60 hover:bg-purple-800/80 border border-purple-400/40 px-2 py-0.5 rounded-full mb-0.5 backdrop-blur-md transition-all active:scale-95 cursor-pointer shadow-sm"
+                                className="pointer-events-auto inline-flex items-center gap-1 text-purple-200 hover:text-white text-[10px] font-mono font-bold bg-purple-950/80 hover:bg-purple-900/90 border border-purple-400/40 px-2 py-0.5 rounded-full mb-0.5 transition-colors active:scale-95 cursor-pointer shadow-sm"
                                 title="Click to copy Profile ID"
                             >
                                 <span>🆔 {match.profile_id || match.profileId || (match.referral_code ? `LP-${String(match.referral_code).toUpperCase()}` : `LP-${String(match.id || '').slice(0, 8).toUpperCase()}`)}</span>
                             </button>
                         )}
                         {match.is_exact_match && (
-                            <span className="inline-flex items-center gap-1 text-emerald-300 text-[10px] font-black uppercase tracking-wider bg-emerald-500/30 border border-emerald-400/50 px-2 py-0.5 rounded-full mb-0.5 backdrop-blur-md shadow-md animate-pulse">
+                            <span className="inline-flex items-center gap-1 text-emerald-200 text-[10px] font-black uppercase tracking-wider bg-emerald-950/80 border border-emerald-400/50 px-2 py-0.5 rounded-full mb-0.5 shadow-md">
                                 🎯 Exact Match
                             </span>
                         )}
                         {/* Online Indicator */}
-                        <div className={`flex items-center gap-1 px-2 py-0.5 rounded-full backdrop-blur-md border ${isUserOnline ? 'bg-green-500/30 border-green-400/40 text-green-200' : 'bg-gray-500/30 border-gray-400/30 text-gray-300'} mb-0.5`}>
-                            <div className={`w-2 h-2 rounded-full ${isUserOnline ? 'bg-green-400 animate-pulse shadow-[0_0_8px_rgba(74,222,128,0.8)]' : 'bg-gray-400'}`}></div>
+                        <div className={`flex items-center gap-1 px-2 py-0.5 rounded-full border ${isUserOnline ? 'bg-green-950/80 border-green-400/45 text-green-200' : 'bg-gray-900/75 border-gray-400/30 text-gray-300'} mb-0.5`}>
+                            <div className={`w-2 h-2 rounded-full ${isUserOnline ? 'bg-green-400 shadow-[0_0_8px_rgba(74,222,128,0.8)]' : 'bg-gray-400'}`}></div>
                             <span className="text-[10px] font-extrabold uppercase tracking-wider">
                                 {isUserOnline ? 'Active' : 'Offline'}
                             </span>
@@ -1181,7 +1339,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         return (
                             <div className="flex flex-wrap gap-1.5 text-gray-100 text-xs font-medium mb-3 opacity-95">
                                 {chips.map((c, i) => (
-                                    <span key={i} className="px-2.5 py-0.5 rounded-full bg-black/40 backdrop-blur-md border border-white/15">
+                                    <span key={i} className="px-2.5 py-0.5 rounded-full bg-black/65 border border-white/15">
                                         {c.icon} {typeof c.text === 'object' ? formatLocationString(c.text) : String(c.text || '')}
                                     </span>
                                 ))}
@@ -1235,9 +1393,9 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         <button
                             onClick={handleLike}
                             disabled={loading}
-                            className={`flex-1 h-10 flex flex-col items-center justify-center rounded-xl backdrop-blur-xl border shadow-lg transition-all duration-300 active:scale-95 ${hasLiked
-                                ? 'bg-pink-500/30 border-pink-500/60 text-pink-300'
-                                : 'bg-black/60 border-white/15 hover:bg-black/80 text-white'
+                            className={`flex-1 h-10 flex flex-col items-center justify-center rounded-xl border shadow-lg transition-colors duration-200 active:scale-95 ${hasLiked
+                                ? 'bg-pink-900/75 border-pink-400/60 text-pink-200'
+                                : 'bg-black/75 border-white/15 hover:bg-black/90 text-white'
                                 }`}
                             title={hasLiked ? "You liked this profile" : "Like"}
                         >
@@ -1248,7 +1406,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         {/* Gift */}
                         <button
                             onClick={(e) => { e.stopPropagation(); if (onGift) onGift(); }}
-                            className="flex-1 h-10 flex flex-col items-center justify-center rounded-xl backdrop-blur-xl border border-white/15 bg-black/60 shadow-lg transition-all duration-300 hover:bg-black/80 active:scale-95"
+                            className="flex-1 h-10 flex flex-col items-center justify-center rounded-xl border border-white/15 bg-black/75 shadow-lg transition-colors duration-200 hover:bg-black/90 active:scale-95"
                             title="Send a Gift"
                         >
                             <span className="text-sm leading-none">🎁</span>
@@ -1258,7 +1416,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         {/* Share */}
                         <button
                             onClick={handleShare}
-                            className="flex-1 h-10 flex items-center justify-center rounded-xl backdrop-blur-xl border border-white/15 bg-black/60 shadow-lg transition-all duration-300 active:scale-95 hover:bg-blue-500/20 hover:border-blue-500/50 text-gray-200"
+                            className="flex-1 h-10 flex items-center justify-center rounded-xl border border-white/15 bg-black/75 shadow-lg transition-colors duration-200 active:scale-95 hover:bg-blue-900/80 hover:border-blue-500/50 text-gray-200"
                             title="Share Profile"
                         >
                             <Share2 className="w-4 h-4" />
@@ -1267,7 +1425,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         {/* Cosmic Compatibility */}
                         <button
                             onClick={(e) => { e.stopPropagation(); setShowCosmicReport(true); }}
-                            className="flex-1 h-10 flex items-center justify-center rounded-xl backdrop-blur-xl border border-purple-400/40 bg-gradient-to-br from-pink-500/70 to-purple-600/70 shadow-lg transition-all duration-300 active:scale-95 hover:from-pink-500 hover:to-purple-600 text-white"
+                            className="flex-1 h-10 flex items-center justify-center rounded-xl border border-purple-400/40 bg-gradient-to-br from-pink-600/90 to-purple-700/90 shadow-lg transition-opacity duration-200 active:scale-95 hover:from-pink-500 hover:to-purple-600 text-white"
                             title="Cosmic Compatibility"
                         >
                             <span className="text-sm">✨</span>
@@ -1276,7 +1434,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         {/* Report */}
                         <button
                             onClick={(e) => { e.stopPropagation(); setShowReport(true); }}
-                            className="flex-1 h-10 flex items-center justify-center rounded-xl backdrop-blur-xl border border-white/15 bg-black/60 shadow-lg transition-all duration-300 active:scale-95 hover:bg-red-500/20 hover:border-red-500/50 text-gray-400 hover:text-red-400"
+                            className="flex-1 h-10 flex items-center justify-center rounded-xl border border-white/15 bg-black/75 shadow-lg transition-colors duration-200 active:scale-95 hover:bg-red-950/85 hover:border-red-500/50 text-gray-400 hover:text-red-400"
                             title="Report User"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

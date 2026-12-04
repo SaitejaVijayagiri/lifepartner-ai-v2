@@ -9,6 +9,7 @@ import RequestVerificationButton from '@/components/RequestVerificationButton';
 import ChatMusicJukebox from '@/components/ChatMusicJukebox';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
+import { growthTracker } from '@/lib/growthTracker';
 
 import MatchCard from '@/components/MatchCard';
 const AnonymousStrangerChat = dynamic(() => import('@/components/AnonymousStrangerChat'), { ssr: false });
@@ -155,7 +156,10 @@ export default function HomeTab({
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
                     <button
                         type="button"
-                        onClick={() => setShowInstantCamera(true)}
+                        onClick={() => {
+                            growthTracker.trackFeature('instants', 'open_camera', {}, 60_000);
+                            setShowInstantCamera(true);
+                        }}
                         className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 text-xs font-bold hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors cursor-pointer"
                     >
                         <Zap size={13} className="text-amber-500 fill-amber-500" />
@@ -163,7 +167,10 @@ export default function HomeTab({
                     </button>
                     <button
                         type="button"
-                        onClick={() => onJoinLiveRoom()}
+                        onClick={() => {
+                            growthTracker.trackFeature('speed_dating', 'open_speed_date_lobby', {}, 60_000);
+                            onJoinLiveRoom();
+                        }}
                         className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-bold hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors cursor-pointer"
                     >
                         <Zap size={13} className="text-rose-500" />
@@ -179,7 +186,10 @@ export default function HomeTab({
                     </button>
                     <button
                         type="button"
-                        onClick={() => setShowStrangerChat(true)}
+                        onClick={() => {
+                            growthTracker.trackFeature('blind_chat', 'open_stranger_chat', {}, 60_000);
+                            setShowStrangerChat(true);
+                        }}
                         className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800/60 text-purple-700 dark:text-purple-300 text-xs font-bold hover:bg-purple-100 dark:hover:bg-purple-900/50 transition-colors cursor-pointer"
                     >
                         <Sparkles size={13} className="text-purple-500" />
@@ -203,7 +213,10 @@ export default function HomeTab({
                     </button>
                     <button
                         type="button"
-                        onClick={() => setShowJukebox(true)}
+                        onClick={() => {
+                            growthTracker.trackFeature('vibe_music', 'open_jukebox', {}, 60_000);
+                            setShowJukebox(true);
+                        }}
                         className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-800/60 text-pink-700 dark:text-pink-300 text-xs font-bold hover:bg-pink-100 dark:hover:bg-pink-900/50 transition-colors cursor-pointer"
                     >
                         <Headphones size={13} className="text-pink-500" />
@@ -242,7 +255,10 @@ export default function HomeTab({
                 </div>
                 <button
                     type="button"
-                    onClick={() => onNavigateTab('refer')}
+                    onClick={() => {
+                        growthTracker.trackFeature('referrals', 'open_invite_banner', {}, 300_000);
+                        onNavigateTab('refer');
+                    }}
                     className="shrink-0 px-3.5 py-2 rounded-xl bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-700 hover:to-indigo-700 text-white text-xs font-extrabold shadow-sm cursor-pointer transition-all"
                 >
                     Invite &amp; Earn
@@ -254,7 +270,10 @@ export default function HomeTab({
                 currentUser={currentUser}
                 onViewProfile={onSelectProfile}
                 onOpenChat={openChat}
-                onOpenCompatibility={(id, name, photoUrl) => setCompatibilityModalData({ id, name, photoUrl })}
+                onOpenCompatibility={(id, name, photoUrl) => {
+                    growthTracker.trackFeature('ai_spotlight', 'open_compatibility_modal', {}, 60_000);
+                    setCompatibilityModalData({ id, name, photoUrl });
+                }}
             />
 
             {/* 5. Live Singles Online Radar */}

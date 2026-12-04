@@ -22,7 +22,10 @@ export type GrowthEventName =
     | 'account_deleted'
     | 'user_reported'
     | 'user_blocked'
-    | 'safety_shield_triggered';
+    | 'safety_shield_triggered'
+    | 'drop_off_detected'
+    | 'image_load_failure'
+    | `feature:${string}`;
 
 let tableInitPromise: Promise<void> | null = null;
 
@@ -197,7 +200,11 @@ export async function trackGrowthEvent(
 
         const cleanSource = params.trafficSource ? params.trafficSource.slice(0, 50) : 'direct';
         const cleanCountry = normalizeCountryCode(params.country || undefined);
-        const cleanGender = params.gender ? (params.gender.toLowerCase() === 'female' ? 'Female' : params.gender.toLowerCase() === 'male' ? 'Male' : null) : null;
+        const cleanGender = params.gender
+            ? (['female', 'woman', 'women', 'f'].includes(params.gender.trim().toLowerCase())
+                ? 'Female'
+                : (['male', 'man', 'men', 'm'].includes(params.gender.trim().toLowerCase()) ? 'Male' : null))
+            : null;
         const cleanMetadata = params.metadata ? JSON.stringify(params.metadata) : '{}';
 
         await prisma.$executeRawUnsafe(`

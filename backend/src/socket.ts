@@ -5,6 +5,7 @@ import { prisma } from './prisma'; // Use Prisma
 import jwt from 'jsonwebtoken';
 import { SpeedDatingManager } from './services/SpeedDatingManager';
 import { sanitizeContent } from './utils/contentFilter';
+import { trackFeatureActivity } from './services/featureAnalytics';
 import {
     applyRemoteCacheInvalidation,
     CacheInvalidationMessage,
@@ -896,6 +897,7 @@ export const initSocket = (httpServer: HttpServer) => {
                     });
                 }
                 io.to(data.toUserId).emit('live_wave_received', wavePayload);
+                trackFeatureActivity('live_radar', { userId: senderId, action: 'live_wave_sent', throttleMs: 15_000 }).catch(() => {});
             } catch (err) {
                 console.error('[live_wave] Error:', err);
             }
@@ -1330,7 +1332,10 @@ export const initSocket = (httpServer: HttpServer) => {
          * SPEED DATING LOGIC
          */
         socket.on("join_speed_dating_lobby", (data?: { targetGender?: string }) => {
-            if (userId) SpeedDatingManager.getInstance().joinLobby(socket, userId, data?.targetGender);
+            if (userId) {
+                trackFeatureActivity('blind_chat', { userId, action: 'join_lobby', throttleMs: 60_000 }).catch(() => {});
+                SpeedDatingManager.getInstance().joinLobby(socket, userId, data?.targetGender);
+            }
         });
 
         socket.on("leave_speed_dating_lobby", () => {
@@ -1440,6 +1445,7 @@ export const initSocket = (httpServer: HttpServer) => {
 
                     io.to(userId).emit("anonymous_chat_identity_revealed", { realUser: formatRevealed(partner) });
                     io.to(data.partnerId).emit("anonymous_chat_identity_revealed", { realUser: formatRevealed(me) });
+                    trackFeatureActivity('blind_chat', { userId, action: 'identity_revealed', throttleMs: 10_000 }).catch(() => {});
                 } catch (err) {
                     console.error("Reveal Accept Error", err);
                 }
@@ -1603,6 +1609,7 @@ export const initSocket = (httpServer: HttpServer) => {
                     history,
                     blockedUserIds: Array.from(blockedUserIds)
                 });
+                trackFeatureActivity('verified_lounge', { userId: currentUserId, action: 'join_lounge', throttleMs: 15 * 60_000 }).catch(() => {});
             } catch (err) {
                 console.error("Failed to fetch lounge history:", err);
                 socket.emit('joined_community', { success: true, message: "Welcome to the Verified Lounge 💎" });
@@ -1646,6 +1653,7 @@ export const initSocket = (httpServer: HttpServer) => {
                 };
                 emitClusterEvent('lounge:message', loungePayload);
                 await deliverCommunityMessageLocal(loungePayload);
+                trackFeatureActivity('verified_lounge', { userId: from, action: 'lounge_message', throttleMs: 30_000 }).catch(() => {});
             } catch (createErr) {
                 console.error("Failed to save lounge message:", createErr);
             }

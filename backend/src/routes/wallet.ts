@@ -1,6 +1,7 @@
 import express from 'express';
 import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
+import { trackFeatureActivity } from '../services/featureAnalytics';
 
 const router = express.Router();
 
@@ -80,6 +81,7 @@ router.post('/gift', authenticateToken, async (req: any, res) => {
 
         // Fetch new balance to return
         const updatedUser = await prisma.users.findUnique({ where: { id: userId }, select: { coins: true } });
+        trackFeatureActivity('gifts', { userId, req, action: 'send_gift', metadata: { giftId: giftId || 'gift', cost: numericCost }, throttleMs: 5_000 }).catch(() => {});
         res.json({ success: true, newBalance: updatedUser?.coins });
 
     } catch (e: any) {
@@ -140,6 +142,7 @@ router.post('/boost', authenticateToken, async (req: any, res) => {
             });
         });
 
+        trackFeatureActivity('monetization', { userId, req, action: 'profile_boost', throttleMs: 10_000 }).catch(() => {});
         res.json({ success: true, message: "Profile Boosted!" });
 
     } catch (e: any) {
@@ -223,6 +226,7 @@ router.post('/spark/claim', authenticateToken, async (req: any, res) => {
             select: { coins: true }
         });
 
+        trackFeatureActivity('monetization', { userId, req, action: 'claim_daily_spark', throttleMs: 60_000 }).catch(() => {});
         return res.json({
             success: true,
             coinsAwarded: SPARK_COINS,

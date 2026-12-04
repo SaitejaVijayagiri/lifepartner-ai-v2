@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
+import { trackFeatureActivity } from '../services/featureAnalytics';
 
 const router = Router();
 
@@ -30,6 +31,7 @@ router.post('/start', authenticateToken, async (req: any, res) => {
             }
         });
 
+        trackFeatureActivity('games', { userId, req, action: 'start_classic_game', throttleMs: 10_000 }).catch(() => {});
         res.json({ success: true, gameId: game.id, questions: QUESTIONS });
     } catch (e: any) {
         console.error("Start Game Error", e);
@@ -64,6 +66,7 @@ router.post('/scenario/start', authenticateToken, async (req: any, res) => {
 
         const scenario = await aiService.generateRelationshipScenario(profileA, profileB);
 
+        trackFeatureActivity('games', { userId, req, action: 'start_ai_scenario', throttleMs: 10_000 }).catch(() => {});
         res.json({ success: true, scenario });
 
     } catch (e) {
@@ -131,6 +134,7 @@ router.post('/:id/answer', authenticateToken, async (req: any, res) => {
             partnerChoice = partnerMove.answer_index;
         }
 
+        trackFeatureActivity('games', { userId, req, action: 'play_move', throttleMs: 15_000 }).catch(() => {});
         res.json({ success: true, partnerChoice });
 
     } catch (e) {

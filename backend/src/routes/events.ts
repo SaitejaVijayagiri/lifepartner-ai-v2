@@ -2,6 +2,7 @@ import express from 'express';
 import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
 import { sanitizePhotoUrl, isPhotoPrivacyShieldEnabled, getConnectedUserIdSet, getBlockedUserIdSet } from '../utils/photoUrl';
+import { trackFeatureActivity } from '../services/featureAnalytics';
 
 const router = express.Router();
 
@@ -148,6 +149,7 @@ router.get('/', authenticateToken, async (req: any, res) => {
             };
         });
 
+        trackFeatureActivity('meetups', { userId, req, action: 'browse_meetups', throttleMs: 15 * 60_000 }).catch(() => {});
         res.json({ success: true, events: serialized });
     } catch (e: any) {
         console.error(e);
@@ -187,6 +189,7 @@ router.post('/', authenticateToken, async (req: any, res) => {
             ON CONFLICT DO NOTHING;
         `, newEvent[0].id, userId);
 
+        trackFeatureActivity('meetups', { userId, req, action: 'create_meetup', throttleMs: 10_000 }).catch(() => {});
         res.json({ success: true, event: newEvent[0] });
     } catch (e: any) {
         console.error(e);
@@ -250,6 +253,7 @@ router.post('/:id/rsvp', authenticateToken, async (req: any, res) => {
         if (rsvpResult.error) {
             return res.status(rsvpResult.status).json({ error: rsvpResult.error });
         }
+        trackFeatureActivity('meetups', { userId, req, action: rsvpResult.attending ? 'rsvp_meetup' : 'cancel_rsvp', throttleMs: 10_000 }).catch(() => {});
         res.json({ success: true, attending: rsvpResult.attending });
     } catch (e: any) {
         console.error(e);

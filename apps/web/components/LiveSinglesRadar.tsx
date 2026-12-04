@@ -7,6 +7,7 @@ import { useSocket } from '@/context/SocketContext';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 import { isProfilePhotoBlurred, isPlaceholderPhoto } from '@/lib/utils';
+import { growthTracker } from '@/lib/growthTracker';
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
@@ -351,6 +352,7 @@ export default function LiveSinglesRadar({
         }
 
         // 1. Emit live real-time wave over websocket if recipient is online
+        growthTracker.trackFeature('live_radar', isLive ? 'wave_live_user' : 'wave_active_user', {}, 15_000);
         try {
             if (socket && socket.connected) {
                 socket.emit('live_wave', {
@@ -409,6 +411,7 @@ export default function LiveSinglesRadar({
                             onClick={() => {
                                 userSelectedTabRef.current = true;
                                 setActiveTab('live');
+                                growthTracker.trackFeature('live_radar', 'switch_tab_live', {}, 300_000);
                             }}
                             className={`px-2.5 py-0.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
                                 activeTab === 'live'
@@ -435,6 +438,7 @@ export default function LiveSinglesRadar({
                             onClick={() => {
                                 userSelectedTabRef.current = true;
                                 setActiveTab('recent');
+                                growthTracker.trackFeature('live_radar', 'switch_tab_active_today', {}, 300_000);
                             }}
                             className={`px-2.5 py-0.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
                                 activeTab === 'recent'
@@ -466,7 +470,10 @@ export default function LiveSinglesRadar({
                 <div className="flex items-center gap-2 self-end sm:self-center">
                     <button
                         type="button"
-                        onClick={loadOnlineMembers}
+                        onClick={() => {
+                            growthTracker.trackFeature('live_radar', 'manual_rescan', {}, 60_000);
+                            loadOnlineMembers();
+                        }}
                         disabled={isRefreshing}
                         className="text-[11px] text-gray-600 dark:text-gray-300 hover:text-indigo-600 dark:hover:text-white bg-white/70 dark:bg-slate-800/80 border border-gray-200 dark:border-slate-700 px-2 py-1 rounded-full font-semibold flex items-center gap-1 transition-all cursor-pointer shadow-sm disabled:opacity-50"
                         title="Rescan radar"
@@ -477,7 +484,10 @@ export default function LiveSinglesRadar({
 
                     <button
                         type="button"
-                        onClick={() => setShowHelpModal(true)}
+                        onClick={() => {
+                            setShowHelpModal(true);
+                            growthTracker.trackFeature('live_radar', 'what_is_wave', {}, 600_000);
+                        }}
                         className="text-[11px] text-indigo-700 dark:text-indigo-300 hover:text-indigo-900 dark:hover:text-white bg-indigo-100/80 dark:bg-indigo-500/15 hover:bg-indigo-200 dark:hover:bg-indigo-500/25 border border-indigo-300 dark:border-indigo-500/30 px-2.5 py-1 rounded-full font-bold flex items-center gap-1 transition-all cursor-pointer shadow-sm"
                         title="What is Live Wave?"
                     >
@@ -552,7 +562,10 @@ export default function LiveSinglesRadar({
                         return (
                             <div
                                 key={mId}
-                                onClick={() => onViewProfile && onViewProfile(match)}
+                                onClick={() => {
+                                    growthTracker.trackFeature('live_radar', 'view_profile_card', { isLive }, 120_000);
+                                    if (onViewProfile) onViewProfile(match);
+                                }}
                                 className="group flex flex-col items-center shrink-0 w-24 sm:w-28 p-2 rounded-2xl bg-white/95 hover:bg-indigo-50/90 dark:bg-slate-800/60 dark:hover:bg-indigo-950/50 border border-gray-200/90 dark:border-slate-700/60 hover:border-indigo-400/80 transition-all duration-300 hover:-translate-y-1 cursor-pointer select-none shadow-sm"
                             >
                                 <div className="relative mb-2">

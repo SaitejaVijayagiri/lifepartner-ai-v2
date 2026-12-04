@@ -4,6 +4,7 @@ import { prisma } from '../prisma';
 import { Prisma } from '@prisma/client';
 import { authenticateToken } from '../middleware/auth';
 import { trackGrowthEvent } from '../services/growthAnalytics';
+import { trackFeatureActivity } from '../services/featureAnalytics';
 import { AstrologyService } from '../services/astrology';
 import { isUserOnline, getOnlineUserIds, getOnlineUserIdsAsync } from '../socket';
 import { sanitizePhotoUrl, extractPhotosList, isPhotoPrivacyShieldEnabled, redactStoriesIfBlurred, getBlockedUserIdSet, getConnectedUserIdSet, areUsersConnected, resolveMatchStatus } from '../utils/photoUrl';
@@ -353,6 +354,7 @@ router.get('/map-users', authenticateToken, async (req: any, res) => {
             };
         });
 
+        trackFeatureActivity('nearby_map', { userId, req, action: 'load_map_users', throttleMs: 5 * 60_000 }).catch(() => {});
         res.json({ profiles });
     } catch (e) {
         console.error('Map Users Error', e);
@@ -864,6 +866,7 @@ router.get('/ai-perfect-match', authenticateToken, async (req: any, res) => {
         const userId = req.user.userId;
         const todayDateStr = new Date().toISOString().slice(0, 10); // 'YYYY-MM-DD'
         const cacheKey = `ai_soulmate_${userId}_${todayDateStr}`;
+        trackFeatureActivity('ai_spotlight', { userId, req, action: 'view_spotlight', throttleMs: 15 * 60_000 }).catch(() => {});
 
         const cached = matchCache.get(cacheKey);
         if (cached && cached.expiresAt > Date.now() && cached.data) {
@@ -1134,6 +1137,15 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
         const queryLng = req.query.lng !== undefined ? parseFloat(String(req.query.lng)) : NaN;
 
         // Check Full-Pool Cache per user, scope & country (zero page drift / zero scroll duplicates)
+        if (scope !== 'all' || requestedCountry) {
+            trackFeatureActivity('ai_search', {
+                userId,
+                req,
+                action: `scope_${scope}`,
+                metadata: { scope, country: requestedCountry || null },
+                throttleMs: 5 * 60_000
+            }).catch(() => {});
+        }
         const cacheKey = `${userId}_rec_s${scope}_c${requestedCountry.toLowerCase()}`;
         const hasFreshCoordOverride = Number.isFinite(queryLat) && Number.isFinite(queryLng);
         const cached = !hasFreshCoordOverride ? matchCache.get(cacheKey) : null;
@@ -2606,6 +2618,16 @@ router.post('/search', authenticateToken, async (req: any, res) => {
             return (b.score || 0) - (a.score || 0);
         });
         const combined = [...mappedExact, ...deduplicatedAi];
+        trackFeatureActivity('ai_search', {
+            userId,
+            req,
+            action: 'search_query',
+            metadata: {
+                results_count: combined.length,
+                has_zero_results: combined.length === 0
+            },
+            throttleMs: 5_000
+        }).catch(() => {});
 
         res.json({ matches: combined, filters, total_count: combined.length });
 
@@ -2651,6 +2673,8 @@ router.get('/:id/report', authenticateToken, async (req: any, res) => {
         // 2. Set Headers
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename=compatibility_report_${id}.pdf`);
+
+        trackFeatureActivity('ai_spotlight', { userId, req, action: 'download_pdf_report', throttleMs: 60_000 }).catch(() => {});
 
         // 3. Generate PDF
         const { generatePDFReport } = await import('../services/reportGenerator');

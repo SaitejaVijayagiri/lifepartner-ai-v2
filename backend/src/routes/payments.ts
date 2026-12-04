@@ -18,6 +18,7 @@ const HEADERS = {
 };
 
 import { authenticateToken } from '../middleware/auth';
+import { trackFeatureActivity } from '../services/featureAnalytics';
 
 // Create Order (Authenticated)
 router.post('/create-order', authenticateToken, async (req: any, res) => {
@@ -67,6 +68,7 @@ router.post('/create-order', authenticateToken, async (req: any, res) => {
             throw new Error(data.message || "Cashfree API Failed");
         }
 
+        trackFeatureActivity('monetization', { userId, req, action: `checkout_${String(req.body.type || 'coins').toLowerCase()}`, throttleMs: 10_000 }).catch(() => {});
         res.json(data);
 
     } catch (error: any) {

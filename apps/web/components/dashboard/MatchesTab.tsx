@@ -1138,7 +1138,7 @@ export default function MatchesTab({
                             key={match.id || `match-${idx}`}
                             id={match.id ? `match-card-${match.id}` : `match-card-${idx}`}
                             data-match-id={match.id}
-                            className={idx < 12 ? "animate-in fade-in duration-300 h-full card-premium virtualized-card" : "h-full card-premium virtualized-card"}
+                            className="h-full card-premium virtualized-card"
                         >
                             <MatchCard
                                 match={match}

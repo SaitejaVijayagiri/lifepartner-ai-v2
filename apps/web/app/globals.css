@@ -104,22 +104,23 @@ html, body {
     box-shadow: 0 0 30px rgba(99, 102, 241, 0.4), 0 0 60px rgba(99, 102, 241, 0.2);
   }
 
-  /* Premium Card Hover & GPU-Accelerated Smooth Performance */
+  /* Premium Card Hover & Scroll-Friendly Compositing */
   .card-premium {
-    transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.24s cubic-bezier(0.16, 1, 0.3, 1);
-    will-change: transform;
-    transform: translateZ(0);
-    backface-visibility: hidden;
+    contain: layout style;
   }
-  .card-premium:hover {
-    transform: translateY(-5px) translateZ(0);
-    box-shadow: 0 18px 36px -10px rgba(0, 0, 0, 0.12), 0 0 24px rgba(99, 102, 241, 0.14);
+  @media (hover: hover) and (pointer: fine) {
+    .card-premium {
+      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .card-premium:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 18px 36px -10px rgba(0, 0, 0, 0.12), 0 0 24px rgba(99, 102, 241, 0.14);
+    }
   }
 
-  /* Virtualized Card Layout for Butter-Smooth 60-120fps Scrolling */
+  /* Isolated Card Containment (prevents content-visibility height jumps & tile flicker on fast scroll) */
   .virtualized-card {
-    content-visibility: auto;
-    contain-intrinsic-size: 1px 520px;
+    contain: layout paint style;
   }
 
   /* Skeleton Shimmer Animation */

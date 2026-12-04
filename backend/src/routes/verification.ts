@@ -8,6 +8,7 @@ import { ImageOptimizer } from '../services/imageOptimizer';
 import { isR2Configured, uploadBase64ToR2 } from '../services/r2Storage';
 import { isUserIdVerified } from '../utils/idVerification';
 import { callGeminiGenerate, isGeminiConfigured } from '../utils/geminiClient';
+import { trackFeatureActivity } from '../services/featureAnalytics';
 
 const router = express.Router();
 
@@ -153,6 +154,7 @@ router.post('/request', authenticateToken, async (req: any, res) => {
             }
         });
 
+        trackFeatureActivity('selfie_verification', { userId, req, action: 'submit_selfie', throttleMs: 5_000 }).catch(() => {});
         res.json({ success: true, message: 'Verification submitted! Our safety team will review it shortly.' });
     } catch (e) {
         console.error(e);

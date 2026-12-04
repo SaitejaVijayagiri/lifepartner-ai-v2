@@ -6,6 +6,7 @@ import { getIO } from '../socket';
 import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
 import { trackGrowthEvent } from '../services/growthAnalytics';
+import { trackFeatureActivity } from '../services/featureAnalytics';
 import multer from 'multer';
 import { isR2Configured, uploadBufferToR2 } from '../services/r2Storage';
 
@@ -528,6 +529,23 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
             console.error("Chat Push Notification Error", pushErr);
         }
 
+        const chatMsgAction = shouldDisappear
+            ? 'disappearing_message'
+            : cleanText.startsWith('[MUSIC_SHARE:')
+                ? 'music_share'
+                : cleanText.startsWith('[AUDIO]')
+                    ? 'voice_note'
+                    : cleanText.startsWith('[IMAGE]')
+                        ? 'photo_message'
+                        : cleanText.startsWith('[VIDEO]')
+                            ? 'video_message'
+                            : cleanText.startsWith('[STICKER]')
+                                ? 'sticker_message'
+                                : 'text_message';
+        trackFeatureActivity('chat_messaging', { userId: senderId, req, action: chatMsgAction, throttleMs: 15_000 }).catch(() => {});
+        if (cleanText.startsWith('[MUSIC_SHARE:')) {
+            trackFeatureActivity('vibe_music', { userId: senderId, req, action: 'share_track_chat', throttleMs: 30_000 }).catch(() => {});
+        }
         res.json({ success: true, message: newMessage });
 
     } catch (e) {

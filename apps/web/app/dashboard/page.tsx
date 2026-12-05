@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, Suspense, useMemo, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { api } from '@/lib/api';
+import { api, restorePersistentAuthSession, clearPersistentAuthStorage } from '@/lib/api';
 import VideoCallModal from '@/components/VideoCallModal';
 import CallHistoryModal from '@/components/CallHistoryModal';
 import { useSocket } from '@/context/SocketContext';
@@ -638,8 +638,12 @@ function DashboardContent() {
 
     useEffect(() => {
         const checkAuth = async () => {
-            const userId = localStorage.getItem('userId');
+            let userId = localStorage.getItem('userId');
             if (!userId) {
+                const restored = await restorePersistentAuthSession();
+                userId = restored?.userId || localStorage.getItem('userId');
+            }
+            if (!userId && !localStorage.getItem('token')) {
                 router.push('/login');
                 return;
             }
@@ -700,16 +704,13 @@ function DashboardContent() {
                 if (profileResult.status === 'rejected') {
                     const err = profileResult.reason;
                     const msg = (err?.message || '').toLowerCase();
-                    if (msg.includes('401') || msg.includes('session') || msg.includes('404') || msg.includes('not found') || msg.includes('unauthorized')) {
-                        localStorage.removeItem('token');
-                        localStorage.removeItem('userId');
-                        localStorage.removeItem('user');
-                        localStorage.removeItem('onboarding_completed');
+                    if (msg.includes('401') || msg.includes('session expired') || msg.includes('unauthorized') || msg.includes('banned')) {
+                        await clearPersistentAuthStorage();
                         router.push('/login');
                         return;
                     }
-                    // For network errors, Render cold starts, timeouts, or temporary server issues:
-                    // NEVER redirect to /onboarding! Fall back gracefully to cached profile data in localStorage.
+                    // For network errors, cold starts, transient 404/5xx, or timeouts:
+                    // NEVER log the user out or redirect to /onboarding! Fall back gracefully to cached profile data.
                     console.warn("Profile fetch failed on dashboard, checking local cache:", err);
                     const storedUser = localStorage.getItem('user');
                     if (storedUser) {
@@ -717,6 +718,8 @@ function DashboardContent() {
                             const parsed = JSON.parse(storedUser);
                             setCurrentUser(parsed);
                         } catch (_) {}
+                        setLoading(false);
+                    } else if (userId || localStorage.getItem('token')) {
                         setLoading(false);
                     } else {
                         router.push('/login');
@@ -1413,7 +1416,9 @@ function DashboardContent() {
     */
 
     const clearClientSession = () => {
-        ['token', 'userId', 'user', 'dashboard_active_tab', 'dashboard_selected_connection', 'matches_cache_v2', 'connections_cache_v2', 'connections_cache_v1', 'requests_cache_v1', 'stories_feed_cache_v1'].forEach((key) => {
+        api.auth.logout().catch(() => {});
+        clearPersistentAuthStorage().catch(() => {});
+        ['token', 'userId', 'user', 'onboarding_completed', 'dashboard_active_tab', 'dashboard_selected_connection', 'matches_cache_v2', 'connections_cache_v2', 'connections_cache_v1', 'requests_cache_v1', 'stories_feed_cache_v1'].forEach((key) => {
             localStorage.removeItem(key);
         });
     };

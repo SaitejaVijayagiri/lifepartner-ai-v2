@@ -129,9 +129,77 @@ export const cacheAuthTokenForWorker = async (token: string | null) => {
                 await cache.put('/token', new Response(token));
             } else {
                 await cache.delete('/token');
+                await cache.delete('/session.json');
             }
         }
     } catch (_) {}
+};
+
+/**
+ * Persists a full session backup (token, userId, user summary) in CacheStorage so
+ * Android WebView / mobile browsers retain login state even if localStorage is partially evicted.
+ */
+export const cacheSessionBackup = async (session: { token?: string | null; userId?: string | null; user?: any } | null) => {
+    if (typeof window === 'undefined') return;
+    try {
+        if (session === null) {
+            await cacheAuthTokenForWorker(null);
+            return;
+        }
+        if (session.token && session.token !== 'null') {
+            await cacheAuthTokenForWorker(session.token);
+        }
+        if ('caches' in window) {
+            const cache = await caches.open('auth-token');
+            await cache.put('/session.json', new Response(JSON.stringify({
+                token: session.token || null,
+                userId: session.userId || session.user?.id || null,
+                user: session.user || null,
+                ts: Date.now()
+            }), { headers: { 'Content-Type': 'application/json' } }));
+        }
+    } catch (_) {}
+};
+
+/**
+ * Restores a persisted session backup from CacheStorage or native AndroidBridge when localStorage is empty.
+ */
+export const restoreSessionBackup = async (): Promise<{ token?: string | null; userId?: string | null; user?: any } | null> => {
+    if (typeof window === 'undefined') return null;
+    try {
+        const bridge = getNativeBridge();
+        let bridgeToken: string | null = null;
+        if (bridge && typeof bridge.getAuthToken === 'function') {
+            try {
+                const t = bridge.getAuthToken();
+                if (t && t !== 'null') bridgeToken = String(t);
+            } catch (_) {}
+        }
+
+        if ('caches' in window) {
+            const cache = await caches.open('auth-token');
+            const sessRes = await cache.match('/session.json');
+            if (sessRes) {
+                const parsed = await sessRes.json().catch(() => null);
+                if (parsed && (parsed.token || parsed.userId || bridgeToken)) {
+                    return {
+                        token: parsed.token || bridgeToken || null,
+                        userId: parsed.userId || null,
+                        user: parsed.user || null,
+                    };
+                }
+            }
+            const tokRes = await cache.match('/token');
+            if (tokRes) {
+                const tok = (await tokRes.text()).trim();
+                if (tok && tok !== 'null') {
+                    return { token: tok };
+                }
+            }
+        }
+        if (bridgeToken) return { token: bridgeToken };
+    } catch (_) {}
+    return null;
 };
 
 /**

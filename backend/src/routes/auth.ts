@@ -36,9 +36,12 @@ const resend = new Resend(process.env.RESEND_API_KEY || 're_123_mock');
 // JWT_SECRET is guaranteed to be set — server.ts throws at startup if missing
 const JWT_SECRET = process.env.JWT_SECRET!;
 
+const TOKEN_EXPIRY = '365d';
+const COOKIE_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000;
+
 // Helper: Generate Token
 const generateToken = (userId: string) => {
-    return jwt.sign({ userId }, JWT_SECRET, { expiresIn: '7d' });
+    return jwt.sign({ userId }, JWT_SECRET, { expiresIn: TOKEN_EXPIRY });
 };
 
 // Helper: Set HttpOnly Cookie
@@ -47,7 +50,7 @@ const setTokenCookie = (res: express.Response, token: string) => {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
         sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-        maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+        maxAge: COOKIE_MAX_AGE_MS // Persistent session until explicit logout (1-year sliding)
     });
 };
 
@@ -750,12 +753,11 @@ router.post('/send-otp', async (req, res) => {
     res.json({ success: true, message: "Use /register for new accounts" });
 });
 
-// GET /token - Allows the frontend to recover the raw token from the HttpOnly cookie for WebSocket auth
+// GET /token - Renews both JWT token and HttpOnly cookie for persistent sessions across Web & Mobile
 router.get('/token', authenticateToken, (req: any, res) => {
-    // If authenticateToken passes, the cookie is valid.
-    // We return a fresh token to be saved in localStorage purely for Socket.io.
     const token = generateToken(req.user.userId);
-    res.json({ token });
+    setTokenCookie(res, token);
+    res.json({ token, userId: req.user.userId });
 });
 
 // 7. Google Auth Code Exchange

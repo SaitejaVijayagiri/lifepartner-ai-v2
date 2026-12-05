@@ -15,7 +15,7 @@ import GlobalOverviewBanner from '@/components/GlobalOverviewBanner';
 import GooglePlayTesterCard from '@/components/GooglePlayTesterCard';
 import { useLanguage } from '@/context/LanguageContext';
 import { useToast } from '@/components/ui/Toast';
-import { api, getApiUrl } from '@/lib/api';
+import { api, getApiUrl, restorePersistentAuthSession } from '@/lib/api';
 import { detectVisitorGeo, VisitorGeo } from '@/lib/geoDetect';
 import { isNativePlatform, Notifications, startGoogleOAuthFlow } from '@/lib/notifications';
 import NativeAppGate from '@/components/NativeAppGate';
@@ -310,7 +310,7 @@ export default function LandingPageClient() {
       setVisitorGeo(detected);
     } catch (_) {}
 
-    // Check if user is already logged in
+    // Check if user is already logged in (recover across localStorage / CacheStorage / cookie if needed)
     const token = localStorage.getItem('token');
     const userId = localStorage.getItem('userId');
     const userStr = localStorage.getItem('user');
@@ -320,6 +320,19 @@ export default function LandingPageClient() {
         const u = JSON.parse(userStr);
         setUserName(u.full_name || u.name || '');
       } catch (_) {}
+    } else if (!token || !userId) {
+      restorePersistentAuthSession().then((restored) => {
+        if (restored?.token || restored?.userId) {
+          setIsLoggedIn(true);
+          try {
+            const recoveredUser = localStorage.getItem('user');
+            if (recoveredUser) {
+              const u = JSON.parse(recoveredUser);
+              setUserName(u.full_name || u.name || '');
+            }
+          } catch (_) {}
+        }
+      }).catch(() => {});
     }
 
     const handleBeforeInstall = (e: Event) => {

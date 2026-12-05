@@ -78,14 +78,13 @@ export const SocketProvider = ({ children, userId }: { children: React.ReactNode
         const envUrl = process.env.NEXT_PUBLIC_SOCKET_URL || process.env.NEXT_PUBLIC_API_URL;
         const socketUrl = (envUrl && !envUrl.includes('onrender.com')) ? envUrl : (isLocal ? 'http://localhost:4000' : 'https://lifepartner-backend-295663053086.asia-south1.run.app');
 
-        // Dynamically get token right before connecting
-        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-
+        // Dynamically read latest token on every connect / reconnect so renewed tokens stay synced
         const newSocket = io(socketUrl, {
             path: '/socket.io',
             transports: ['websocket', 'polling'], // Try WebSocket first, gracefully fallback to polling
-            auth: {
-                token: token
+            auth: (cb) => {
+                const latestToken = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+                cb({ token: latestToken });
             },
             withCredentials: true,
             reconnectionDelay: 1000,

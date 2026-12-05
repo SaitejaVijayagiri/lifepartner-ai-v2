@@ -5,24 +5,34 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Sparkles, Shield, Heart, ArrowRight, LogIn, UserPlus } from 'lucide-react';
 import { startGoogleOAuthFlow } from '@/lib/notifications';
+import { restorePersistentAuthSession } from '@/lib/api';
 
 export default function NativeAppGate() {
   const router = useRouter();
   const [checkingAuth, setCheckingAuth] = useState(true);
 
   useEffect(() => {
-    try {
-      const token = localStorage.getItem('token');
-      const userId = localStorage.getItem('userId');
-      if (token && userId) {
-        // Authenticated native user -> straight to dashboard!
-        window.location.replace('/dashboard');
-        return;
-      }
-    } catch (_) {}
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = localStorage.getItem('token');
+        const userId = localStorage.getItem('userId');
+        if (token && userId) {
+          window.location.replace('/dashboard');
+          return;
+        }
+        const restored = await restorePersistentAuthSession();
+        if (!cancelled && (restored?.token || restored?.userId)) {
+          window.location.replace('/dashboard');
+          return;
+        }
+      } catch (_) {}
 
-    // Not authenticated -> show the clean mobile app welcome screen
-    setCheckingAuth(false);
+      if (!cancelled) {
+        setCheckingAuth(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   if (checkingAuth) {

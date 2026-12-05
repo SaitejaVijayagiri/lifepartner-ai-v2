@@ -126,7 +126,9 @@ export default function LiveSinglesRadar({
             }
             if (nextOnline || nextActiveToday) {
                 try {
-                    localStorage.setItem('live_singles_radar_cache', JSON.stringify({
+                    localStorage.removeItem('live_singles_radar_cache');
+                    localStorage.removeItem('live_singles_radar_cache_v2');
+                    localStorage.setItem('live_singles_radar_cache_v3', JSON.stringify({
                         onlineMembers: nextOnline || [],
                         activeTodayMembers: nextActiveToday || [],
                         ts: Date.now()
@@ -143,7 +145,9 @@ export default function LiveSinglesRadar({
     useEffect(() => {
         // PERF: Instant hydration from fresh local cache (strict TTL prevents stale online status)
         try {
-            const cached = localStorage.getItem('live_singles_radar_cache');
+            localStorage.removeItem('live_singles_radar_cache');
+            localStorage.removeItem('live_singles_radar_cache_v2');
+            const cached = localStorage.getItem('live_singles_radar_cache_v3');
             if (cached) {
                 const parsed = JSON.parse(cached);
                 const ageMs = typeof parsed?.ts === 'number' ? (Date.now() - parsed.ts) : Infinity;
@@ -260,25 +264,30 @@ export default function LiveSinglesRadar({
         return ageMs >= -60_000 && ageMs <= TWENTY_FOUR_HOURS_MS;
     }, []);
 
-    // 4. Truly Active Today & Newly Joined (from DB + matches) vs Top Compatible Matches
+    // 4. Truly Active Today (Live Now + Active in past 24h) & Newly Joined vs Top Compatible Matches
     const { activeTodaySingles, recommendedSingles } = useMemo(() => {
-        const liveIds = new Set(liveSingles.map(m => m.id || m.userId || m.user_id));
+        const liveIds = new Set<string>(
+            liveSingles.map(m => m.id || m.userId || m.user_id).filter(Boolean)
+        );
 
         const activeMap = new Map<string, any>();
-        const addIfActive = (m: any) => {
+        const addIfActive = (m: any, forceLive = false) => {
             if (!m) return;
             const mId = m.id || m.userId || m.user_id;
-            if (!mId || mId === myId || liveIds.has(mId)) return;
-            if (!isActivelyActiveToday(m)) return;
+            if (!mId || mId === myId) return;
+            const memberIsLive = forceLive || liveIds.has(mId);
+            if (!memberIsLive && !isActivelyActiveToday(m)) return;
+
             const existing = activeMap.get(mId);
             if (!existing) {
-                activeMap.set(mId, m);
+                activeMap.set(mId, memberIsLive ? { ...m, isLiveNow: true } : m);
             } else {
-                // Keep whichever copy has richer photos / newer timestamp
+                // Keep whichever copy has richer photos / newer timestamp while preserving live status
                 const mergedLast = Math.max(getLatestActivityMs(existing), getLatestActivityMs(m));
                 activeMap.set(mId, {
                     ...m,
                     ...existing,
+                    isLiveNow: Boolean(existing.isLiveNow || memberIsLive),
                     photos: (Array.isArray(existing.photos) && existing.photos.length > 0) ? existing.photos : (m.photos || []),
                     photoUrl: memberHasRealPhoto(existing) ? existing.photoUrl : (m.photoUrl || existing.photoUrl),
                     last_seen_at: mergedLast > 0 ? new Date(mergedLast).toISOString() : (existing.last_seen_at || m.last_seen_at),
@@ -287,15 +296,23 @@ export default function LiveSinglesRadar({
             }
         };
 
-        (Array.isArray(fetchedActiveTodayMembers) ? fetchedActiveTodayMembers : []).forEach(addIfActive);
-        (Array.isArray(matches) ? matches : []).forEach(addIfActive);
+        // Everyone online right now is genuinely active today — show them first in Active Today too
+        liveSingles.forEach(m => addIfActive(m, true));
+        (Array.isArray(fetchedActiveTodayMembers) ? fetchedActiveTodayMembers : []).forEach(m => addIfActive(m, false));
+        (Array.isArray(matches) ? matches : []).forEach(m => addIfActive(m, false));
 
         const activeToday = Array.from(activeMap.values())
             .sort((a, b) => {
+                const liveA = Number(Boolean(a.isLiveNow));
+                const liveB = Number(Boolean(b.isLiveNow));
+                if (liveA !== liveB) return liveB - liveA;
+                const tA = getLatestActivityMs(a);
+                const tB = getLatestActivityMs(b);
+                if (Math.abs(tB - tA) > 60_000) return tB - tA;
                 const photoA = Number(memberHasRealPhoto(a));
                 const photoB = Number(memberHasRealPhoto(b));
                 if (photoA !== photoB) return photoB - photoA;
-                return getLatestActivityMs(b) - getLatestActivityMs(a);
+                return tB - tA;
             })
             .slice(0, 30);
 
@@ -554,7 +571,7 @@ export default function LiveSinglesRadar({
                         const isPhotoBlurred = isProfilePhotoBlurred(match, currentUser, isConnected || undefined);
                         const age = match.age || 25;
                         const city = match.city || (typeof match.location === 'string' ? match.location.split(',')[0] : 'Nearby');
-                        const isLive = activeTab === 'live';
+                        const isLive = activeTab === 'live' || Boolean(match.isLiveNow) || (typeof mId === 'string' && onlineSet.has(mId) && !recentlyOfflineIds.has(mId));
                         const isNewToday = !isLive && isJoinedTodayMember(match);
                         const isToday = !isLive && isActivelyActiveToday(match);
                         const presenceLabel = formatRadarPresenceLabel(match, isLive, isToday);

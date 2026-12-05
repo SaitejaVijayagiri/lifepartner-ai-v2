@@ -2,8 +2,8 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { api } from '@/lib/api';
-import { Notifications, cacheAuthTokenForWorker } from '@/lib/notifications';
+import { api, restorePersistentAuthSession, clearPersistentAuthStorage } from '@/lib/api';
+import { Notifications, cacheAuthTokenForWorker, cacheSessionBackup } from '@/lib/notifications';
 import { growthTracker } from '@/lib/growthTracker';
 
 interface User {
@@ -55,10 +55,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     setUser(JSON.parse(storedUser));
                 }
 
-                // Use userId or storedUser as a hint that a cookie MIGHT exist
-                const userIdHint = localStorage.getItem('userId');
+                // Recover userId/token from localStorage, AndroidBridge, CacheStorage, or HttpOnly cookie
+                let userIdHint = localStorage.getItem('userId');
+                if (!userIdHint || !token || token === 'null') {
+                    const restored = await restorePersistentAuthSession();
+                    if (restored) {
+                        token = restored.token || token;
+                        userIdHint = restored.userId || userIdHint;
+                        if (!storedUser) {
+                            try {
+                                const recoveredUserStr = localStorage.getItem('user');
+                                if (recoveredUserStr) setUser(JSON.parse(recoveredUserStr));
+                            } catch (_) {}
+                        }
+                    }
+                }
 
-                if (userIdHint) {
+                if (userIdHint || (token && token !== 'null')) {
                     // 2. Fresh Data Fetch (runs once on mount, not on every route transition)
                     try {
                         const freshProfile = await api.profile.getMe();
@@ -90,6 +103,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                         setUser(updatedUser);
                         try {
                             localStorage.setItem('user', JSON.stringify(updatedUser));
+                            if (updatedUser.id) localStorage.setItem('userId', updatedUser.id);
+                            cacheSessionBackup({
+                                token: localStorage.getItem('token') || token,
+                                userId: updatedUser.id,
+                                user: updatedUser
+                            });
                         } catch (e) { /* ignore */ }
 
                         // Sync with native Android Bridge immediately
@@ -162,12 +181,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }
         }, 25 * 60 * 1000);
 
-        // 5. Daily Active Heartbeat on Android/Web App Foreground Resume
+        // 5. Daily Active Heartbeat + Sliding Session Refresh on Android/Web Foreground Resume
+        let lastForegroundSyncAt = 0;
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'visible') {
                 const uid = localStorage.getItem('userId');
                 if (uid) {
                     growthTracker.trackDailyActive(uid, 'app_foreground');
+                    const now = Date.now();
+                    if (now - lastForegroundSyncAt > 15 * 60 * 1000) {
+                        lastForegroundSyncAt = now;
+                        api.profile.getMe().catch(() => {});
+                        api.auth.getToken().then((res: any) => {
+                            if (res?.token) {
+                                localStorage.setItem('token', res.token);
+                                cacheAuthTokenForWorker(res.token);
+                            }
+                        }).catch(() => {});
+                    }
                 }
             }
         };
@@ -188,7 +219,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const login = useCallback((userData: User, token: string, requiresOnboarding?: boolean) => {
         localStorage.setItem('token', token);
-        cacheAuthTokenForWorker(token);
+        cacheSessionBackup({ token, userId: userData.id, user: userData });
         localStorage.setItem('user', JSON.stringify(userData));
         localStorage.setItem('userId', userData.id);
         setUser(userData);
@@ -229,8 +260,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } catch (e) {
             console.error("Logout API call failed", e);
         }
+        await clearPersistentAuthStorage();
         localStorage.clear();
-        cacheAuthTokenForWorker(null);
         setUser(null);
         setNeedsOnboarding(false);
         router.push('/login');

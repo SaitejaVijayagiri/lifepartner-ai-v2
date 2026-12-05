@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { api, getApiUrl } from '@/lib/api';
 
 import { Eye, EyeOff, Sparkles, ArrowLeft, Crown, ShieldCheck, Lock } from 'lucide-react';
-import { Notifications, startGoogleOAuthFlow } from '@/lib/notifications';
+import { Notifications, startGoogleOAuthFlow, cacheSessionBackup } from '@/lib/notifications';
 import { growthTracker } from '@/lib/growthTracker';
 
 const TESTIMONIALS = [
@@ -189,14 +189,16 @@ function RegisterForm() {
                     localStorage.removeItem('onboarding_completed');
                     localStorage.setItem('userId', res.userId);
                     localStorage.setItem('token', res.token);
-                    localStorage.setItem('user', JSON.stringify({
+                    const registeredUser = {
                         id: res.userId,
                         name: trimmedName,
                         gender: form.gender,
                         age: parsedAge,
                         is_premium: form.gender === 'Female',
                         onboarding_completed: false
-                    }));
+                    };
+                    localStorage.setItem('user', JSON.stringify(registeredUser));
+                    cacheSessionBackup({ token: res.token, userId: res.userId, user: registeredUser });
                     toast.success(form.gender === 'Female'
                         ? 'Welcome Queen! 👑 Your Free VIP & Women-First Safety tools are active!'
                         : 'Account created! Let’s complete your profile 🎉'
@@ -238,14 +240,16 @@ function RegisterForm() {
                 const savedAge = parseInt(localStorage.getItem('pendingUserAge') || form.age || '24', 10);
                 const savedName = localStorage.getItem('pendingUserName') || form.full_name || '';
 
-                localStorage.setItem('user', JSON.stringify({
+                const verifiedUser = {
                     id: res.userId,
                     name: res.user?.name || savedName,
                     gender: savedGender,
                     age: savedAge,
                     is_premium: Boolean(res.user?.is_premium ?? (savedGender === 'Female')),
                     onboarding_completed: false
-                }));
+                };
+                localStorage.setItem('user', JSON.stringify(verifiedUser));
+                cacheSessionBackup({ token: res.token, userId: res.userId, user: verifiedUser });
 
                 // Background sync to ensure profile has gender and age persisted
                 try {

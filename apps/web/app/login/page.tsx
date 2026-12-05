@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { api } from '@/lib/api';
-import { Notifications, startGoogleOAuthFlow } from '@/lib/notifications';
+import { api, restorePersistentAuthSession } from '@/lib/api';
+import { Notifications, startGoogleOAuthFlow, cacheSessionBackup } from '@/lib/notifications';
 import { Eye, EyeOff, ArrowLeft, Sparkles } from 'lucide-react';
 
 export default function LoginPage() {
@@ -18,10 +18,20 @@ export default function LoginPage() {
 
     // Auto-redirect if already logged in
     useEffect(() => {
+        let cancelled = false;
         const userId = localStorage.getItem('userId');
+        const token = localStorage.getItem('token');
+        if (!userId || !token || token === 'null') {
+            restorePersistentAuthSession().then((restored) => {
+                if (!cancelled && (restored?.token || restored?.userId)) {
+                    router.replace('/dashboard');
+                }
+            }).catch(() => {});
+        }
         if (userId) {
             router.replace('/dashboard');
         }
+        return () => { cancelled = true; };
     }, [router]);
 
     const handleLogin = async () => {
@@ -43,6 +53,12 @@ export default function LoginPage() {
             const res = await api.auth.login({ email: form.email.trim().toLowerCase(), password: form.password.trim() });
             // Token is now secured via HttpOnly Cookie (for SameSite) and Fallback token (for Third-Party Cookie Blocking).
             localStorage.setItem('userId', res.userId);
+            if (res.user) {
+                try { localStorage.setItem('user', JSON.stringify(res.user)); } catch (_) {}
+            }
+            if (res.token) {
+                cacheSessionBackup({ token: res.token, userId: res.userId, user: res.user });
+            }
             if (res.token) {
                 localStorage.setItem('token', res.token);
                 if (typeof window !== 'undefined') {

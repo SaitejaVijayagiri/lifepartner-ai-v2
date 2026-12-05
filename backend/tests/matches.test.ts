@@ -392,6 +392,55 @@ describe('Matches Routes', () => {
             expect(res.body.onlineMembers).toEqual([]);
             expect(res.body.activeTodayMembers.map((m: any) => m.id)).toEqual(['hinted-male-2', 'hinted-male-1']);
         });
+
+        it('excludes dormant profiles whose only recent timestamp is profiles.updated_at from admin updates', async () => {
+            (prisma.users.findUnique as jest.Mock).mockResolvedValue({
+                id: 'my-user-id',
+                gender: 'Female',
+                profiles: { metadata: {} }
+            });
+            (prisma.blocks.findMany as jest.Mock).mockResolvedValue([]);
+            (prisma.$queryRaw as jest.Mock).mockResolvedValueOnce([]);
+            (prisma.$queryRawUnsafe as jest.Mock).mockResolvedValueOnce([]);
+
+            const now = Date.now();
+            const recent15mAgo = new Date(now - 15 * 60 * 1000).toISOString();
+            const stale30dAgo = new Date(now - 30 * 24 * 60 * 60 * 1000);
+
+            (prisma.users.findMany as jest.Mock).mockResolvedValueOnce([
+                {
+                    id: 'dormant-admin-touched',
+                    full_name: 'Dormant Male',
+                    age: 32,
+                    gender: 'Male',
+                    avatar_url: 'https://cdn.example.com/dormant.jpg',
+                    created_at: stale30dAgo,
+                    profiles: {
+                        photos: ['https://cdn.example.com/dormant.jpg'],
+                        metadata: { last_seen_at: stale30dAgo.toISOString() },
+                        updated_at: new Date(now - 5 * 60 * 1000)
+                    }
+                },
+                {
+                    id: 'truly-active-male',
+                    full_name: 'Real Active Male',
+                    age: 28,
+                    gender: 'Male',
+                    avatar_url: 'https://cdn.example.com/real.jpg',
+                    created_at: stale30dAgo,
+                    profiles: {
+                        photos: ['https://cdn.example.com/real.jpg'],
+                        metadata: { last_active_at: recent15mAgo },
+                        updated_at: stale30dAgo
+                    }
+                }
+            ]);
+
+            const res = await request(app).get('/matches/online-now');
+
+            expect(res.status).toBe(200);
+            expect(res.body.activeTodayMembers.map((m: any) => m.id)).toEqual(['truly-active-male']);
+        });
     });
 
     describe('GET /matches/ai-perfect-match', () => {

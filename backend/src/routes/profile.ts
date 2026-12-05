@@ -38,6 +38,7 @@ import { isUserOnline } from '../socket';
 import { isStory24hActive, isStoryHighlight, isStoryActive, filterActive24hStories, filterHighlights, filterActiveStories, mergeStoriesHelper } from '../utils/story';
 import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
 import { normalizeGender } from '../utils/gender';
+import { touchUserLastActive } from '../utils/activity';
 export { isStory24hActive, isStoryHighlight, isStoryActive, filterActive24hStories, filterHighlights, filterActiveStories, mergeStoriesHelper };
 
 /**
@@ -465,10 +466,6 @@ export function formatFullProfile(user: any, profileRecord: any, isIdVerifiedOve
     };
 }
 
-// Throttle last_active_at metadata writes on GET /me so active sessions show on Live Radar without flooding DB
-const lastActivePingCache = new Map<string, number>();
-const LAST_ACTIVE_PING_TTL_MS = 5 * 60 * 1000;
-
 // 2. GET /me (Fetch from DB)
 router.get('/me', authenticateToken, async (req: any, res) => {
     try {
@@ -505,28 +502,7 @@ router.get('/me', authenticateToken, async (req: any, res) => {
         }
 
         // Persist throttled last_active_at (preserving last_seen_at for socket offline-duration checks)
-        const nowMs = Date.now();
-        const lastPinged = lastActivePingCache.get(user.id) || 0;
-        const currentMeta = (user.profiles?.metadata as any) || {};
-        if (user.profiles && typeof prisma.profiles?.update === 'function' && (nowMs - lastPinged >= LAST_ACTIVE_PING_TTL_MS || !currentMeta.last_active_at)) {
-            if (lastActivePingCache.size > 10000) {
-                const oldestKey = lastActivePingCache.keys().next().value;
-                if (oldestKey) lastActivePingCache.delete(oldestKey);
-            }
-            lastActivePingCache.set(user.id, nowMs);
-            const nowIso = new Date(nowMs).toISOString();
-            Promise.resolve(prisma.profiles.update({
-                where: { user_id: user.id },
-                data: {
-                    updated_at: new Date(nowMs),
-                    metadata: {
-                        ...currentMeta,
-                        last_active_at: nowIso,
-                        ...(!currentMeta.last_seen_at ? { last_seen_at: nowIso } : {})
-                    }
-                }
-            })).catch(() => {});
-        }
+        touchUserLastActive(prisma, user.id, { existingProfile: user.profiles });
 
         // Non-blocking daily active session ping & automatic Android tester enrollment
         const reqPlatform = detectRequestPlatform(req);

@@ -6,6 +6,7 @@ import jwt from 'jsonwebtoken';
 import { SpeedDatingManager } from './services/SpeedDatingManager';
 import { sanitizeContent } from './utils/contentFilter';
 import { trackFeatureActivity } from './services/featureAnalytics';
+import { touchUserLastActive } from './utils/activity';
 import {
     applyRemoteCacheInvalidation,
     CacheInvalidationMessage,
@@ -413,6 +414,11 @@ export const addSocketToOnlineUser = (socket: Socket | any, targetUserId: string
                 schedulePublicStatsBroadcast();
             }
             notifyConnectionsOfOnlineStatus(targetUserId);
+        }
+
+        // Record throttled active ping on socket connection so Active Today stays fresh even without disconnect
+        if (socketSet.size === 1) {
+            touchUserLastActive(prisma, targetUserId);
         }
     }
 

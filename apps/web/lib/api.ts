@@ -14,9 +14,182 @@ const API_URL = getApiUrl();
 let storyFeedCache: { data: any; timestamp: number } | null = null;
 const profileDetailsCache = new Map<string, { data: any; timestamp: number }>();
 const inFlightGets = new Map<string, Promise<any>>();
+let inFlightSessionRecovery: Promise<string | null> | null = null;
+
+function readNativeBridgeToken(): string | null {
+    if (typeof window === 'undefined') return null;
+    try {
+        const w = window as any;
+        const bridge = w.AndroidBridge || w.androidBridge;
+        if (bridge && typeof bridge.getAuthToken === 'function') {
+            const t = bridge.getAuthToken();
+            if (t && t !== 'null') return String(t).trim();
+        }
+    } catch (_) {}
+    return null;
+}
+
+export async function clearPersistentAuthStorage(): Promise<void> {
+    if (typeof window === 'undefined') return;
+    try {
+        ['token', 'userId', 'user', 'onboarding_completed'].forEach((k) => localStorage.removeItem(k));
+    } catch (_) {}
+    try {
+        if ('caches' in window) {
+            const cache = await caches.open('auth-token');
+            await cache.delete('/token');
+            await cache.delete('/session.json');
+        }
+    } catch (_) {}
+    try {
+        const w = window as any;
+        const bridge = w.AndroidBridge || w.androidBridge;
+        if (bridge) {
+            if (typeof bridge.setAuthToken === 'function') bridge.setAuthToken('');
+            if (typeof bridge.logoutUser === 'function') bridge.logoutUser();
+        }
+    } catch (_) {}
+}
+
+/**
+ * Restores a persisted login session across Mobile WebView / PWA / Web if localStorage was evicted,
+ * checking AndroidBridge, CacheStorage, and HttpOnly cookie token renewal (/auth/token).
+ */
+export async function restorePersistentAuthSession(baseUrl = getApiUrl()): Promise<{ token: string | null; userId: string | null } | null> {
+    if (typeof window === 'undefined') return null;
+    let tok: string | null = null;
+    let uid: string | null = null;
+    let cachedUser: any = null;
+
+    try {
+        tok = localStorage.getItem('token');
+        uid = localStorage.getItem('userId');
+        const userStr = localStorage.getItem('user');
+        if (userStr) {
+            try { cachedUser = JSON.parse(userStr); if (!uid && cachedUser?.id) uid = cachedUser.id; } catch (_) {}
+        }
+    } catch (_) {}
+
+    if (!tok || tok === 'null') tok = readNativeBridgeToken();
+
+    try {
+        if ((!tok || !uid) && 'caches' in window) {
+            const cache = await caches.open('auth-token');
+            const sessRes = await cache.match('/session.json');
+            if (sessRes) {
+                const parsed = await sessRes.json().catch(() => null);
+                if (parsed) {
+                    if (!tok && parsed.token) tok = parsed.token;
+                    if (!uid && parsed.userId) uid = parsed.userId;
+                    if (!cachedUser && parsed.user) cachedUser = parsed.user;
+                }
+            }
+            if (!tok) {
+                const tokRes = await cache.match('/token');
+                if (tokRes) {
+                    const txt = (await tokRes.text()).trim();
+                    if (txt && txt !== 'null') tok = txt;
+                }
+            }
+        }
+    } catch (_) {}
+
+    // Persist any recovered local state back to localStorage before optional cookie refresh
+    try {
+        if (tok && tok !== 'null') localStorage.setItem('token', tok);
+        if (uid) localStorage.setItem('userId', uid);
+        if (cachedUser && !localStorage.getItem('user')) localStorage.setItem('user', JSON.stringify(cachedUser));
+    } catch (_) {}
+
+    if (tok && uid) {
+        return { token: tok, userId: uid };
+    }
+
+    // Attempt cookie or backup-token exchange via /auth/token
+    try {
+        const res = await fetch(`${baseUrl}/auth/token`, {
+            credentials: 'include',
+            headers: tok ? { Authorization: `Bearer ${tok}` } : {},
+        });
+        if (res.ok) {
+            const data = await res.json().catch(() => null);
+            if (data?.token) {
+                try {
+                    localStorage.setItem('token', data.token);
+                    if (data.userId) localStorage.setItem('userId', data.userId);
+                    if ('caches' in window) {
+                        const cache = await caches.open('auth-token');
+                        await cache.put('/token', new Response(data.token));
+                    }
+                } catch (_) {}
+                return { token: data.token, userId: data.userId || uid || null };
+            }
+        }
+    } catch (_) {}
+
+    return (tok || uid) ? { token: tok, userId: uid } : null;
+}
+
+async function attemptSessionTokenRecovery(baseUrl: string): Promise<string | null> {
+    if (typeof window === 'undefined') return null;
+    if (inFlightSessionRecovery) return inFlightSessionRecovery;
+
+    inFlightSessionRecovery = (async () => {
+        let candidateToken: string | null = readNativeBridgeToken();
+        try {
+            if (!candidateToken && 'caches' in window) {
+                const cache = await caches.open('auth-token');
+                const tokRes = await cache.match('/token');
+                if (tokRes) {
+                    const t = (await tokRes.text()).trim();
+                    if (t && t !== 'null') candidateToken = t;
+                }
+            }
+        } catch (_) {}
+
+        try {
+            const res = await fetch(`${baseUrl}/auth/token`, {
+                credentials: 'include',
+                headers: candidateToken ? { Authorization: `Bearer ${candidateToken}` } : {},
+            });
+            if (!res.ok) return null;
+            const data = await res.json().catch(() => null);
+            if (!data?.token) return null;
+
+            try {
+                localStorage.setItem('token', data.token);
+                if (data.userId) localStorage.setItem('userId', data.userId);
+                if ('caches' in window) {
+                    const cache = await caches.open('auth-token');
+                    await cache.put('/token', new Response(data.token));
+                }
+                const w = window as any;
+                const bridge = w.AndroidBridge || w.androidBridge;
+                if (bridge) {
+                    if (typeof bridge.setAuthToken === 'function') bridge.setAuthToken(data.token);
+                    if (data.userId && typeof bridge.loginUser === 'function') bridge.loginUser(data.userId);
+                }
+            } catch (_) {}
+
+            return data.token as string;
+        } catch {
+            return null;
+        }
+    })().finally(() => {
+        inFlightSessionRecovery = null;
+    });
+
+    return inFlightSessionRecovery;
+}
 
 export async function fetchAPI(endpoint: string, options: RequestInit = {}, retries = 1): Promise<any> {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    let token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    if (!token || token === 'null') {
+        token = readNativeBridgeToken();
+        if (token && typeof window !== 'undefined') {
+            try { localStorage.setItem('token', token); } catch (_) {}
+        }
+    }
     const baseUrl = getApiUrl();
     const method = (options.method || 'GET').toUpperCase();
 
@@ -26,17 +199,17 @@ export async function fetchAPI(endpoint: string, options: RequestInit = {}, retr
         const existing = inFlightGets.get(dedupeKey);
         if (existing) return existing;
 
-        const reqPromise = executeFetchAPI(endpoint, options, retries, token, baseUrl).finally(() => {
+        const reqPromise = executeFetchAPI(endpoint, options, retries, token, baseUrl, false).finally(() => {
             inFlightGets.delete(dedupeKey);
         });
         inFlightGets.set(dedupeKey, reqPromise);
         return reqPromise;
     }
 
-    return executeFetchAPI(endpoint, options, retries, token, baseUrl);
+    return executeFetchAPI(endpoint, options, retries, token, baseUrl, false);
 }
 
-async function executeFetchAPI(endpoint: string, options: RequestInit, retries: number, token: string | null, baseUrl: string): Promise<any> {
+async function executeFetchAPI(endpoint: string, options: RequestInit, retries: number, token: string | null, baseUrl: string, hasRetriedAuth = false): Promise<any> {
     const headers: any = {
         ...options.headers,
     };
@@ -83,10 +256,16 @@ async function executeFetchAPI(endpoint: string, options: RequestInit, retries: 
     }
 
     if (res.status === 401) {
+        const isAuthEndpoint = /^\/auth\/(login|register|google|verify-otp|reset-password|forgot-password|token)/.test(endpoint);
+        if (!hasRetriedAuth && !isAuthEndpoint && typeof window !== 'undefined') {
+            const recoveredToken = await attemptSessionTokenRecovery(baseUrl);
+            if (recoveredToken) {
+                return executeFetchAPI(endpoint, options, retries, recoveredToken, baseUrl, true);
+            }
+        }
         if (typeof window !== 'undefined') {
-            console.warn("Session expired. Redirecting to login.");
-            localStorage.removeItem('token');
-            localStorage.removeItem('userId');
+            console.warn("Session expired. Clearing credentials and redirecting to login.");
+            await clearPersistentAuthStorage();
             const p = window.location.pathname || '';
             if (p !== '/login' && p !== '/register' && p !== '/') {
                 window.location.href = '/login';

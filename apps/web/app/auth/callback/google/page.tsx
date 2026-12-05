@@ -3,7 +3,7 @@
 import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import axios from 'axios';
-import { Notifications, isNativePlatform, getNativeBridge } from '@/lib/notifications';
+import { Notifications, isNativePlatform, getNativeBridge, cacheSessionBackup } from '@/lib/notifications';
 
 function persistAuthenticatedSession(data: { token: string; userId?: string; user?: any; isNewUser?: boolean }) {
     try {
@@ -23,6 +23,7 @@ function persistAuthenticatedSession(data: { token: string; userId?: string; use
             localStorage.setItem('pendingUserGender', data.user.gender);
         }
     }
+    cacheSessionBackup({ token: data.token, userId: data.userId || data.user?.id, user: data.user });
     const bridge = getNativeBridge();
     if (bridge) {
         if (typeof bridge.setAuthToken === 'function') bridge.setAuthToken(data.token);

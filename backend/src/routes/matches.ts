@@ -9,7 +9,7 @@ import { AstrologyService } from '../services/astrology';
 import { isUserOnline, getOnlineUserIds, getOnlineUserIdsAsync } from '../socket';
 import { sanitizePhotoUrl, extractPhotosList, isPhotoPrivacyShieldEnabled, redactStoriesIfBlurred, getBlockedUserIdSet, getConnectedUserIdSet, areUsersConnected, resolveMatchStatus } from '../utils/photoUrl';
 import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
-import { parseValidTimestamp, resolveLatestActivityAt, isWithinHours } from '../utils/activity';
+import { parseValidTimestamp, resolveLatestActivityAt, isWithinHours, touchUserLastActive } from '../utils/activity';
 import { mergeStoriesHelper, calculateProfileCompleteness } from './profile';
 import { AIMatchEngine } from '../services/aiMatchEngine';
 import { onCacheInvalidation, publishCacheInvalidation } from '../services/redisClient';
@@ -260,6 +260,8 @@ router.get('/map-users', authenticateToken, async (req: any, res) => {
             where: { id: userId },
             select: { gender: true, profiles: { select: { metadata: true } } }
         });
+        touchUserLastActive(prisma, userId, { existingProfile: me?.profiles });
+        trackFeatureActivity('live_radar', { userId, req, action: 'view_radar', throttleMs: 10 * 60_000 }).catch(() => {});
 
         const meMeta = (me?.profiles?.metadata as any) || {};
         const myGender = resolveViewerGender(me, meMeta);
@@ -569,7 +571,6 @@ function formatRadarMemberPayload(
     const resolvedLastSeenAt = resolveLatestActivityAt(
         meta.last_seen_at,
         meta.last_active_at,
-        u.profiles?.updated_at,
         u.created_at,
         options.latestActivityHint,
         options.isOnline ? new Date() : null
@@ -611,6 +612,8 @@ router.get('/online-now', authenticateToken, async (req: any, res) => {
             where: { id: userId },
             select: { gender: true, profiles: { select: { metadata: true } } }
         });
+        touchUserLastActive(prisma, userId, { existingProfile: me?.profiles });
+        trackFeatureActivity('live_radar', { userId, req, action: 'view_radar', throttleMs: 10 * 60_000 }).catch(() => {});
         const meMeta = (me?.profiles?.metadata as any) || {};
         const myGender = resolveViewerGender(me, meMeta);
         const targetGender: 'male' | 'female' = myGender === 'female' ? 'male' : 'female';
@@ -650,11 +653,6 @@ router.get('/online-now', authenticateToken, async (req: any, res) => {
                           AND u.is_banned = false
                           AND (u.is_deactivated = false OR u.is_deactivated IS NULL OR (u.deactivated_until IS NOT NULL AND u.deactivated_until < NOW()))
                         UNION ALL
-                        SELECT p.user_id, p.updated_at AS activity_at
-                        FROM profiles p
-                        WHERE p.updated_at >= ${cutoff24h}
-                          AND p.user_id != ${userId}::uuid
-                        UNION ALL
                         SELECT p.user_id, (p.metadata->>'last_seen_at')::timestamptz AS activity_at
                         FROM profiles p
                         WHERE p.user_id != ${userId}::uuid
@@ -683,7 +681,7 @@ router.get('/online-now', authenticateToken, async (req: any, res) => {
                     FROM recent_activity
                     GROUP BY user_id
                     ORDER BY latest_activity_at DESC
-                    LIMIT 250
+                    LIMIT 500
                 `).catch(() => []),
                 (typeof (prisma as any).$queryRawUnsafe === 'function'
                     ? Promise.resolve(prisma.$queryRawUnsafe<any[]>(`
@@ -692,9 +690,10 @@ router.get('/online-now', authenticateToken, async (req: any, res) => {
                         WHERE user_id IS NOT NULL
                           AND user_id != $1::uuid
                           AND created_at >= $2
+                          AND event_name NOT IN ('image_load_failure', 'drop_off_detected')
                         GROUP BY user_id
                         ORDER BY latest_activity_at DESC
-                        LIMIT 250
+                        LIMIT 500
                     `, userId, cutoff24h)).catch(() => [])
                     : Promise.resolve([]))
             ]);
@@ -733,7 +732,7 @@ router.get('/online-now', authenticateToken, async (req: any, res) => {
             ]
         };
 
-        const activeCandidateIds = Array.from(activityHintMap.keys()).slice(0, 250);
+        const activeCandidateIds = Array.from(activityHintMap.keys()).slice(0, 500);
         const onlineIdSet = new Set(eligibleOnlineIds);
 
         const [onlineUsersRaw, activeUsersRaw] = await Promise.all([
@@ -752,10 +751,7 @@ router.get('/online-now', authenticateToken, async (req: any, res) => {
                     where: {
                         ...activeUserWhereBase,
                         id: { notIn: [userId, ...Array.from(blockedIdSet)] },
-                        OR: [
-                            { created_at: { gte: cutoff24h } },
-                            { profiles: { updated_at: { gte: cutoff24h } } }
-                        ]
+                        created_at: { gte: cutoff24h }
                     },
                     orderBy: { created_at: 'desc' },
                     take: 120,
@@ -780,7 +776,6 @@ router.get('/online-now', authenticateToken, async (req: any, res) => {
             const latestIso = resolveLatestActivityAt(
                 meta.last_seen_at,
                 meta.last_active_at,
-                u.profiles?.updated_at,
                 u.created_at,
                 activityHintMap.get(u.id)
             );
@@ -837,9 +832,11 @@ router.get('/online-now', authenticateToken, async (req: any, res) => {
         const sortedActiveToday = eligibleActiveUsers
             .map(u => buildMember(u, false))
             .sort((a, b) => {
-                if (a.hasValidPhoto !== b.hasValidPhoto) return Number(b.hasValidPhoto) - Number(a.hasValidPhoto);
                 const tA = a.last_seen_at ? new Date(a.last_seen_at).getTime() : 0;
                 const tB = b.last_seen_at ? new Date(b.last_seen_at).getTime() : 0;
+                // Keep truly recent members first; break <60s ties in favor of profiles with real photos
+                if (Math.abs(tB - tA) > 60_000) return tB - tA;
+                if (a.hasValidPhoto !== b.hasValidPhoto) return Number(b.hasValidPhoto) - Number(a.hasValidPhoto);
                 return tB - tA;
             });
 
@@ -1150,6 +1147,7 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
         const hasFreshCoordOverride = Number.isFinite(queryLat) && Number.isFinite(queryLng);
         const cached = !hasFreshCoordOverride ? matchCache.get(cacheKey) : null;
         if (cached && cached.expiresAt > Date.now()) {
+            touchUserLastActive(prisma, userId);
             const payload = cached.data;
             const allRanked: any[] = Array.isArray(payload) ? payload : (payload?.matches || []);
             const liveMatches = allRanked.slice(offset, offset + limit).map((m: any) => ({
@@ -1184,6 +1182,7 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
         });
 
         if (!me) return res.json({ matches: [] });
+        touchUserLastActive(prisma, userId, { existingProfile: me.profiles });
 
         const meMeta: any = me.profiles?.metadata || {};
         const myCountry = String(meMeta.location?.country || '').trim();
@@ -1726,7 +1725,7 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
                 isVerified: isIdVerified,
                 isPremium: c.is_premium || false,
                 isOnline: isUserOnline(c.id),
-                last_seen_at: resolveLatestActivityAt(meta.last_seen_at, meta.last_active_at, c.profiles?.updated_at, c.created_at),
+                last_seen_at: resolveLatestActivityAt(meta.last_seen_at, meta.last_active_at, c.created_at),
                 created_at: c.created_at ? new Date(c.created_at).toISOString() : null,
                 photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
                 isBlurred,
@@ -2388,7 +2387,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 ai_icebreaker: aiEngineResult.icebreaker,
                 ai_strengths: aiEngineResult.strengths,
                 isOnline: isUserOnline(c.id),
-                last_seen_at: resolveLatestActivityAt(meta.last_seen_at, meta.last_active_at, c.profiles?.updated_at, c.created_at), // Fixed ID issue
+                last_seen_at: resolveLatestActivityAt(meta.last_seen_at, meta.last_active_at, c.created_at), // Fixed ID issue
                 summary: generateSmartSummary(
                     Math.min(99, (c.avatar_url && !c.avatar_url.startsWith('data:') && !c.avatar_url.includes('dicebear')) ? score + 40 : score),
                     reasons,
@@ -2518,7 +2517,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 match_reasons: ["🎯 Exact Profile Match"],
                 analysis: { emotional: 99, vision: 99 },
                 isOnline: isUserOnline(c.id),
-                last_seen_at: resolveLatestActivityAt(meta.last_seen_at, meta.last_active_at, c.profiles?.updated_at, c.created_at),
+                last_seen_at: resolveLatestActivityAt(meta.last_seen_at, meta.last_active_at, c.created_at),
                 summary: `🎯 **Exact Profile Match** for "${query}".`,
                 reels: isBlurred ? [] : (meta.reels || []),
                 photos: isBlurred ? [] : finalPhotos,

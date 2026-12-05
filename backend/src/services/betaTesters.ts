@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '../prisma';
+import { resolveLatestActivityAt } from '../utils/activity';
 
 export type TesterStatus = 'pending' | 'added_to_console';
 
@@ -621,7 +622,8 @@ export async function getTestersWithDailyLoginStats(days: number = 14): Promise<
                     u.id,
                     LOWER(u.email) AS email,
                     u.full_name,
-                    p.metadata->>'last_seen_at' AS last_seen_at
+                    p.metadata->>'last_seen_at' AS last_seen_at,
+                    p.metadata->>'last_active_at' AS last_active_at
                 FROM users u
                 LEFT JOIN profiles p ON p.user_id = u.id
                 WHERE LOWER(u.email) = ANY($1::text[]);
@@ -631,18 +633,19 @@ export async function getTestersWithDailyLoginStats(days: number = 14): Promise<
             for (const u of userRows) {
                 const email = String(u.email || '').toLowerCase();
                 const uid = String(u.id);
+                const latestMetaTsIso = resolveLatestActivityAt(u.last_seen_at, u.last_active_at);
                 userByEmail.set(email, {
                     id: uid,
                     fullName: u.full_name || null,
-                    lastSeenAt: u.last_seen_at || null
+                    lastSeenAt: latestMetaTsIso
                 });
                 userIds.push(uid);
 
-                if (u.last_seen_at) {
-                    const dt = new Date(u.last_seen_at);
+                if (latestMetaTsIso) {
+                    const dt = new Date(latestMetaTsIso);
                     if (!isNaN(dt.getTime())) {
                         latestMetaByUser.set(uid, { ts: dt.getTime(), platform: null });
-                        // Also treat last_seen_at within the window as an active day if no growth_events row exists
+                        // Also treat last_seen_at / last_active_at within the window as an active day if no growth_events row exists
                         const dKey = formatIstDateKey(dt);
                         if (dateKeys.includes(dKey)) {
                             recordDayHit(uid, dKey, false, dt.getTime(), 1);

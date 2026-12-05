@@ -382,9 +382,9 @@ export const api = {
         },
         getOnlineNow: () => fetchAPI('/matches/online-now'),
         getMapUsers: () => fetchAPI('/matches/map-users'),
-        search: (query: string) => fetchAPI('/matches/search', {
+        search: (query: string, filters?: any) => fetchAPI('/matches/search', {
             method: 'POST',
-            body: JSON.stringify({ query })
+            body: JSON.stringify({ query, ...(filters ? { filters } : {}) })
         }),
         runSimulation: (matchId: string) => fetchAPI(`/matches/${matchId}/simulation`, { method: 'POST' }),
         getPublicPreviews: (category: string, value: string) => fetchAPI(`/matches/public-preview?category=${category}&value=${value}`),

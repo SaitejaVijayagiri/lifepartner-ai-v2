@@ -3,6 +3,7 @@ import path from 'path';
 import { callGeminiGenerate, isGeminiConfigured } from '../utils/geminiClient';
 import { AIMatchEngine } from './aiMatchEngine';
 import { analyzeTextRuleBased } from './localAnalysis';
+import { PROFESSION_SYNONYMS, EDUCATION_SYNONYMS } from '../utils/searchSynonyms';
 
 export class AIService {
     private extractor: any = null;
@@ -17,16 +18,14 @@ export class AIService {
     }
 
     // --- 0. Synonym Dictionary (Advanced Offline AI) ---
-    public static SYNONYMS: Record<string, string[]> = {
-        "Software Engineer": ["coder", "programmer", "developer", "software", "backend", "frontend", "fullstack", "it professional", "techie", "tech", "sde", "engineer"],
-        "Doctor": ["medic", "physician", "surgeon", "dr", "medical", "dentist", "cardiologist"],
-        "Business": ["entrepreneur", "founder", "startup", "businessman", "businesswoman", "trader"],
-        "Teacher": ["professor", "educator", "lecturer", "tutor", "academic"],
-        "Artist": ["painter", "designer", "creator", "musician", "writer", "actor"],
-        "Fitness": ["gym", "workout", "athletic", "sports", "running", "yoga", "fit"],
-        "Travel": ["wanderlust", "trip", "explorer", "adventure", "hiking", "trekking"],
-        "Foodie": ["cooking", "culinary", "baking", "food", "chef"]
-    };
+    public static SYNONYMS: Record<string, string[]> = PROFESSION_SYNONYMS;
+
+    public static EDUCATION_SYNONYMS: Record<string, string[]> = EDUCATION_SYNONYMS;
+
+    private static matchesKeywordBoundary(text: string, keyword: string): boolean {
+        const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(text);
+    }
 
     private traitKeywords = {
         openness: ["creative", "curious", "art", "travel", "explore", "music", "new", "open"],
@@ -128,6 +127,8 @@ export class AIService {
         smoking?: string;
         drinking?: string;
         motherTongue?: string;
+        education?: string;
+        verifiedOnly?: boolean;
         targetGender?: string;
         exactProfileId?: string;
         exactName?: string;
@@ -135,22 +136,22 @@ export class AIService {
         const lower = query.toLowerCase().trim();
         const filters: any = {};
 
-        // --- Profession Detection (keyword → canonical name) ---
+        // --- Profession Detection (word-boundary safe keyword → canonical name) ---
         const professionMap: Record<string, string[]> = {
-            'Software Engineer': ['software', 'developer', 'programmer', 'coder', 'sde', 'frontend', 'backend', 'fullstack', 'tech', 'it professional'],
-            'Doctor': ['doctor', 'physician', 'surgeon', 'medic', 'dr.', 'dentist', 'cardiologist', 'pediatrician'],
+            'Software Engineer': ['software engineer', 'software developer', 'software', 'developer', 'programmer', 'coder', 'sde', 'frontend', 'backend', 'fullstack', 'full stack', 'it professional', 'techie', 'tech', 'devops'],
+            'Doctor': ['doctor', 'healthcare', 'physician', 'surgeon', 'medic', 'medical', 'dr', 'dr.', 'dentist', 'cardiologist', 'pediatrician', 'mbbs', 'therapist', 'pharmacist'],
             'Engineer': ['engineer', 'mechanical', 'civil', 'electrical', 'aerospace'],
             'Teacher': ['teacher', 'professor', 'lecturer', 'educator', 'tutor'],
-            'Business': ['business', 'entrepreneur', 'founder', 'businessman', 'trader'],
+            'Business': ['business', 'entrepreneur', 'founder', 'businessman', 'businesswoman', 'trader'],
             'Designer': ['designer', 'ui/ux', 'graphic', 'architect', 'creative'],
             'Lawyer': ['lawyer', 'advocate', 'attorney', 'legal'],
             'Analyst': ['analyst', 'data analyst', 'business analyst', 'research analyst'],
-            'Accountant': ['accountant', 'ca', 'chartered accountant', 'finance'],
+            'Accountant': ['accountant', 'ca', 'c.a.', 'chartered accountant', 'cpa', 'finance'],
             'Nurse': ['nurse', 'nursing'],
         };
 
         for (const [canonical, keywords] of Object.entries(professionMap)) {
-            if (keywords.some(k => lower.includes(k))) {
+            if (keywords.some(k => AIService.matchesKeywordBoundary(lower, k))) {
                 filters.profession = canonical;
                 break;
             }
@@ -187,7 +188,7 @@ export class AIService {
         };
 
         for (const [canonicalCountry, keywords] of Object.entries(countryMap)) {
-            if (keywords.some(k => new RegExp(`\\b${k}\\b`, 'i').test(lower) || lower.includes(k))) {
+            if (keywords.some(k => AIService.matchesKeywordBoundary(lower, k))) {
                 filters.location = canonicalCountry;
                 break;
             }
@@ -227,7 +228,7 @@ export class AIService {
         }
 
         // --- Age Range Detection ---
-        const ageMatch = lower.match(/(\d{2})\s*[-–to]+\s*(\d{2})\s*(?:years?)?/);
+        const ageMatch = lower.match(/(\d{2})\s*(?:-|–|to)\s*(\d{2})\s*(?:years?|y\/o|yrs?)?/);
         if (ageMatch) {
             filters.minAge = parseInt(ageMatch[1]);
             filters.maxAge = parseInt(ageMatch[2]);
@@ -235,8 +236,16 @@ export class AIService {
         const singleAgeMatch = lower.match(/age[d]?\s*(?:around|of|:)?\s*(\d{2})/);
         if (singleAgeMatch && !filters.minAge) {
             const age = parseInt(singleAgeMatch[1]);
-            filters.minAge = age - 3;
+            filters.minAge = Math.max(18, age - 3);
             filters.maxAge = age + 3;
+        }
+        const underAgeMatch = lower.match(/\b(?:under|below|max age|less than)\s*(\d{2})\b/);
+        if (underAgeMatch && !filters.maxAge) {
+            filters.maxAge = parseInt(underAgeMatch[1]);
+        }
+        const aboveAgeMatch = lower.match(/\b(?:above|over|min age|at least)\s*(\d{2})\b|\b(\d{2})\s*\+\s*(?:years?|y\/o|yrs?)?/);
+        if (aboveAgeMatch && !filters.minAge) {
+            filters.minAge = Math.max(18, parseInt(aboveAgeMatch[1] || aboveAgeMatch[2]));
         }
 
         // --- Income Detection (INR LPA or International $ / € / £ / k) ---
@@ -279,7 +288,7 @@ export class AIService {
         };
 
         for (const [canonicalLang, keywords] of Object.entries(languageMap)) {
-            if (keywords.some(k => lower.includes(k))) {
+            if (keywords.some(k => AIService.matchesKeywordBoundary(lower, k))) {
                 filters.motherTongue = canonicalLang;
                 break;
             }
@@ -288,10 +297,23 @@ export class AIService {
         // --- Religion Detection ---
         const religions = ['hindu', 'muslim', 'christian', 'sikh', 'jain', 'buddhist'];
         for (const r of religions) {
-            if (lower.includes(r)) {
+            if (AIService.matchesKeywordBoundary(lower, r)) {
                 filters.religion = r.charAt(0).toUpperCase() + r.slice(1);
                 break;
             }
+        }
+
+        // --- Education Detection ---
+        for (const [canonicalEdu, eduKeywords] of Object.entries(AIService.EDUCATION_SYNONYMS)) {
+            if (eduKeywords.some(k => AIService.matchesKeywordBoundary(lower, k))) {
+                filters.education = canonicalEdu;
+                break;
+            }
+        }
+
+        // --- Verification Intent ---
+        if (/\b(?:selfie[- ]verified|id[- ]verified|verified only|verified)\b/i.test(lower)) {
+            filters.verifiedOnly = true;
         }
 
         // --- Gothra Detection ---
@@ -394,12 +416,13 @@ export class AIService {
         // --- Exact Name Detection (e.g. "Priya Sharma", "Rahul Verma") ---
         // Exclude stopwords, category words, nationalities, intent words so descriptive queries are NEVER misidentified as person names
         const nonNameTokens = new Set([
-            'search', 'find', 'looking', 'for', 'a', 'an', 'the', 'who', 'is', 'in', 'near', 'from', 'at',
+            'search', 'find', 'looking', 'for', 'a', 'an', 'the', 'who', 'is', 'in', 'near', 'from', 'at', 'with',
             'boy', 'boys', 'girl', 'girls', 'bride', 'brides', 'groom', 'grooms',
             'female', 'females', 'male', 'males', 'woman', 'women', 'man', 'men',
             'lady', 'ladies', 'guy', 'guys', 'gentleman', 'gentlemen', 'bachelor', 'bachelors',
             'single', 'singles', 'match', 'matches', 'partner', 'profile', 'profiles',
             'matrimony', 'dating', 'wedding', 'marriage', 'verified', 'vip', 'free', 'safe',
+            'healthcare', 'loves', 'love', 'under', 'above', 'over', 'below', 'age', 'years', 'income',
             'india', 'indian', 'indians', 'desi', 'bharat', 'hindustan',
             'usa', 'america', 'american', 'americans', 'uk', 'britain', 'british',
             'canada', 'canadian', 'australia', 'australian', 'germany', 'german',
@@ -417,6 +440,11 @@ export class AIService {
             !filters.exactProfileId &&
             !filters.motherTongue &&
             !filters.religion &&
+            !filters.education &&
+            !filters.verifiedOnly &&
+            !filters.minAge &&
+            !filters.maxAge &&
+            !filters.minIncome &&
             !filters.zodiacSign &&
             !filters.nakshatra &&
             !filters.manglik &&

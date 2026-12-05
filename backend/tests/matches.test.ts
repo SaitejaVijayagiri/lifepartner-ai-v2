@@ -207,7 +207,8 @@ describe('Matches Routes', () => {
             });
 
             // Mock $queryRawUnsafe search results
-            (prisma.$queryRawUnsafe as jest.Mock).mockResolvedValue([
+            (prisma.users.findMany as jest.Mock).mockResolvedValueOnce([]);
+            (prisma.$queryRaw as jest.Mock).mockResolvedValueOnce([
                 {
                     id: 's1',
                     full_name: 'Search Result',
@@ -224,10 +225,159 @@ describe('Matches Routes', () => {
                 }
             ]);
 
+            (prisma.$queryRaw as jest.Mock).mockResolvedValueOnce([]);
             const res = await request(app).post('/matches/search').send({ query: 'engineer' });
 
             expect(res.status).toBe(200);
             expect(res.body.matches).toHaveLength(1);
+        });
+    });
+
+    describe('AI Matchmaker & Smart Filter Search', () => {
+        it('enforces verifiedOnly, diet, education, and income when structured Smart Filters are applied', async () => {
+            (prisma.users.findUnique as jest.Mock).mockResolvedValue({
+                id: 'my-user-id',
+                gender: 'Male',
+                age: 27,
+                profiles: { metadata: {} }
+            });
+            (prisma.blocks.findMany as jest.Mock).mockResolvedValue([]);
+
+            (prisma.$queryRaw as jest.Mock).mockResolvedValueOnce([
+                {
+                    id: 'match-strict',
+                    full_name: 'Dr. Kavya',
+                    age: 26,
+                    gender: 'Female',
+                    city: 'Hyderabad',
+                    state: 'Telangana',
+                    location_name: 'Hyderabad, India',
+                    avatar_url: 'https://cdn.example.com/kavya.jpg',
+                    is_premium: true,
+                    raw_prompt: 'Vegetarian doctor',
+                    metadata: {
+                        id_verified: true,
+                        lifestyle: { diet: 'Vegetarian' },
+                        career: { profession: 'Doctor', educationLevel: 'MBA', income: '15-20 LPA' }
+                    },
+                    photos: ['https://cdn.example.com/kavya.jpg'],
+                    ai_similarity: 0.9
+                },
+                {
+                    id: 'match-unverified',
+                    full_name: 'Unverified User',
+                    age: 26,
+                    gender: 'Female',
+                    city: 'Hyderabad',
+                    avatar_url: 'https://cdn.example.com/u2.jpg',
+                    is_premium: false,
+                    raw_prompt: 'Vegetarian',
+                    metadata: {
+                        id_verified: false,
+                        lifestyle: { diet: 'Vegetarian' },
+                        career: { educationLevel: 'Masters', income: '18 LPA' }
+                    },
+                    photos: ['https://cdn.example.com/u2.jpg'],
+                    ai_similarity: 0.95
+                },
+                {
+                    id: 'match-nonveg',
+                    full_name: 'NonVeg User',
+                    age: 26,
+                    gender: 'Female',
+                    city: 'Hyderabad',
+                    avatar_url: 'https://cdn.example.com/u3.jpg',
+                    is_premium: false,
+                    raw_prompt: 'Non-Veg',
+                    metadata: {
+                        id_verified: true,
+                        lifestyle: { diet: 'Non-Vegetarian' },
+                        career: { educationLevel: 'Masters', income: '18 LPA' }
+                    },
+                    photos: ['https://cdn.example.com/u3.jpg'],
+                    ai_similarity: 0.96
+                }
+            ]);
+
+            const res = await request(app).post('/matches/search').send({
+                query: '',
+                filters: {
+                    verifiedOnly: true,
+                    diet: 'Vegetarian',
+                    education: ["Master's", 'Professional Degree'],
+                    minIncome: 12,
+                    ageRange: [24, 30]
+                }
+            });
+
+            expect(res.status).toBe(200);
+            expect(res.body.is_broad_fallback).toBe(false);
+            expect(res.body.strict_count).toBe(1);
+            expect(res.body.matches.map((m: any) => m.id)).toEqual(['match-strict']);
+        });
+
+        it('ranks strict AI search matches ahead of multi-photo broad fallback suggestions', async () => {
+            const { AIService } = require('../src/services/ai');
+            (AIService as jest.Mock).mockImplementationOnce(() => ({
+                parseSearchQuery: jest.fn().mockResolvedValue({ profession: 'Doctor', location: 'Hyderabad' }),
+                generateEmbedding: jest.fn().mockResolvedValue([]),
+                analyzeSentiment: jest.fn().mockResolvedValue('NEUTRAL')
+            }));
+            (prisma.users.findUnique as jest.Mock).mockResolvedValue({
+                id: 'my-user-id',
+                gender: 'Male',
+                age: 28,
+                profiles: { metadata: {} }
+            });
+            (prisma.blocks.findMany as jest.Mock).mockResolvedValue([]);
+
+            (prisma.$queryRaw as jest.Mock)
+                .mockResolvedValueOnce([
+                    {
+                        id: 'strict-doc-1photo',
+                        full_name: 'Dr. Meera',
+                        age: 27,
+                        gender: 'Female',
+                        city: 'Hyderabad',
+                        avatar_url: 'https://cdn.example.com/meera.jpg',
+                        is_premium: false,
+                        raw_prompt: 'Physician',
+                        metadata: { career: { profession: 'Physician' } },
+                        photos: ['https://cdn.example.com/meera.jpg'],
+                        ai_similarity: 0.88
+                    }
+                ])
+                .mockResolvedValueOnce([
+                    {
+                        id: 'broad-fallback-3photos',
+                        full_name: 'Broad MultiPhoto',
+                        age: 27,
+                        gender: 'Female',
+                        city: 'Delhi',
+                        avatar_url: 'https://cdn.example.com/b1.jpg',
+                        is_premium: false,
+                        raw_prompt: 'Designer',
+                        metadata: { career: { profession: 'Designer' } },
+                        photos: [
+                            'https://cdn.example.com/b1.jpg',
+                            'https://cdn.example.com/b2.jpg',
+                            'https://cdn.example.com/b3.jpg'
+                        ],
+                        ai_similarity: 0.99
+                    }
+                ]);
+
+            const res = await request(app).post('/matches/search').send({ query: 'doctor in hyderabad' });
+
+            expect(res.status).toBe(200);
+            expect(res.body.strict_count).toBe(1);
+            expect(res.body.is_broad_fallback).toBe(true);
+            expect(res.body.matches.map((m: any) => m.id)).toEqual([
+                'strict-doc-1photo',
+                'broad-fallback-3photos'
+            ]);
+            expect(res.body.matches[0].isStrictMatch).toBe(true);
+            expect(res.body.matches[1].isBroadFallback).toBe(true);
         });
     });
 

@@ -16,7 +16,7 @@ import dynamic from 'next/dynamic';
 import { NotificationBell } from '@/components/NotificationBell';
 import ProfileView from '@/components/ProfileView';
 import { useToast } from '@/components/ui/Toast';
-import { FilterState } from '@/components/FilterModal';
+import { FilterState, hasCustomFilterState, countActiveFilters } from '@/components/FilterModal';
 import { BottomNav } from '@/components/BottomNav';
 import InteractiveMap from '@/components/InteractiveMap';
 import SpeedDatingLobby from '@/components/SpeedDatingLobby';
@@ -1674,18 +1674,24 @@ function DashboardContent() {
                         </div>
                     )}
 
-                    {(activeTab === 'matches' || activeTab === 'map') && (
-                        <button
-                            onClick={() => setShowFilterModal(true)}
-                            className={`relative w-8 h-8 sm:w-10 sm:h-10 rounded-full hover:bg-secondary/20 flex items-center justify-center transition-colors ${activeFilters ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/60' : ''}`}
-                            title="Filter Matches"
-                        >
-                            <Filter size={18} className={activeFilters ? 'text-indigo-600 dark:text-indigo-400' : 'text-foreground'} />
-                            {activeFilters && (
-                                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-indigo-600 rounded-full border-2 border-white"></span>
-                            )}
-                        </button>
-                    )}
+                    {(activeTab === 'matches' || activeTab === 'map') && (() => {
+                        const activeFilterCount = countActiveFilters(activeFilters);
+                        return (
+                            <button
+                                onClick={() => setShowFilterModal(true)}
+                                className={`relative w-8 h-8 sm:w-10 sm:h-10 rounded-full hover:bg-secondary/20 flex items-center justify-center transition-colors ${activeFilterCount > 0 ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/60' : ''}`}
+                                title="Smart Filters"
+                                aria-label="Open smart filters"
+                            >
+                                <Filter size={18} className={activeFilterCount > 0 ? 'text-indigo-600 dark:text-indigo-400' : 'text-foreground'} />
+                                {activeFilterCount > 0 && (
+                                    <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-indigo-600 text-white text-[9px] font-black rounded-full border-2 border-white dark:border-slate-900 flex items-center justify-center">
+                                        {activeFilterCount}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })()}
 
                     {(activeTab === 'connections' || activeTab === 'requests') && (
                         <button
@@ -2553,12 +2559,29 @@ function DashboardContent() {
             <FilterModal
                 isOpen={showFilterModal}
                 onClose={() => setShowFilterModal(false)}
-                onApply={(filters) => {
-                    setActiveFilters(filters);
-                    if (filters?.country) {
+                onApply={async (filters) => {
+                    if (!hasCustomFilterState(filters)) {
+                        setActiveFilters(null);
                         try {
-                            fetchMatches(1, { scope: 'country', country: filters.country });
+                            await fetchMatches(1, { scope: 'all' });
                         } catch (_) {}
+                        return;
+                    }
+                    setActiveFilters(filters);
+                    try {
+                        const results = await api.matches.search('', filters);
+                        if (Array.isArray(results?.matches)) {
+                            setMatches(dedupeMatchesById(results.matches));
+                            setHasMore(false);
+                        } else if (filters?.country) {
+                            await fetchMatches(1, { scope: 'country', country: filters.country });
+                        }
+                    } catch (_) {
+                        if (filters?.country) {
+                            try {
+                                await fetchMatches(1, { scope: 'country', country: filters.country });
+                            } catch (_) {}
+                        }
                     }
                 }}
                 initialFilters={activeFilters || undefined}

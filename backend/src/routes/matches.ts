@@ -10,6 +10,7 @@ import { isUserOnline, getOnlineUserIds, getOnlineUserIdsAsync } from '../socket
 import { sanitizePhotoUrl, extractPhotosList, isPhotoPrivacyShieldEnabled, redactStoriesIfBlurred, getBlockedUserIdSet, getConnectedUserIdSet, areUsersConnected, resolveMatchStatus } from '../utils/photoUrl';
 import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
 import { parseValidTimestamp, resolveLatestActivityAt, isWithinHours, touchUserLastActive } from '../utils/activity';
+import { PROFESSION_SYNONYMS, EDUCATION_SYNONYMS } from '../utils/searchSynonyms';
 import { mergeStoriesHelper, calculateProfileCompleteness } from './profile';
 import { AIMatchEngine } from '../services/aiMatchEngine';
 import { onCacheInvalidation, publishCacheInvalidation } from '../services/redisClient';
@@ -1856,16 +1857,154 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
 });
 
 // 3. AI Search Route
+function normalizeSearchPayloadFilters(
+    aiFilters: any,
+    manualFilters: any
+): {
+    merged: any;
+    hasManualFilters: boolean;
+    religions: string[];
+    educationList: string[];
+    maritalStatuses: string[];
+    motherTongues: string[];
+} {
+    const uniqStrings = (items: unknown[]) =>
+        Array.from(
+            new Set(
+                items
+                    .map(v => String(v || '').trim())
+                    .filter(Boolean)
+            )
+        );
+
+    const mf = (manualFilters && typeof manualFilters === 'object') ? manualFilters : null;
+    const rawReligions = uniqStrings([...(Array.isArray(mf?.religions) ? mf.religions : []), aiFilters?.religion]);
+    const rawEducation = uniqStrings([...(Array.isArray(mf?.education) ? mf.education : []), aiFilters?.education]);
+    const rawMarital = uniqStrings([...(Array.isArray(mf?.maritalStatus) ? mf.maritalStatus : []), aiFilters?.maritalStatus]);
+    const rawMotherTongue = uniqStrings([...(Array.isArray(mf?.motherTongue) ? mf.motherTongue : []), aiFilters?.motherTongue]);
+
+    const manualAge = Array.isArray(mf?.ageRange) && mf.ageRange.length >= 2 ? mf.ageRange : null;
+    const manualHeight = Array.isArray(mf?.heightRange) && mf.heightRange.length >= 2 ? mf.heightRange : null;
+    const hasCustomManualHeight = Boolean(manualHeight && (Number(manualHeight[0]) > 54 || Number(manualHeight[1]) < 78));
+    const hasCustomManualAge = Boolean(manualAge && (Number(manualAge[0]) > 18 || Number(manualAge[1]) < 55));
+
+    const minAge = manualAge ? Number(manualAge[0]) : aiFilters?.minAge;
+    const maxAge = manualAge ? Number(manualAge[1]) : aiFilters?.maxAge;
+    const minHeightInches = hasCustomManualHeight ? Number(manualHeight![0]) : aiFilters?.minHeightInches;
+    const maxHeightInches = hasCustomManualHeight ? Number(manualHeight![1]) : aiFilters?.maxHeightInches;
+
+    const merged = {
+        ...(aiFilters || {}),
+        ...(mf?.country ? { country: String(mf.country).trim() } : {}),
+        ...(mf?.location ? { location: String(mf.location).trim() } : {}),
+        ...(mf?.caste ? { caste: String(mf.caste).trim() } : {}),
+        ...(mf?.diet ? { diet: String(mf.diet).trim() } : {}),
+        ...(mf?.smoking ? { smoking: String(mf.smoking).trim() } : {}),
+        ...(mf?.drinking ? { drinking: String(mf.drinking).trim() } : {}),
+        ...(mf?.minIncome ? { minIncome: Number(mf.minIncome) } : {}),
+        ...(mf?.verifiedOnly || aiFilters?.verifiedOnly ? { verifiedOnly: true } : {}),
+        ...(mf?.onlineOnly ? { onlineOnly: true } : {}),
+        ...(mf?.multiPhotoOnly ? { multiPhotoOnly: true } : {}),
+        ...(minAge ? { minAge } : {}),
+        ...(maxAge ? { maxAge } : {}),
+        ...(minHeightInches ? { minHeightInches } : {}),
+        ...(maxHeightInches ? { maxHeightInches } : {}),
+        ...(rawReligions.length > 0 ? { religions: rawReligions, religion: rawReligions[0] } : {}),
+        ...(rawEducation.length > 0 ? { educationList: rawEducation, education: rawEducation[0] } : {}),
+        ...(rawMarital.length > 0 ? { maritalStatuses: rawMarital, maritalStatus: rawMarital[0] } : {}),
+        ...(rawMotherTongue.length > 0 ? { motherTongues: rawMotherTongue, motherTongue: rawMotherTongue[0] } : {}),
+    };
+
+    const hasManualFilters = Boolean(
+        mf && (
+            mf.verifiedOnly ||
+            mf.onlineOnly ||
+            mf.multiPhotoOnly ||
+            hasCustomManualAge ||
+            hasCustomManualHeight ||
+            rawReligions.length > 0 ||
+            rawEducation.length > 0 ||
+            rawMarital.length > 0 ||
+            rawMotherTongue.length > 0 ||
+            String(mf.country || '').trim() ||
+            String(mf.location || '').trim() ||
+            String(mf.caste || '').trim() ||
+            mf.diet ||
+            mf.smoking ||
+            mf.drinking ||
+            mf.minIncome
+        )
+    );
+
+    return {
+        merged,
+        hasManualFilters,
+        religions: rawReligions,
+        educationList: rawEducation,
+        maritalStatuses: rawMarital,
+        motherTongues: rawMotherTongue
+    };
+}
+
+function parseIncomeToComparableValue(rawIncome: unknown): number {
+    if (!rawIncome) return 0;
+    const str = String(rawIncome).trim().toLowerCase();
+    if (!str) return 0;
+    if (str.includes('lpa') || str.includes('lakh')) {
+        const m = str.match(/([\d.]+)/);
+        return m ? parseFloat(m[1]) : 0;
+    }
+    const cleaned = str.replace(/,/g, '');
+    const m = cleaned.match(/([\d.]+)/);
+    let val = m ? parseFloat(m[1]) : 0;
+    if (str.includes('k') && val < 1000) return val; // USD $80k -> 80
+    if (val > 500) val = val / 100000; // Convert raw INR (e.g. 1200000) to 12 LPA
+    return val;
+}
+
+function matchesEducationRequirement(meta: any, requiredEducation: string[]): boolean {
+    if (!requiredEducation || requiredEducation.length === 0) return true;
+    const eduRaw = [meta?.career?.educationLevel, meta?.career?.education, meta?.career?.degree]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+    if (!eduRaw) return false;
+    return requiredEducation.some(req => {
+        const key = String(req || '').trim();
+        const lowerReq = key.toLowerCase();
+        if (eduRaw.includes(lowerReq)) return true;
+        const syns = EDUCATION_SYNONYMS[key] || [];
+        return syns.some(s => eduRaw.includes(s.toLowerCase()));
+    });
+}
+
 router.post('/search', authenticateToken, async (req: any, res) => {
     try {
         const userId = req.user.userId;
-        const { query } = req.body;
-        if (!query) return res.json({ matches: [] });
+        const rawQuery = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+        const manualFilters = (req.body?.filters && typeof req.body.filters === 'object') ? req.body.filters : null;
+        if (!rawQuery && !manualFilters) {
+            return res.json({ matches: [], filters: null, total_count: 0, strict_count: 0, is_broad_fallback: false });
+        }
 
-        // 1. Parse Query with AI
-        const aiService = new (require('../services/ai').AIService)();
-        const filters = await aiService.parseSearchQuery(query);
+        // 1. Parse natural-language query with AI and merge any Smart Filter selections
+        const { AIService } = require('../services/ai');
+        const aiService = new AIService();
+        const aiParsed = rawQuery ? await aiService.parseSearchQuery(rawQuery) : {};
+        const {
+            merged: filters,
+            hasManualFilters,
+            religions: activeReligions,
+            educationList: activeEducationList,
+            maritalStatuses: activeMaritalStatuses,
+            motherTongues: activeMotherTongues
+        } = normalizeSearchPayloadFilters(aiParsed, manualFilters);
         console.log("AI Search Filters:", filters);
+
+        if (!rawQuery && !hasManualFilters) {
+            // Default filter state applied without narrowing constraints: behave cleanly as standard recommendations fallback
+            return res.json({ matches: [], filters: null, total_count: 0, strict_count: 0, is_broad_fallback: false });
+        }
 
         // 2. Get Me
         const me = await prisma.users.findUnique({
@@ -1893,12 +2032,16 @@ router.post('/search', authenticateToken, async (req: any, res) => {
         // --- 1.1 Direct Exact Profile ID / Handle / Name Search ---
         const cleanCode = (filters.exactProfileId || '').replace(/^@|^lp-?/i, '').trim();
         const candidateName = (filters.exactName || '').trim();
-        const hasExplicitCategory = Boolean(filters.location || filters.profession || filters.diet || filters.motherTongue || (filters.keywords && filters.keywords.length > 0));
+        const hasExplicitCategory = Boolean(
+            filters.location || filters.country || filters.profession || filters.diet ||
+            filters.motherTongue || filters.education || filters.verifiedOnly ||
+            (filters.keywords && filters.keywords.length > 0) || hasManualFilters
+        );
 
         let exactCandidates: any[] = [];
-        const isLikelyProfileCode = /^(?:@|lp-?)?[a-z0-9]{3,12}$/i.test(query.trim());
-        const effectiveCode = cleanCode || (isLikelyProfileCode ? query.trim().replace(/^@|^lp-?/i, '') : '');
-        const effectiveName = candidateName || (!hasExplicitCategory && query.trim().length >= 2 && query.trim().split(/\s+/).length <= 3 ? query.trim() : '');
+        const isLikelyProfileCode = Boolean(rawQuery) && /^(?:@|lp-?)?[a-z0-9]{3,12}$/i.test(rawQuery);
+        const effectiveCode = cleanCode || (isLikelyProfileCode ? rawQuery.replace(/^@|^lp-?/i, '') : '');
+        const effectiveName = candidateName || (rawQuery && !hasExplicitCategory && rawQuery.length >= 2 && rawQuery.split(/\s+/).length <= 3 ? rawQuery : '');
 
         if (effectiveCode.length >= 2 || effectiveName.length >= 2) {
             exactCandidates = await prisma.users.findMany({
@@ -1913,7 +2056,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                             OR: [
                                 ...(effectiveCode.length >= 2 ? [
                                     { referral_code: { equals: effectiveCode, mode: 'insensitive' as const } },
-                                    { referral_code: { equals: query.trim(), mode: 'insensitive' as const } }
+                                    { referral_code: { equals: rawQuery, mode: 'insensitive' as const } }
                                 ] : []),
                                 ...(effectiveName.length >= 2 ? [
                                     { full_name: { contains: effectiveName, mode: 'insensitive' as const } }
@@ -1949,11 +2092,18 @@ router.post('/search', authenticateToken, async (req: any, res) => {
         // --- NEW OPTIMIZED PGVECTOR + JSONB QUERY ---
         let queryVector: number[] = [];
         try {
-            queryVector = await aiService.generateEmbedding(query);
+            const embeddingText = rawQuery || [
+                filters.profession,
+                filters.location,
+                filters.country,
+                filters.diet,
+                ...(activeReligions || []),
+                ...(activeEducationList || [])
+            ].filter(Boolean).join(' ');
+            queryVector = embeddingText ? await aiService.generateEmbedding(embeddingText) : new Array(384).fill(0);
         } catch (e) {
             console.error("Query Embedding Failed", e);
-            // Fallback to random ordering if AI fails
-            queryVector = Array(384).fill(0);
+            queryVector = new Array(384).fill(0);
         }
 
         // Build dynamic SQL WHERE clauses using safe parameterized Prisma.sql fragments
@@ -1975,10 +2125,27 @@ router.post('/search', authenticateToken, async (req: any, res) => {
         }
 
         // Age
-        if (filters.minAge) conditions.push(Prisma.sql`u.age >= ${parseInt(filters.minAge)}`);
-        if (filters.maxAge) conditions.push(Prisma.sql`u.age <= ${parseInt(filters.maxAge)}`);
+        if (filters.minAge && Number(filters.minAge) > 18) {
+            conditions.push(Prisma.sql`u.age >= ${parseInt(String(filters.minAge), 10)}`);
+        }
+        if (filters.maxAge && Number(filters.maxAge) < 100) {
+            conditions.push(Prisma.sql`u.age <= ${parseInt(String(filters.maxAge), 10)}`);
+        }
 
-        // Location (supports City, State, or Country queries globally)
+        // Country & City/Region Location Filters
+        if (filters.country) {
+            const countryPatterns = getCountrySearchPatterns(String(filters.country));
+            if (countryPatterns.length > 0) {
+                const countryClauses = countryPatterns.map(pat =>
+                    Prisma.sql`(u.location_name ILIKE ${pat} OR u.city ILIKE ${pat} OR u.state ILIKE ${pat} OR p.metadata->'location'->>'country' ILIKE ${pat})`
+                );
+                if (String(filters.country).toLowerCase() === 'india') {
+                    conditions.push(Prisma.sql`(${Prisma.join(countryClauses, ' OR ')} OR COALESCE(NULLIF(TRIM(p.metadata->'location'->>'country'), ''), '') = '')`);
+                } else {
+                    conditions.push(Prisma.sql`(${Prisma.join(countryClauses, ' OR ')})`);
+                }
+            }
+        }
         if (filters.location) {
             const locPatterns = getCountrySearchPatterns(String(filters.location));
             if (locPatterns.length > 1) {
@@ -1988,28 +2155,35 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 conditions.push(Prisma.sql`(${Prisma.join(patternClauses, ' OR ')})`);
             } else {
                 const locPat = `%${filters.location}%`;
-                conditions.push(Prisma.sql`(u.location_name ILIKE ${locPat} OR u.city ILIKE ${locPat} OR u.state ILIKE ${locPat} OR p.metadata->'location'->>'country' ILIKE ${locPat})`);
+                conditions.push(Prisma.sql`(u.location_name ILIKE ${locPat} OR u.city ILIKE ${locPat} OR u.state ILIKE ${locPat} OR p.metadata->'location'->>'city' ILIKE ${locPat} OR p.metadata->'location'->>'state' ILIKE ${locPat} OR p.metadata->'location'->>'country' ILIKE ${locPat})`);
             }
         }
 
-        // Profession (Native JSONB)
+        // Profession (match canonical OR synonyms so e.g. Doctor also catches Physician/Medical/Dentist)
         if (filters.profession) {
-            conditions.push(Prisma.sql`p.metadata->'career'->>'profession' ILIKE ${`%${filters.profession}%`}`);
+            const profTerms = Array.from(new Set([filters.profession, ...(PROFESSION_SYNONYMS[filters.profession] || [])]));
+            const profClauses = profTerms.map(term => Prisma.sql`p.metadata->'career'->>'profession' ILIKE ${`%${term}%`}`);
+            conditions.push(Prisma.sql`(${Prisma.join(profClauses, ' OR ')})`);
         }
 
-        // Income (Native JSONB)
-        if (filters.minIncome) {
-            conditions.push(Prisma.sql`COALESCE(NULLIF(regexp_replace(p.metadata->'career'->>'income', '[^0-9]', '', 'g'), ''), '0')::int >= ${parseInt(filters.minIncome)}`);
+        // Mother Tongue (supports multi-select from FilterModal + single from AI)
+        if (activeMotherTongues.length > 0) {
+            const mtClauses = activeMotherTongues.map(lang => Prisma.sql`p.metadata->>'motherTongue' ILIKE ${`%${lang}%`}`);
+            conditions.push(Prisma.sql`(${Prisma.join(mtClauses, ' OR ')})`);
         }
 
-        // Language / Mother Tongue (Native JSONB)
-        if (filters.motherTongue) {
-            conditions.push(Prisma.sql`p.metadata->>'motherTongue' ILIKE ${`%${filters.motherTongue}%`}`);
+        // Religion, Caste, Gothra, Zodiac, Nakshatra, Manglik, Marital Status
+        if (activeReligions.length > 0) {
+            const relClauses = activeReligions.map(rel =>
+                Prisma.sql`(p.metadata->'religion'->>'religion' ILIKE ${`%${rel}%`} OR p.metadata->'religion'->>'faith' ILIKE ${`%${rel}%`})`
+            );
+            conditions.push(Prisma.sql`(${Prisma.join(relClauses, ' OR ')})`);
         }
-
-        // Religion, Zodiac, Nakshatra, Manglik, Marital Status
-        if (filters.religion) {
-            conditions.push(Prisma.sql`(p.metadata->'religion'->>'religion' ILIKE ${`%${filters.religion}%`} OR p.metadata->'religion'->>'faith' ILIKE ${`%${filters.religion}%`})`);
+        if (filters.caste) {
+            conditions.push(Prisma.sql`p.metadata->'religion'->>'caste' ILIKE ${`%${filters.caste}%`}`);
+        }
+        if (filters.gothra) {
+            conditions.push(Prisma.sql`(p.metadata->'religion'->>'gothra' ILIKE ${`%${filters.gothra}%`} OR p.metadata->'horoscope'->>'gothra' ILIKE ${`%${filters.gothra}%`})`);
         }
         if (filters.zodiacSign) {
             conditions.push(Prisma.sql`p.metadata->'horoscope'->>'zodiacSign' ILIKE ${`%${filters.zodiacSign}%`}`);
@@ -2020,14 +2194,36 @@ router.post('/search', authenticateToken, async (req: any, res) => {
         if (filters.manglik) {
             conditions.push(Prisma.sql`COALESCE(p.metadata->'horoscope'->>'manglik', 'No') ILIKE ${`%${filters.manglik}%`}`);
         }
-        if (filters.maritalStatus) {
-            conditions.push(Prisma.sql`p.metadata->>'maritalStatus' ILIKE ${`%${filters.maritalStatus}%`}`);
+        if (activeMaritalStatuses.length > 0) {
+            const maritalClauses = activeMaritalStatuses.flatMap(ms => {
+                const lower = ms.toLowerCase();
+                if (lower.includes('single') || lower.includes('never married')) {
+                    return [
+                        Prisma.sql`COALESCE(NULLIF(TRIM(p.metadata->>'maritalStatus'), ''), 'Single') ILIKE '%single%'`,
+                        Prisma.sql`p.metadata->>'maritalStatus' ILIKE '%never married%'`
+                    ];
+                }
+                return [Prisma.sql`p.metadata->>'maritalStatus' ILIKE ${`%${ms}%`}`];
+            });
+            conditions.push(Prisma.sql`(${Prisma.join(maritalClauses, ' OR ')})`);
+        }
+        if (filters.smoking) {
+            conditions.push(Prisma.sql`COALESCE(NULLIF(TRIM(COALESCE(p.metadata->'lifestyle'->>'smoking', p.metadata->'lifestyle'->>'smoke', 'No')), ''), 'No') ILIKE ${`%${filters.smoking}%`}`);
+        }
+        if (filters.drinking) {
+            conditions.push(Prisma.sql`COALESCE(NULLIF(TRIM(COALESCE(p.metadata->'lifestyle'->>'drinking', p.metadata->'lifestyle'->>'drink', 'No')), ''), 'No') ILIKE ${`%${filters.drinking}%`}`);
+        }
+        if (Array.isArray(filters.keywords) && filters.keywords.length > 0) {
+            const kwClauses = filters.keywords.map((kw: string) => {
+                const pat = `%${kw}%`;
+                return Prisma.sql`(p.raw_prompt ILIKE ${pat} OR p.metadata->>'aboutMe' ILIKE ${pat} OR p.metadata->>'bio' ILIKE ${pat} OR p.metadata->'lifestyle'->>'hobbies' ILIKE ${pat} OR CAST(COALESCE(p.metadata->'interests', '[]'::jsonb) AS text) ILIKE ${pat} OR p.metadata->'career'->>'profession' ILIKE ${pat})`;
+            });
+            conditions.push(Prisma.sql`(${Prisma.join(kwClauses, ' OR ')})`);
         }
 
         const whereSql = Prisma.join(conditions, ' AND ');
 
         // Validate vector: must be an array of exactly 384 floats
-        // Prevents vector injection via malformed embedding arrays
         const safeVector = queryVector.every(v => typeof v === 'number' && isFinite(v))
             ? queryVector
             : new Array(384).fill(0);
@@ -2038,7 +2234,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
         const rawResults: any[] = await prisma.$queryRaw<any[]>`
             SELECT 
                 u.id, u.full_name, u.age, u.gender, u.city, u.state, u.location_name, u.avatar_url, u.is_premium,
-                p.raw_prompt, p.metadata,
+                p.raw_prompt, p.metadata, p.photos,
                 1 - (p.embedding <=> ${vectorString}::vector) AS ai_similarity
             FROM users u
             LEFT JOIN profiles p ON u.id = p.user_id
@@ -2047,23 +2243,59 @@ router.post('/search', authenticateToken, async (req: any, res) => {
             LIMIT 500
         `;
 
-        // Map raw query results back to expected Prisma-like structure
-        let rows = rawResults
+        // Map raw query results and tag strict matches before optional broad fallback
+        const baseRows = (Array.isArray(rawResults) ? rawResults : [])
             .filter(r => !blockedSet.has(r.id))
             .map(r => ({
                 ...r,
+                _isStrictSql: true,
                 profiles: {
                     raw_prompt: r.raw_prompt,
-                    metadata: r.metadata
+                    metadata: r.metadata,
+                    photos: r.photos
                 }
             }));
 
+        const approvedStrictIds = await getApprovedVerificationUserIds(baseRows.map(c => c.id));
+        const strictPassedRows = baseRows.filter(c => {
+            const meta = (c.profiles?.metadata as any) || {};
+            if (filters.verifiedOnly) {
+                const isIdVerified = approvedStrictIds.has(c.id) || hasMetadataIdVerification(meta);
+                if (!isIdVerified) return false;
+            }
+            if (filters.diet) {
+                const normFilterDiet = AIMatchEngine.normalizeDiet(filters.diet);
+                const normCandDiet = AIMatchEngine.normalizeDiet(meta.lifestyle?.diet);
+                if (normFilterDiet && normCandDiet !== normFilterDiet) return false;
+            }
+            if (filters.minIncome) {
+                const incVal = parseIncomeToComparableValue(meta.career?.income || '');
+                if (incVal < Number(filters.minIncome)) return false;
+            }
+            if (activeEducationList.length > 0 && !matchesEducationRequirement(meta, activeEducationList)) {
+                return false;
+            }
+            if (filters.minHeightInches && filters.maxHeightInches) {
+                const profHeight = String(meta.height || '').toLowerCase();
+                if (profHeight) {
+                    const clean = profHeight.replace(/[^0-9.]/g, ' ').trim().split(/\s+/).map(Number);
+                    const hIn = (profHeight.includes("'") || clean.length >= 2) ? (clean[0] * 12) + (clean[1] || 0)
+                        : (clean[0] > 8 && clean[0] < 250) ? Math.round(clean[0] / 2.54)
+                        : (clean[0] < 8 ? clean[0] * 12 : 0);
+                    if (hIn > 0 && (hIn < filters.minHeightInches || hIn > filters.maxHeightInches)) return false;
+                }
+            }
+            return true;
+        });
+
+        let rows: any[] = [...strictPassedRows];
         let isBroad = false;
 
-        if (rows.length < 5) {
-            console.log("⚠️ Low Strict Results. Relaxing filters...");
+        // Only relax criteria for free-text AI exploration when < 5 strict matches exist
+        // Never silently violate explicit Smart Filters (FilterModal) with mismatched profiles!
+        if (!hasManualFilters && rows.length < 5) {
+            console.log("⚠️ Low Strict Results. Adding labeled broad AI suggestions...");
             isBroad = true;
-            // Relaxed query: remove strict JSON/Location constraints but keep AI vector ordering
             const relaxedConditions: Prisma.Sql[] = [
                 Prisma.sql`u.id != ${userId}::uuid`,
                 Prisma.sql`u.is_verified = true`,
@@ -2081,24 +2313,25 @@ router.post('/search', authenticateToken, async (req: any, res) => {
             const broadResults: any[] = await prisma.$queryRaw<any[]>`
                 SELECT 
                     u.id, u.full_name, u.age, u.gender, u.city, u.state, u.location_name, u.avatar_url, u.is_premium,
-                    p.raw_prompt, p.metadata,
+                    p.raw_prompt, p.metadata, p.photos,
                     1 - (p.embedding <=> ${vectorString}::vector) AS ai_similarity
                 FROM users u
                 LEFT JOIN profiles p ON u.id = p.user_id
                 WHERE ${relaxedSql}
                 ORDER BY p.embedding <=> ${vectorString}::vector ASC
-                LIMIT 500
+                LIMIT 60
             `;
 
-            // Deduplicate
             const existingIds = new Set(rows.map(r => r.id));
-            const newRows = broadResults
+            const newRows = (Array.isArray(broadResults) ? broadResults : [])
                 .filter(r => !existingIds.has(r.id) && !blockedSet.has(r.id))
                 .map(r => ({
                     ...r,
+                    _isStrictSql: false,
                     profiles: {
                         raw_prompt: r.raw_prompt,
-                        metadata: r.metadata
+                        metadata: r.metadata,
+                        photos: r.photos
                     }
                 }));
             rows = [...rows, ...newRows];
@@ -2166,24 +2399,20 @@ router.post('/search', authenticateToken, async (req: any, res) => {
             const profileHeight = meta.height || "";
             const heightInches = parseHeightToInches(profileHeight);
 
-            // Memory Filtering for Strict Fields omitted in DB
-            if (filters.minIncome && !isBroad) {
-                const incVal = parseIncome(meta.career?.income || "");
-                if (incVal < filters.minIncome) return null;
+            // Final STRICT match marker & online/photo refinements inside memory
+            const isStrictRow = c._isStrictSql !== false;
+            if (!isStrictRow && c._isStrictSql === false) {
+                // Tag broad suggestions clearly
             }
-            if (filters.profession) {
-                // Check profession here since DB filter was skipped
-                const AIService = require('../services/ai').AIService;
-                const synonyms = AIService.SYNONYMS[filters.profession] || [];
+            if (filters.minIncome && isStrictRow) {
+                const incVal = parseIncomeToComparableValue(meta.career?.income || '');
+                if (incVal < Number(filters.minIncome)) return null;
+            }
+            if (filters.profession && isStrictRow) {
+                const synonyms = PROFESSION_SYNONYMS[filters.profession] || [];
                 const prof = (meta.career?.profession || "").toLowerCase();
-                // If strict and NOT match, return null? 
-                // Original logic for strict was DB filtered.
-                // Here we must filter:
                 const matchesProf = prof.includes(filters.profession.toLowerCase()) || synonyms.some((s: string) => prof.includes(s.toLowerCase()));
-                if (!isBroad && !matchesProf) {
-                    // In strict mode, if profession doesn't match, DROP IT?
-                    // Original SQL had Strict Condition AND profession ILIKE ...
-                    // So yes, drop it.
+                if (!matchesProf) {
                     return null;
                 }
             }
@@ -2195,8 +2424,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
 
             // Profession
             if (filters.profession) {
-                const AIService = require('../services/ai').AIService;
-                const synonyms = AIService.SYNONYMS[filters.profession] || [];
+                const synonyms = PROFESSION_SYNONYMS[filters.profession] || [];
                 const prof = (meta.career?.profession || "").toLowerCase();
 
                 if (prof.includes(filters.profession.toLowerCase()) || synonyms.some((s: string) => prof.includes(s.toLowerCase()))) {
@@ -2448,7 +2676,10 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                     { id: c.id, full_name: c.full_name, dob: meta.dob || c.dob, horoscope: meta.horoscope, astrology: meta.astrology, religion: meta.religion }
                 ),
                 isVerified: isIdVerified,
+                isStrictMatch: c._isStrictSql !== false,
+                isBroadFallback: c._isStrictSql === false,
                 isPremium: c.is_premium || false,
+                created_at: c.created_at ? new Date(c.created_at).toISOString() : null,
                 photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
                 isBlurred,
                 managed_by: meta.managed_by || meta.managedBy || 'Self'
@@ -2467,9 +2698,10 @@ router.post('/search', authenticateToken, async (req: any, res) => {
             }
         }));
 
-        // Map Direct Exact Candidates (ID / Name / Handle Match)
-        const approvedExactIds = await getApprovedVerificationUserIds(exactCandidates.map(c => c.id));
-        const mappedExact = exactCandidates.map(c => {
+        // Map Direct Exact Candidates (ID / Name / Handle Match) with strict gender guard
+        const validExactCandidates = exactCandidates.filter(c => isCandidateOfTargetGender(c, targetGenderCanonical));
+        const approvedExactIds = await getApprovedVerificationUserIds(validExactCandidates.map(c => c.id));
+        const mappedExact = validExactCandidates.map(c => {
             const meta = (c.profiles?.metadata as any) || {};
             const isIdVerified = approvedExactIds.has(c.id) || hasMetadataIdVerification(meta);
             const profileId = c.referral_code ? `LP-${c.referral_code.toUpperCase()}` : `LP-${c.id.replace(/-/g, '').substring(0, 8).toUpperCase()}`;
@@ -2518,7 +2750,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 analysis: { emotional: 99, vision: 99 },
                 isOnline: isUserOnline(c.id),
                 last_seen_at: resolveLatestActivityAt(meta.last_seen_at, meta.last_active_at, c.created_at),
-                summary: `🎯 **Exact Profile Match** for "${query}".`,
+                summary: `🎯 **Exact Profile Match** for "${rawQuery}".`,
                 reels: isBlurred ? [] : (meta.reels || []),
                 photos: isBlurred ? [] : finalPhotos,
                 career: meta.career || {},
@@ -2604,11 +2836,21 @@ router.post('/search', authenticateToken, async (req: any, res) => {
             is_liked: likeMap.get(m.id) || false
         }));
 
+        // Optional runtime online / multi-photo filter flags
+        const runtimeFilteredAi = finalMatchesWithStatus.filter(m => {
+            if (filters.onlineOnly && !m.isOnline) return false;
+            if (filters.multiPhotoOnly && getPhotoTier(m) < 2) return false;
+            return true;
+        });
+
         // Prepend exact matches and deduplicate with vector search results
         const exactIds = new Set(mappedExact.map(e => e.id));
-        const deduplicatedAi = finalMatchesWithStatus.filter(m => !exactIds.has(m.id));
-        // Multi-Photo Priority sorting for search results: profiles with multiple photos strictly ranked first
+        const deduplicatedAi = runtimeFilteredAi.filter(m => !exactIds.has(m.id));
+        // Always rank strict matches BEFORE any broad AI fallback suggestions, then photo tier, online & compatibility
         deduplicatedAi.sort((a: any, b: any) => {
+            const strictA = Number(Boolean(a.isStrictMatch));
+            const strictB = Number(Boolean(b.isStrictMatch));
+            if (strictA !== strictB) return strictB - strictA;
             const tierA = getPhotoTier(a);
             const tierB = getPhotoTier(b);
             if (tierA !== tierB) return tierB - tierA;
@@ -2616,19 +2858,31 @@ router.post('/search', authenticateToken, async (req: any, res) => {
             if (!a.isOnline && b.isOnline) return 1;
             return (b.score || 0) - (a.score || 0);
         });
-        const combined = [...mappedExact, ...deduplicatedAi];
+        const combined = [
+            ...mappedExact.map(e => ({ ...e, isStrictMatch: true, isBroadFallback: false })),
+            ...deduplicatedAi
+        ];
+        const strictCount = combined.filter(m => m.isStrictMatch !== false).length;
+        const hasBroadFallback = Boolean(isBroad && combined.some(m => m.isBroadFallback));
         trackFeatureActivity('ai_search', {
             userId,
             req,
             action: 'search_query',
             metadata: {
                 results_count: combined.length,
+                strict_count: strictCount,
                 has_zero_results: combined.length === 0
             },
             throttleMs: 5_000
         }).catch(() => {});
 
-        res.json({ matches: combined, filters, total_count: combined.length });
+        res.json({
+            matches: combined,
+            filters,
+            total_count: combined.length,
+            strict_count: strictCount,
+            is_broad_fallback: hasBroadFallback
+        });
 
     } catch (e) {
         console.error("Search Error", e);

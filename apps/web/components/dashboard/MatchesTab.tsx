@@ -1,14 +1,22 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Sparkles, Eye, Lock, Heart, Search, EyeOff, X, SlidersHorizontal, MapPin, Globe, Navigation, Compass } from 'lucide-react';
+import { Sparkles, Eye, Lock, Heart, Search, X, SlidersHorizontal, MapPin, Globe, Navigation, Compass, ShieldCheck, Wand2, Loader2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
 import { filterActiveStories, filterActive24hStories, isProfilePhotoBlurred } from '@/lib/utils';
-import { FilterState, GLOBAL_COUNTRIES } from '@/components/FilterModal';
+import { FilterState, DEFAULT_FILTERS, GLOBAL_COUNTRIES, hasCustomFilterState, countActiveFilters } from '@/components/FilterModal';
 import { useSocket } from '@/context/SocketContext';
 import { detectVisitorGeo } from '@/lib/geoDetect';
+
+const EDUCATION_CLIENT_SYNONYMS: Record<string, string[]> = {
+    'high school': ['high school', '12th', 'secondary', 'diploma'],
+    "bachelor's": ['bachelor', 'bachelors', "bachelor's", 'b.tech', 'btech', 'b.e', 'b.sc', 'bsc', 'b.com', 'bcom', 'bba', 'bca', 'graduate', 'undergraduate'],
+    "master's": ['master', 'masters', "master's", 'm.tech', 'mtech', 'mba', 'm.s', 'm.sc', 'msc', 'm.com', 'mca', 'postgraduate', 'post graduate'],
+    'phd': ['phd', 'ph.d', 'doctorate', 'doctoral'],
+    'professional degree': ['mbbs', 'md', 'ms', 'llb', 'llm', 'chartered accountant', 'cpa', 'cfa', 'bds', 'mds']
+};
 
 function formatLocationString(loc: any): string {
     if (!loc) return '';
@@ -78,6 +86,7 @@ export default function MatchesTab({
     const [searchQuery, setSearchQuery] = useState('');
     const [isSearching, setIsSearching] = useState(false);
     const [aiFilters, setAiFilters] = useState<any>(null);
+    const [searchMeta, setSearchMeta] = useState<{ strictCount?: number; isBroadFallback?: boolean }>({});
     const [showHostModal, setShowHostModal] = useState(false);
     const [showHighlightsOnly, setShowHighlightsOnly] = useState(false);
     const [discoveryScope, setDiscoveryScope] = useState<'all' | 'nearby' | 'country' | 'international'>('all');
@@ -213,7 +222,7 @@ export default function MatchesTab({
     }, [discoveryScope, selectedCountry]);
 
     useEffect(() => {
-        if (!hasMore || loadingMore || isSearching || Boolean(searchQuery.trim()) || Boolean(aiFilters)) return;
+        if (!hasMore || loadingMore || isSearching || Boolean(searchQuery.trim()) || Boolean(aiFilters) || hasCustomFilterState(activeFilters)) return;
         const el = sentinelRef.current;
         if (!el) return;
 
@@ -285,19 +294,25 @@ export default function MatchesTab({
 
     const handleSearch = async (overrideQuery?: string) => {
         const query = (overrideQuery !== undefined ? overrideQuery : searchQuery).trim();
-        if (!query) return;
+        const hasFilters = hasCustomFilterState(activeFilters);
+        if (!query && !hasFilters) return;
         if (overrideQuery !== undefined) {
             setSearchQuery(overrideQuery);
         }
         setLoading(true);
         setIsSearching(true);
         setAiFilters(null);
+        setSearchMeta({});
         try {
-            const results = await api.matches.search(query);
+            const results = await api.matches.search(query, hasFilters ? activeFilters : undefined);
             setMatches(results.matches || []);
             setAiFilters(results.filters || null);
+            setSearchMeta({
+                strictCount: typeof results?.strict_count === 'number' ? results.strict_count : undefined,
+                isBroadFallback: Boolean(results?.is_broad_fallback)
+            });
             if ((results.matches || []).length === 0) {
-                toast.info("No matches found for this query. Try adjusting your search!");
+                toast.info("No matches found for this query. Try broadening your criteria!");
             }
         } catch (error) {
             console.error(error);
@@ -311,13 +326,19 @@ export default function MatchesTab({
     const handleClearSearch = async () => {
         setSearchQuery('');
         setAiFilters(null);
+        setSearchMeta({});
+        setActiveFilters(null);
+        setShowVerifiedOnly(false);
+        setShowOnlineOnly(false);
+        setShowHighlightsOnly(false);
+        setShowMultiPhotoOnly(false);
         setDiscoveryScope('all');
         setSelectedCountry('');
         setShowWorldwideOnly(false);
         setLoading(true);
         try {
             await fetchMatches(1, { scope: 'all' });
-            toast.success("Reset to all global & local matches");
+            toast.success("Showing all compatible matches");
         } catch (error) {
             console.error(error);
         } finally {
@@ -325,9 +346,61 @@ export default function MatchesTab({
         }
     };
 
-    // Client-side filter function
+    const handleClearSmartFiltersOnly = async () => {
+        setActiveFilters(null);
+        setShowVerifiedOnly(false);
+        if (searchQuery.trim()) {
+            setLoading(true);
+            try {
+                const results = await api.matches.search(searchQuery.trim());
+                setMatches(results.matches || []);
+                setAiFilters(results.filters || null);
+                setSearchMeta({
+                    strictCount: typeof results?.strict_count === 'number' ? results.strict_count : undefined,
+                    isBroadFallback: Boolean(results?.is_broad_fallback)
+                });
+            } catch (_) {} finally {
+                setLoading(false);
+            }
+        } else {
+            setLoading(true);
+            try {
+                await fetchMatches(1, { scope: discoveryScope, ...(selectedCountry ? { country: selectedCountry } : {}) });
+            } catch (_) {} finally {
+                setLoading(false);
+            }
+        }
+    };
+
+    const handlePatchSmartFilter = async (patch: Partial<FilterState>) => {
+        if (!activeFilters) return;
+        const next: FilterState = { ...DEFAULT_FILTERS, ...activeFilters, ...patch };
+        if (patch.verifiedOnly === false) setShowVerifiedOnly(false);
+        if (!hasCustomFilterState(next)) {
+            await handleClearSmartFiltersOnly();
+            return;
+        }
+        setActiveFilters(next);
+        setLoading(true);
+        try {
+            const results = await api.matches.search(searchQuery.trim(), next);
+            if (Array.isArray(results?.matches)) {
+                setMatches(results.matches);
+                setAiFilters(results.filters || null);
+                setSearchMeta({
+                    strictCount: typeof results?.strict_count === 'number' ? results.strict_count : undefined,
+                    isBroadFallback: Boolean(results?.is_broad_fallback)
+                });
+            }
+        } catch (_) {} finally {
+            setLoading(false);
+        }
+    };
+
+    // Client-side filter function (instant feedback on loaded cards, aligned with backend rules)
     const filterMatches = (matchList: any[]) => {
-        if (!activeFilters || !Array.isArray(matchList)) return matchList || [];
+        if (!hasCustomFilterState(activeFilters) || !Array.isArray(matchList)) return matchList || [];
+        const af = activeFilters!;
 
         const safeStr = (val: any): string => {
             if (typeof val === 'string') return val;
@@ -339,6 +412,9 @@ export default function MatchesTab({
             if (!match) return false;
             const meta = match.metadata || {};
 
+            // 0. Selfie-Verified Profiles Only
+            if (af.verifiedOnly && !match.isVerified) return false;
+
             const age = match.age ?? meta.basics?.age ?? meta.age ?? 0;
             const heightStr = safeStr(match.height || meta.basics?.height || meta.height);
             const religionStr = (safeStr(match.religion?.religion) || safeStr(meta.religion?.religion) || safeStr(meta.background?.religion) || safeStr(match.religion)).toLowerCase();
@@ -346,6 +422,7 @@ export default function MatchesTab({
             const dietStr = (safeStr(match.lifestyle?.diet) || safeStr(meta.lifestyle?.diet) || safeStr(match.diet)).toLowerCase();
             const maritalStr = (safeStr(match.maritalStatus) || safeStr(meta.maritalStatus) || 'single').toLowerCase();
             const incomeStr = String(match.career?.income || meta.career?.income || '').toLowerCase();
+            const educationStr = [match.education, match.career?.education, match.career?.educationLevel, meta.career?.educationLevel, meta.career?.education].filter(Boolean).join(' ').toLowerCase();
 
             const countryStr = [match.country, match.location_data?.country, meta.location?.country].filter(Boolean).join(' ').toLowerCase();
             const locStr = [
@@ -359,12 +436,13 @@ export default function MatchesTab({
             ].filter(Boolean).join(' ').toLowerCase();
 
             // 1. Age Filter
-            if (activeFilters.ageRange && Array.isArray(activeFilters.ageRange) && activeFilters.ageRange.length >= 2) {
-                if (age > 0 && (age < activeFilters.ageRange[0] || age > activeFilters.ageRange[1])) return false;
+            if (af.ageRange && Array.isArray(af.ageRange) && af.ageRange.length >= 2) {
+                if (age > 0 && (age < af.ageRange[0] || age > af.ageRange[1])) return false;
             }
 
-            // 2. Height Filter
-            if (heightStr && activeFilters.heightRange && Array.isArray(activeFilters.heightRange) && activeFilters.heightRange.length >= 2) {
+            // 2. Height Filter (only when user changed from default range)
+            const hasCustomHeight = Array.isArray(af.heightRange) && (af.heightRange[0] > DEFAULT_FILTERS.heightRange[0] || af.heightRange[1] < DEFAULT_FILTERS.heightRange[1]);
+            if (hasCustomHeight && heightStr) {
                 const parseHeight = (h: string): number => {
                     const clean = h.replace(/[^0-9.]/g, ' ').trim().split(/\s+/).map(Number);
                     if (h.includes("'") || clean.length >= 2) return (clean[0] * 12) + (clean[1] || 0);
@@ -373,73 +451,86 @@ export default function MatchesTab({
                     return 0;
                 };
                 const inches = parseHeight(heightStr);
-                if (inches > 0 && (inches < activeFilters.heightRange[0] || inches > activeFilters.heightRange[1])) return false;
+                if (inches > 0 && (inches < af.heightRange[0] || inches > af.heightRange[1])) return false;
             }
 
             // 3. Marital Status
-            if (activeFilters.maritalStatus && Array.isArray(activeFilters.maritalStatus) && activeFilters.maritalStatus.length > 0) {
-                const normalizedFilters = activeFilters.maritalStatus.map(s => {
+            if (af.maritalStatus && Array.isArray(af.maritalStatus) && af.maritalStatus.length > 0) {
+                const normalizedFilters = af.maritalStatus.map(s => {
                     const lower = s.toLowerCase();
                     if (lower.includes('never married') || lower.includes('single')) return 'single';
                     return lower;
                 });
                 const normalizedStatus = maritalStr === 'never married' ? 'single' : maritalStr;
-
                 const isMatch = normalizedFilters.some(f =>
                     normalizedStatus.includes(f) || (f === 'single' && normalizedStatus === 'single')
                 );
                 if (!isMatch) return false;
             }
 
-            // 4. Religion
-            if (activeFilters.religions && Array.isArray(activeFilters.religions) && activeFilters.religions.length > 0) {
-                if (!activeFilters.religions.some(r => religionStr.includes(r.toLowerCase()))) return false;
+            // 4. Education
+            if (af.education && Array.isArray(af.education) && af.education.length > 0) {
+                if (!educationStr) return false;
+                const matchesEdu = af.education.some(req => {
+                    const key = req.toLowerCase();
+                    if (educationStr.includes(key)) return true;
+                    const syns = EDUCATION_CLIENT_SYNONYMS[key] || [];
+                    return syns.some(s => educationStr.includes(s));
+                });
+                if (!matchesEdu) return false;
             }
 
-            // 5. Caste
-            if (activeFilters.caste && typeof activeFilters.caste === 'string' && !casteStr.includes(activeFilters.caste.toLowerCase())) return false;
-
-            // 6. Lifestyle
-            if (activeFilters.diet && typeof activeFilters.diet === 'string' && !dietStr.includes(activeFilters.diet.toLowerCase())) return false;
-
-            if (activeFilters.smoking && typeof activeFilters.smoking === 'string') {
-                const smoking = (match.lifestyle?.smoking || meta.lifestyle?.smoking || 'No').toLowerCase();
-                if (smoking !== activeFilters.smoking.toLowerCase()) return false;
+            // 5. Religion & Caste
+            if (af.religions && Array.isArray(af.religions) && af.religions.length > 0) {
+                if (!af.religions.some(r => religionStr.includes(r.toLowerCase()))) return false;
             }
-            if (activeFilters.drinking && typeof activeFilters.drinking === 'string') {
-                const drinking = (match.lifestyle?.drinking || meta.lifestyle?.drinking || 'No').toLowerCase();
-                if (drinking !== activeFilters.drinking.toLowerCase()) return false;
+            if (af.caste && typeof af.caste === 'string' && af.caste.trim() && !casteStr.includes(af.caste.trim().toLowerCase())) return false;
+
+            // 6. Diet & Lifestyle
+            if (af.diet && typeof af.diet === 'string') {
+                const targetDiet = af.diet.toLowerCase();
+                if (!dietStr) return false;
+                if (targetDiet === 'vegetarian' && dietStr.includes('non')) return false;
+                if (!dietStr.includes(targetDiet)) return false;
+            }
+            if (af.smoking && typeof af.smoking === 'string') {
+                const smoking = String(match.lifestyle?.smoking || meta.lifestyle?.smoking || 'No').trim().toLowerCase();
+                if (smoking !== af.smoking.trim().toLowerCase()) return false;
+            }
+            if (af.drinking && typeof af.drinking === 'string') {
+                const drinking = String(match.lifestyle?.drinking || meta.lifestyle?.drinking || 'No').trim().toLowerCase();
+                if (drinking !== af.drinking.trim().toLowerCase()) return false;
             }
 
             // 7. Income
-            if (activeFilters.minIncome) {
+            if (af.minIncome) {
                 let val = 0;
-                if (incomeStr.toLowerCase().includes('lpa')) {
-                    const match = incomeStr.match(/([\d.]+)/);
-                    val = match ? parseFloat(match[0]) : 0;
+                if (incomeStr.includes('lpa') || incomeStr.includes('lakh')) {
+                    const m = incomeStr.match(/([\d.]+)/);
+                    val = m ? parseFloat(m[1]) : 0;
                 } else {
-                    const nums = incomeStr.replace(/,/g, '').match(/(\d+)/);
-                    val = nums ? parseInt(nums[0]) : 0;
-                    if (val > 100) val = val / 100000;
+                    const nums = incomeStr.replace(/,/g, '').match(/([\d.]+)/);
+                    val = nums ? parseFloat(nums[1]) : 0;
+                    if (!incomeStr.includes('k') && val > 500) val = val / 100000;
                 }
-                if (val < activeFilters.minIncome) return false;
+                if (val < af.minIncome) return false;
             }
 
             // 8. Country & Location
-            if (activeFilters.country && typeof activeFilters.country === 'string') {
-                const fc = activeFilters.country.trim().toLowerCase();
+            if (af.country && typeof af.country === 'string' && af.country.trim()) {
+                const fc = af.country.trim().toLowerCase();
                 const aliases = fc === 'united states' ? ['united states', 'usa']
                     : fc === 'united kingdom' ? ['united kingdom', 'uk', 'england', 'scotland']
                     : fc === 'united arab emirates' ? ['united arab emirates', 'uae', 'dubai']
                     : [fc];
                 if (!aliases.some(a => countryStr.includes(a) || locStr.includes(a))) return false;
             }
-            if (activeFilters.location && typeof activeFilters.location === 'string' && !locStr.includes(activeFilters.location.toLowerCase())) return false;
+            if (af.location && typeof af.location === 'string' && af.location.trim() && !locStr.includes(af.location.trim().toLowerCase())) return false;
 
             // 9. Mother Tongue
-            if (activeFilters.motherTongue && Array.isArray(activeFilters.motherTongue) && activeFilters.motherTongue.length > 0) {
+            if (af.motherTongue && Array.isArray(af.motherTongue) && af.motherTongue.length > 0) {
                 const mt = (meta.motherTongue || match.motherTongue || '').toLowerCase();
-                if (!activeFilters.motherTongue.some(lang => mt.includes(lang.toLowerCase()))) return false;
+                if (!af.motherTongue.some(lang => mt.includes(lang.toLowerCase()))) return false;
             }
 
             return true;
@@ -447,8 +538,11 @@ export default function MatchesTab({
     };
 
     const [showOnlineOnly, setShowOnlineOnly] = useState(false);
+    const [showVerifiedOnly, setShowVerifiedOnly] = useState(false);
     const [showWorldwideOnly, setShowWorldwideOnly] = useState(false);
     const [showMultiPhotoOnly, setShowMultiPhotoOnly] = useState(false);
+
+    const activeSmartFilterCount = useMemo(() => countActiveFilters(activeFilters), [activeFilters]);
 
     const onlineSet = useMemo(() => new Set(Array.isArray(onlineUsers) ? onlineUsers : []), [onlineUsers]);
 
@@ -504,6 +598,10 @@ export default function MatchesTab({
             filtered = filtered.filter(m => Boolean((m?.id && onlineSet.has(m.id)) || m?.isOnline));
         }
 
+        if (showVerifiedOnly) {
+            filtered = filtered.filter(m => Boolean(m?.isVerified));
+        }
+
         if (showWorldwideOnly) {
             const homeLower = homeCountry.toLowerCase();
             filtered = filtered.filter(m => Boolean(
@@ -542,7 +640,7 @@ export default function MatchesTab({
         }
 
         return filtered;
-    }, [matches, activeFilters, showHighlightsOnly, showOnlineOnly, showWorldwideOnly, showMultiPhotoOnly, showOnlineOnly ? onlineSet : null, homeCountry, discoveryScope, currentUser?.gender, currentUser?.metadata?.gender]);
+    }, [matches, activeFilters, showHighlightsOnly, showOnlineOnly, showVerifiedOnly, showWorldwideOnly, showMultiPhotoOnly, showOnlineOnly ? onlineSet : null, homeCountry, discoveryScope, currentUser?.gender, currentUser?.metadata?.gender]);
 
     if (loading && matches.length === 0) {
         return (
@@ -1045,42 +1143,96 @@ export default function MatchesTab({
 
             {/* AI Feedback */}
             {aiFilters && (
-                <div className="bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-900/20 dark:to-purple-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-2xl p-4 mb-6 animate-in fade-in slide-in-from-top-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-start gap-3">
-                            <div className="p-2 bg-white dark:bg-gray-800 rounded-lg shadow-sm text-indigo-600 dark:text-indigo-400 shrink-0">
-                                <Sparkles size={18} />
+                <div className="bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-950/50 dark:to-purple-950/40 border border-indigo-200/70 dark:border-indigo-800/60 rounded-2xl p-3.5 sm:p-4 animate-in fade-in slide-in-from-top-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                        <div className="flex items-start gap-2.5">
+                            <div className="p-2 bg-white dark:bg-slate-800 rounded-xl shadow-xs text-indigo-600 dark:text-indigo-400 shrink-0">
+                                <Sparkles size={16} />
                             </div>
-                            <div>
-                                <h3 className="text-sm font-bold text-indigo-900 dark:text-indigo-100">AI Search Active:</h3>
-                                <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-indigo-700 dark:text-indigo-300">
-                                    {aiFilters.target_gender && (
-                                        <span className="font-bold bg-white dark:bg-gray-800 px-2 py-0.5 rounded shadow-sm border border-indigo-100 dark:border-indigo-800">
-                                            {aiFilters.target_gender === 'Female' ? '👰 Brides / Women' : '🤵 Grooms / Men'}
+                            <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="text-xs sm:text-sm font-black text-indigo-950 dark:text-indigo-100">
+                                        {searchQuery ? 'AI Search Understood:' : 'Smart Filter Search:'}
+                                    </h3>
+                                    {searchMeta.isBroadFallback && (
+                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                            {(searchMeta.strictCount || 0) > 0
+                                                ? `${searchMeta.strictCount} exact first + close suggestions`
+                                                : 'Showing closest AI suggestions'}
                                         </span>
                                     )}
-                                    {aiFilters.exact_profile_id && (
-                                        <span className="font-bold bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded shadow-sm border border-purple-200 dark:border-purple-700">
-                                            🆔 ID: {aiFilters.exact_profile_id}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[11px] text-indigo-700 dark:text-indigo-300">
+                                    {(aiFilters.targetGender || aiFilters.target_gender) && (
+                                        <span className="font-bold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-full shadow-xs border border-indigo-100 dark:border-indigo-800">
+                                            {(aiFilters.targetGender || aiFilters.target_gender) === 'Female' ? '👰 Women' : '🤵 Men'}
                                         </span>
                                     )}
-                                    {aiFilters.candidate_name && (
-                                        <span className="font-bold bg-white dark:bg-gray-800 px-2 py-0.5 rounded shadow-sm border border-indigo-100 dark:border-indigo-800">
-                                            👤 Name: {aiFilters.candidate_name}
+                                    {(aiFilters.exactProfileId || aiFilters.exact_profile_id) && (
+                                        <span className="font-bold bg-purple-100 dark:bg-purple-900/50 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded-full border border-purple-200 dark:border-purple-700">
+                                            🆔 {aiFilters.exactProfileId || aiFilters.exact_profile_id}
                                         </span>
                                     )}
-                                    {aiFilters.profession && <span className="font-bold bg-white dark:bg-gray-800 px-2 py-0.5 rounded shadow-sm">💼 {typeof aiFilters.profession === 'string' ? aiFilters.profession : String(aiFilters.profession)}</span>}
-                                    {aiFilters.location && <span className="font-bold bg-white dark:bg-gray-800 px-2 py-0.5 rounded shadow-sm">📍 {formatLocationString(aiFilters.location)}</span>}
-                                    {aiFilters.values?.length > 0 && <span className="font-bold bg-white dark:bg-gray-800 px-2 py-0.5 rounded shadow-sm">💛 {aiFilters.values[0]}</span>}
+                                    {(aiFilters.exactName || aiFilters.candidate_name) && (
+                                        <span className="font-bold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-800">
+                                            👤 {aiFilters.exactName || aiFilters.candidate_name}
+                                        </span>
+                                    )}
+                                    {aiFilters.profession && (
+                                        <span className="font-bold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-800">
+                                            💼 {String(aiFilters.profession)}
+                                        </span>
+                                    )}
+                                    {aiFilters.location && (
+                                        <span className="font-bold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-800">
+                                            📍 {formatLocationString(aiFilters.location)}
+                                        </span>
+                                    )}
+                                    {(aiFilters.minAge || aiFilters.maxAge) && (
+                                        <span className="font-bold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-800">
+                                            🎂 {aiFilters.minAge || 18}–{aiFilters.maxAge || 55} yrs
+                                        </span>
+                                    )}
+                                    {aiFilters.diet && (
+                                        <span className="font-bold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-800">
+                                            🥗 {aiFilters.diet}
+                                        </span>
+                                    )}
+                                    {aiFilters.education && (
+                                        <span className="font-bold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-800">
+                                            🎓 {Array.isArray(aiFilters.educationList) ? aiFilters.educationList.join(', ') : aiFilters.education}
+                                        </span>
+                                    )}
+                                    {aiFilters.religion && (
+                                        <span className="font-bold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-800">
+                                            🕉️ {Array.isArray(aiFilters.religions) ? aiFilters.religions.join(', ') : aiFilters.religion}
+                                        </span>
+                                    )}
+                                    {aiFilters.maritalStatus && (
+                                        <span className="font-bold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-800">
+                                            💍 {Array.isArray(aiFilters.maritalStatuses) ? aiFilters.maritalStatuses.join(', ') : aiFilters.maritalStatus}
+                                        </span>
+                                    )}
+                                    {aiFilters.verifiedOnly && (
+                                        <span className="font-bold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-800">
+                                            🛡️ Selfie Verified
+                                        </span>
+                                    )}
+                                    {Array.isArray(aiFilters.keywords) && aiFilters.keywords.length > 0 && aiFilters.keywords.map((kw: string) => (
+                                        <span key={kw} className="font-bold bg-white dark:bg-slate-800 px-2 py-0.5 rounded-full border border-indigo-100 dark:border-indigo-800">
+                                            ✨ {kw}
+                                        </span>
+                                    ))}
                                 </div>
                             </div>
                         </div>
                         <button
+                            type="button"
                             onClick={handleClearSearch}
-                            className="self-start sm:self-center shrink-0 text-xs font-bold text-gray-600 dark:text-gray-300 hover:text-red-600 dark:hover:text-red-400 bg-white dark:bg-gray-800 hover:bg-red-50 dark:hover:bg-red-950/40 px-3 py-1.5 rounded-full border border-gray-200 dark:border-gray-700 shadow-sm transition-all flex items-center gap-1 cursor-pointer"
+                            className="self-start sm:self-center shrink-0 text-xs font-bold text-gray-600 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-400 bg-white dark:bg-slate-800 hover:bg-red-50 dark:hover:bg-red-950/40 px-3 py-1.5 rounded-full border border-gray-200 dark:border-slate-700 shadow-xs transition-all flex items-center gap-1 cursor-pointer"
                         >
                             <X size={13} />
-                            <span>Reset Search</span>
+                            <span>Reset</span>
                         </button>
                     </div>
                 </div>
@@ -1090,37 +1242,42 @@ export default function MatchesTab({
             {/* Feed Header */}
             <div className="flex items-center justify-between px-2">
                 <div>
-                    <h2 className="text-2xl font-heading font-bold text-foreground">
+                    <h2 className="text-xl sm:text-2xl font-heading font-bold text-foreground">
                         {searchQuery
                             ? (aiFilters ? 'AI Recommended Matches' : 'Search Results')
-                            : discoveryScope === 'nearby'
-                                ? 'Nearby Singles 📍'
-                                : discoveryScope === 'country' && selectedCountry
-                                    ? `Singles in ${selectedCountry}`
-                                    : discoveryScope === 'international'
-                                        ? 'International Matches ✈️'
-                                        : 'Daily Recommendations'}
+                            : activeSmartFilterCount > 0
+                                ? 'Filtered Matches'
+                                : discoveryScope === 'nearby'
+                                    ? 'Nearby Singles 📍'
+                                    : discoveryScope === 'country' && selectedCountry
+                                        ? `Singles in ${selectedCountry}`
+                                        : discoveryScope === 'international'
+                                            ? 'International Matches ✈️'
+                                            : 'Daily Recommendations'}
                     </h2>
-                    <p className="text-sm text-muted-foreground mt-1">
+                    <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
                         {searchQuery
                             ? `Showing matches for "${searchQuery}"`
-                            : discoveryScope === 'nearby'
-                                ? 'Sorted closest to your location first'
-                                : discoveryScope === 'country' && selectedCountry
-                                    ? `Verified profiles located in ${selectedCountry}`
-                                    : discoveryScope === 'international'
-                                        ? `Verified global members outside ${homeCountry}`
-                                        : 'Handpicked global & local matches just for you ✨'}
+                            : activeSmartFilterCount > 0
+                                ? `Showing profiles matching your ${activeSmartFilterCount} selected criteria`
+                                : discoveryScope === 'nearby'
+                                    ? 'Sorted closest to your location first'
+                                    : discoveryScope === 'country' && selectedCountry
+                                        ? `Verified profiles located in ${selectedCountry}`
+                                        : discoveryScope === 'international'
+                                            ? `Verified global members outside ${homeCountry}`
+                                            : 'Handpicked global & local matches just for you ✨'}
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
-                    {(searchQuery || aiFilters || discoveryScope !== 'all' || selectedCountry) && (
+                <div className="flex items-center gap-2 shrink-0">
+                    {(searchQuery || aiFilters || activeSmartFilterCount > 0 || discoveryScope !== 'all' || selectedCountry) && (
                         <button
+                            type="button"
                             onClick={handleClearSearch}
                             className="text-xs font-bold text-gray-600 dark:text-gray-300 hover:text-red-600 dark:hover:text-red-400 bg-gray-100 hover:bg-red-50 dark:bg-gray-800 dark:hover:bg-red-950/40 px-3 py-1 rounded-full border border-gray-200 dark:border-gray-700 transition-all flex items-center gap-1 cursor-pointer"
                         >
                             <X size={12} />
-                            <span>Clear Filter</span>
+                            <span>Reset</span>
                         </button>
                     )}
                     <span className="bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400 text-xs font-bold px-3 py-1 rounded-full border border-indigo-100 dark:border-indigo-800">
@@ -1186,7 +1343,7 @@ export default function MatchesTab({
             </div>
 
             {/* Load Balancing & Infinite Stream Sentinel */}
-            {hasMore && !searchQuery.trim() && !aiFilters && displayMatches.length > 0 && (
+            {hasMore && !searchQuery.trim() && !aiFilters && activeSmartFilterCount === 0 && displayMatches.length > 0 && (
                 <div ref={sentinelRef} className="flex flex-col items-center justify-center mt-8 pb-20">
                     {loadingMore ? (
                         <div className="flex items-center gap-2.5 px-6 py-3 rounded-full bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-md animate-in fade-in">
@@ -1212,22 +1369,20 @@ export default function MatchesTab({
                     </div>
                     <div className="space-y-1">
                         <h3 className="text-lg font-extrabold text-gray-900 dark:text-white">
-                            {activeFilters ? 'No matches match all your active filters' : 'No Recommendations Found'}
+                            {activeSmartFilterCount > 0 ? 'No matches match all your active filters' : 'No Recommendations Found'}
                         </h3>
                         <p className="text-xs text-gray-500 dark:text-gray-400 max-w-sm mx-auto leading-relaxed">
-                            {activeFilters
-                                ? 'Your criteria might be slightly too strict. Try expanding your age, religion, or location preferences.'
+                            {activeSmartFilterCount > 0
+                                ? 'Your criteria might be slightly too strict. Try expanding your age, education, diet, or location preferences.'
                                 : 'Try broadening your preferences or check back soon for new profiles!'}
                         </p>
                     </div>
 
-                    {(activeFilters || discoveryScope !== 'all' || selectedCountry) && (
+                    {(activeSmartFilterCount > 0 || Boolean(searchQuery.trim()) || discoveryScope !== 'all' || selectedCountry) && (
                         <div className="pt-2 flex flex-wrap items-center justify-center gap-2 max-w-md mx-auto">
                             <button
-                                onClick={() => {
-                                    setActiveFilters(null);
-                                    handleScopeSelect('all', '');
-                                }}
+                                type="button"
+                                onClick={handleClearSearch}
                                 className="px-5 py-2.5 rounded-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-black text-xs shadow-md transition-all active:scale-95 cursor-pointer"
                             >
                                 🌍 View All Global Users

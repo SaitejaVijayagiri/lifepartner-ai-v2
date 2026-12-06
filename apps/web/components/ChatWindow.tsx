@@ -17,7 +17,7 @@ import ChatMusicJukebox from './ChatMusicJukebox';
 import RewardedAdModal from './RewardedAdModal';
 import { isMediaUnlocked } from '@/lib/adRewards';
 import { useToast } from '@/components/ui/Toast';
-import { filterActive24hStories } from '@/lib/utils';
+import { filterActive24hStories, formatChatMessagePreview } from '@/lib/utils';
 import { useVisualViewport } from '@/lib/useVisualViewport';
 
 interface ChatWindowProps {
@@ -685,6 +685,8 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
     const audioChunksRef = useRef<BlobPart[]>([]);
     const recordingTimerRef = useRef<NodeJS.Timeout>();
     const longPressTimerRef = useRef<any>(null);
+    const swipeStartRef = useRef<{ x: number; y: number; msgId: string } | null>(null);
+    const [swipeReplyState, setSwipeReplyState] = useState<{ msgId: string; offsetX: number } | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isUploadingMedia, setIsUploadingMedia] = useState(false);
     const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -2730,6 +2732,9 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         }
                     }
 
+                    const isSwipingThisMsg = swipeReplyState !== null && swipeReplyState.msgId === msg.id;
+                    const swipeOffset = isSwipingThisMsg ? swipeReplyState.offsetX : 0;
+
                     return (
                         <div key={msg.id || `msg-${idx}`} className="flex flex-col">
                             {showDateHeader && (
@@ -2739,7 +2744,18 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                     </span>
                                 </div>
                             )}
-                            <div className={`flex ${isMe ? 'justify-end' : 'justify-start'} ${msg.id?.toString().startsWith('temp-') ? 'animate-in fade-in slide-in-from-bottom-2 duration-200' : ''} mb-1 group/row items-end gap-1`}>
+                            <div className={`flex ${isMe ? 'justify-end' : 'justify-start'} ${msg.id?.toString().startsWith('temp-') ? 'animate-in fade-in slide-in-from-bottom-2 duration-200' : ''} ${activeMsgId === msg.id ? 'mb-9 sm:mb-1' : 'mb-1'} group/row items-end gap-1 relative`}>
+                                {swipeOffset > 16 && (
+                                    <div
+                                        className="sm:hidden absolute left-1 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shadow-sm pointer-events-none transition-transform"
+                                        style={{
+                                            opacity: Math.min(1, swipeOffset / 48),
+                                            transform: `translateY(-50%) scale(${Math.min(1, 0.7 + swipeOffset / 120)})`
+                                        }}
+                                    >
+                                        <Reply size={14} />
+                                    </div>
+                                )}
                                 {!isMe && (
                                     <img src={partnerInfo.photoUrl} className="w-8 h-8 rounded-full mr-1 self-end mb-1 shadow-sm flex-shrink-0" alt="" onError={(e) => {
                                         const target = e.target as HTMLImageElement;
@@ -2810,22 +2826,47 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                         data-msg-id={msg.id}
                                         onClick={() => msg.id && setActiveMsgId(activeMsgId === msg.id ? null : msg.id)}
                                         onDoubleClick={() => msg.id && !msg.id.toString().startsWith('temp-') && setEmojiPickerMsgId(msg.id)}
-                                        onTouchStart={() => {
+                                        onTouchStart={(e) => {
                                             if (!msg.id || msg.id.toString().startsWith('temp-')) return;
+                                            const touch = e.touches[0];
+                                            if (touch) {
+                                                swipeStartRef.current = { x: touch.clientX, y: touch.clientY, msgId: msg.id };
+                                            }
                                             longPressTimerRef.current = setTimeout(() => {
                                                 setActiveMsgId(msg.id);
                                                 setEmojiPickerMsgId(msg.id);
                                                 if (typeof window !== 'undefined' && 'vibrate' in navigator) {
-                                                    try { navigator.vibrate(40); } catch(e) {}
+                                                    try { navigator.vibrate(40); } catch(err) {}
                                                 }
                                             }, 380);
                                         }}
                                         onTouchEnd={() => {
                                             if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                                            if (swipeOffset >= 48) {
+                                                if (typeof window !== 'undefined' && 'vibrate' in navigator) {
+                                                    try { navigator.vibrate(25); } catch (_) {}
+                                                }
+                                                handleInitiateReply(msg, isMe ? 'You' : partnerInfo.name);
+                                            }
+                                            swipeStartRef.current = null;
+                                            setSwipeReplyState(null);
                                         }}
-                                        onTouchMove={() => {
-                                            if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                                        onTouchMove={(e) => {
+                                            const start = swipeStartRef.current;
+                                            const touch = e.touches[0];
+                                            if (!start || !touch || start.msgId !== msg.id) return;
+                                            const dx = touch.clientX - start.x;
+                                            const dy = touch.clientY - start.y;
+                                            if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                                                if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+                                            }
+                                            if (dx > 12 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                                                setSwipeReplyState({ msgId: msg.id, offsetX: Math.min(dx, 64) });
+                                            } else if (isSwipingThisMsg) {
+                                                setSwipeReplyState(null);
+                                            }
                                         }}
+                                        style={swipeOffset > 0 ? { transform: `translateX(${swipeOffset}px)` } : undefined}
                                         className={`relative w-fit text-sm shadow-sm transition-colors duration-150 cursor-pointer select-none ${highlightedMsgId === msg.id ? 'ring-2 ring-amber-400 ring-offset-1 msg-highlight-blink' : ''} ${cleanMsgText.startsWith('[STICKER]')
                                         ? 'bg-transparent shadow-none p-0 max-w-[50%]'
                                         : cleanMsgText.startsWith('[MUSIC_SHARE:')
@@ -2847,20 +2888,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                             if (!replyMsg) return null;
                                             const targetId = replyMsg.id || msg.replyToId;
                                             const rName = replyMsg.senderName || (replyMsg.senderId === 'me' || replyMsg.senderId === user?.id ? 'You' : partnerInfo.name);
-                                            const rText = replyMsg.text?.startsWith('[IMAGE]') 
-                                                ? '📷 Photo' 
-                                                : replyMsg.text?.startsWith('[VIDEO]') 
-                                                ? '🎥 Video' 
-                                                : replyMsg.text?.startsWith('[AUDIO]') 
-                                                ? '🎤 Voice message' 
-                                                : replyMsg.text?.startsWith('[STICKER]') 
-                                                ? '🎭 Sticker' 
-                                                : replyMsg.text?.startsWith('[STORY_REPLY:') 
-                                                ? (() => {
-                                                    const parsed = parseStoryReplyText(replyMsg.text);
-                                                    return parsed ? `📸 Story Reply: ${parsed.replyText}` : '📸 Story Reply';
-                                                  })()
-                                                : replyMsg.text;
+                                            const rText = formatChatMessagePreview(replyMsg.text);
                                             return (
                                                 <div
                                                     className={`mb-2 rounded-xl overflow-hidden border-l-[3px] cursor-pointer hover:opacity-80 active:scale-95 transition-all ${
@@ -3494,20 +3522,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                     <div className="flex-1 min-w-0 border-l-4 border-indigo-500 pl-2">
                         <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400 truncate">{replyTo.senderName}</p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                            {replyTo.text?.startsWith('[IMAGE]') 
-                                ? '📷 Photo' 
-                                : replyTo.text?.startsWith('[VIDEO]') 
-                                ? '🎥 Video' 
-                                : replyTo.text?.startsWith('[AUDIO]') 
-                                ? '🎤 Voice' 
-                                : replyTo.text?.startsWith('[STICKER]') 
-                                ? '🎭 Sticker' 
-                                : replyTo.text?.startsWith('[STORY_REPLY:') 
-                                ? (() => {
-                                    const parsed = parseStoryReplyText(replyTo.text);
-                                    return parsed ? `📸 Story Reply: ${parsed.replyText}` : '📸 Story Reply';
-                                  })()
-                                : replyTo.text}
+                            {formatChatMessagePreview(replyTo.text)}
                         </p>
                     </div>
                     <button type="button" onClick={handleCancelReply} className="flex-shrink-0 p-1 text-gray-400 hover:text-gray-600 rounded-full cursor-pointer">

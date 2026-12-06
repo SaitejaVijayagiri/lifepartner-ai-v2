@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useSocket } from '@/context/SocketContext';
 import { X, MessageCircle } from 'lucide-react';
+import { formatChatMessagePreview } from '@/lib/utils';
 
 interface MessageToast {
     id: string;
@@ -45,15 +46,7 @@ export default function MessageToastBanner() {
             if (pathname?.includes('/call') || pathname?.includes('/video')) return;
 
             const toastId = `msg-${Date.now()}`;
-            const preview = msg.text?.startsWith('[IMAGE]') ? '📷 Sent a photo'
-                : msg.text?.startsWith('[AUDIO]') ? '🎤 Sent a voice message'
-                : msg.text?.startsWith('[STICKER]') ? '🎭 Sent a sticker'
-                : msg.text?.startsWith('[STORY_REPLY:') ? (() => {
-                    const endIdx = msg.text.indexOf(']');
-                    const replyText = endIdx !== -1 ? msg.text.substring(endIdx + 1) : '';
-                    return replyText ? `📸 Replied to your story: "${replyText}"` : '📸 Replied to your story';
-                  })()
-                : (msg.text || '').substring(0, 60) + ((msg.text || '').length > 60 ? '...' : '');
+            const preview = formatChatMessagePreview(msg.text || msg.content, 70) || 'Sent you a message';
 
             const newToast: MessageToast = {
                 id: toastId,

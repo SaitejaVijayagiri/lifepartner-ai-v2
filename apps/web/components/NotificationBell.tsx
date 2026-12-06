@@ -51,19 +51,67 @@ export const NotificationBell = () => {
     useEffect(() => {
         fetchNotifications();
 
-        if (socket) {
-            const handleNewNotification = (data: any) => {
-                // console.log("🔔 New Notification:", data);
-                // Add to list, increment unread
-                setNotifications((prev: any[]) => [data, ...(Array.isArray(prev) ? prev : [])]);
-                setUnreadCount((prev: number) => prev + 1);
-            };
+        const markPartnerMessageNotifsRead = (partnerId: string | null | undefined) => {
+            if (!partnerId) return;
+            const target = String(partnerId).trim().toLowerCase();
+            setNotifications((prev: any[]) => {
+                if (!Array.isArray(prev)) return prev;
+                let decremented = 0;
+                const next = prev.map(n => {
+                    const nFrom = String(n.fromUserId || n.data?.fromUserId || '').trim().toLowerCase();
+                    if (!n.is_read && nFrom === target && (n.type === 'direct_message' || n.type === 'story_reply')) {
+                        decremented += 1;
+                        if (n.id) api.notifications.markRead(n.id).catch(() => {});
+                        return { ...n, is_read: true };
+                    }
+                    return n;
+                });
+                if (decremented > 0) {
+                    setUnreadCount((c: number) => Math.max(0, c - decremented));
+                }
+                return next;
+            });
+        };
 
+        const handleChatEvent = (e: any) => {
+            const payload = e?.detail || e;
+            markPartnerMessageNotifsRead(payload?.partnerId || payload?.connId);
+        };
+
+        let bc: BroadcastChannel | null = null;
+        try {
+            if (typeof BroadcastChannel !== 'undefined') {
+                bc = new BroadcastChannel('lp_chat_sync');
+                bc.onmessage = (e) => {
+                    if (e?.data?.type === 'SW_REPLY_SENT' || e?.data?.type === 'NATIVE_REPLY_SENT') {
+                        markPartnerMessageNotifsRead(e.data.connId || e.data.partnerId);
+                    }
+                };
+            }
+        } catch (_) {}
+
+        window.addEventListener('openChat', handleChatEvent);
+        window.addEventListener('lp_native_reply_sent', handleChatEvent);
+
+        const handleNewNotification = (data: any) => {
+            setNotifications((prev: any[]) => [data, ...(Array.isArray(prev) ? prev : [])]);
+            setUnreadCount((prev: number) => prev + 1);
+        };
+
+        if (socket) {
             socket.on('notification:new', handleNewNotification);
-            return () => {
-                socket.off('notification:new', handleNewNotification);
-            };
         }
+
+        return () => {
+            window.removeEventListener('openChat', handleChatEvent);
+            window.removeEventListener('lp_native_reply_sent', handleChatEvent);
+            if (bc) {
+                try { bc.close(); } catch (_) {}
+            }
+            if (socket) {
+                socket.off('notification:new', handleNewNotification);
+            }
+        };
     }, [socket]);
 
     const markRead = (id: string) => {
@@ -95,21 +143,30 @@ export const NotificationBell = () => {
 
         const fromUserId = n.fromUserId || n.data?.fromUserId;
         const type = n.type;
+        const senderName = n.fromUserName || n.data?.fromUserName || (n.message ? n.message.split(' ')[0] : 'Member');
+        const senderPhoto = n.isBlurred ? '' : (n.fromUserPhoto || n.data?.fromUserPhoto || '');
 
         setIsOpen(false);
 
-        if ((type === 'match' || type === 'connection_online') && fromUserId) {
-            router.push(`/chat/${fromUserId}?name=${encodeURIComponent(n.fromUserName || 'Member')}`);
+        if ((type === 'match' || type === 'connection_online' || type === 'direct_message' || type === 'story_reply') && fromUserId) {
+            if (typeof window !== 'undefined' && window.location.pathname === '/dashboard') {
+                window.dispatchEvent(new CustomEvent('openChat', {
+                    detail: {
+                        partnerId: fromUserId,
+                        partnerName: senderName,
+                        partnerPhoto: senderPhoto
+                    }
+                }));
+            } else {
+                router.push(`/chat/${fromUserId}?name=${encodeURIComponent(senderName)}${senderPhoto ? `&photo=${encodeURIComponent(senderPhoto)}` : ''}`);
+            }
         } else if ((type === 'view' || type === 'like') && fromUserId) {
-            // Redirect to dashboard and open matchcard
-            const profileName = n.fromUserName || n.data?.fromUserName || (n.message ? n.message.split(' ')[0] : 'Member');
-            const profilePhoto = n.fromUserPhoto || n.data?.fromUserPhoto;
             if (typeof window !== 'undefined') {
                 window.dispatchEvent(new CustomEvent('openProfile', { 
                     detail: { 
                         profileId: fromUserId, 
-                        profileName,
-                        profilePhoto 
+                        profileName: senderName,
+                        profilePhoto: senderPhoto 
                     } 
                 }));
             }
@@ -120,18 +177,18 @@ export const NotificationBell = () => {
                 window.dispatchEvent(new CustomEvent('changeTab', { detail: { tab: 'requests' } }));
             }
             router.push('/dashboard?tab=requests');
-        } else if (type === 'like') {
+        } else if (type === 'like' || type === 'story') {
             if (typeof window !== 'undefined') {
                 localStorage.setItem('dashboard_active_tab', 'matches');
                 window.dispatchEvent(new CustomEvent('changeTab', { detail: { tab: 'matches' } }));
             }
             router.push('/dashboard?tab=matches');
-        } else if (type === 'story' && fromUserId) {
+        } else if (type === 'direct_message' || type === 'story_reply') {
             if (typeof window !== 'undefined') {
-                localStorage.setItem('dashboard_active_tab', 'matches');
-                window.dispatchEvent(new CustomEvent('changeTab', { detail: { tab: 'matches' } }));
+                localStorage.setItem('dashboard_active_tab', 'connections');
+                window.dispatchEvent(new CustomEvent('changeTab', { detail: { tab: 'connections' } }));
             }
-            router.push('/dashboard?tab=matches');
+            router.push('/dashboard?tab=connections');
         } else {
             router.push('/dashboard');
         }
@@ -195,6 +252,10 @@ export const NotificationBell = () => {
                                                 return <Sparkles size={14} className="text-emerald-500 fill-emerald-500" />;
                                             case 'story':
                                                 return <Camera size={14} className="text-indigo-500" />;
+                                            case 'story_reply':
+                                                return <Camera size={14} className="text-pink-500" />;
+                                            case 'direct_message':
+                                                return <MessageCircle size={14} className="text-indigo-500" />;
                                             default:
                                                 return <Bell size={14} className="text-blue-500" />;
                                         }

@@ -244,4 +244,75 @@ export function hasUserUploadedPhoto(userObj: any): boolean {
     return false;
 }
 
+/**
+ * Format raw internal message strings (e.g. [REPLY:id], [DISAPPEARING], [MUSIC_SHARE:...],
+ * [STORY_REPLY:...], [IMAGE], [VIDEO], [AUDIO], [INSTANT:...]) into clean human-readable previews.
+ */
+export function formatChatMessagePreview(rawText: string | null | undefined, maxLength?: number): string {
+    if (!rawText || typeof rawText !== 'string') return '';
+
+    let display = rawText.trim();
+    display = display.replace(/^\[REPLY:[^\]]+\]\s*/i, '').trim();
+
+    let isDisappearing = false;
+    if (display.startsWith('[INCOGNITO]')) {
+        display = display.slice('[INCOGNITO]'.length).trim();
+        isDisappearing = true;
+    } else if (display.startsWith('[DISAPPEARING]')) {
+        display = display.slice('[DISAPPEARING]'.length).trim();
+        isDisappearing = true;
+    }
+
+    let formatted = display;
+    if (!display && isDisappearing) {
+        formatted = '⏳ Disappearing message';
+    } else if (display.startsWith('[IMAGE]') || display.startsWith('data:image/') || display.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
+        formatted = '📷 Photo';
+    } else if (display.startsWith('[VIDEO]') || display.startsWith('data:video/') || display.match(/\.(mp4|webm|mov)($|\?)/i)) {
+        formatted = '🎥 Video';
+    } else if (display.startsWith('[AUDIO]') || display.startsWith('data:audio/') || display.match(/\.(mp3|wav|ogg|m4a)($|\?)/i)) {
+        formatted = '🎤 Voice message';
+    } else if (display.startsWith('[STICKER]')) {
+        formatted = '🎭 Sticker';
+    } else if (display.startsWith('[INSTANT:')) {
+        formatted = '⚡ Instant Snap';
+    } else if (display.startsWith('[WAVE]')) {
+        formatted = '👋 Sent a wave';
+    } else if (display.startsWith('[GIFT:')) {
+        formatted = '🎁 Sent a gift';
+    } else if (display.startsWith('[CALL:AUDIO]')) {
+        formatted = '📞 Voice call';
+    } else if (display.startsWith('[CALL:VIDEO]')) {
+        formatted = '📹 Video call';
+    } else if (display.startsWith('[MUSIC_SHARE:')) {
+        const rawJson = display.slice('[MUSIC_SHARE:'.length, display.endsWith(']') ? -1 : undefined);
+        let songTitle = '';
+        try {
+            const parsed = JSON.parse(rawJson);
+            songTitle = parsed?.title || '';
+        } catch {
+            try {
+                const decoded = JSON.parse(decodeURIComponent(rawJson));
+                songTitle = decoded?.title || '';
+            } catch {
+                const titleMatch = rawJson.match(/"title"\s*:\s*"([^"]+)"/);
+                songTitle = titleMatch ? titleMatch[1] : '';
+            }
+        }
+        formatted = songTitle ? `🎵 ${songTitle}` : '🎵 Shared a song';
+    } else if (display.startsWith('[STORY_REPLY:')) {
+        const endIdx = display.indexOf(']');
+        const reply = endIdx !== -1 ? display.substring(endIdx + 1).trim() : '';
+        formatted = reply ? `📸 Story reply: "${reply}"` : '📸 Replied to story';
+    } else if (isDisappearing) {
+        formatted = `⏳ ${display}`;
+    }
+
+    if (maxLength && formatted.length > maxLength) {
+        return `${formatted.slice(0, maxLength)}...`;
+    }
+    return formatted;
+}
+
+
 

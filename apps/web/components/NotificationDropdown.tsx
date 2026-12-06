@@ -158,15 +158,23 @@ export default function NotificationDropdown() {
 
         const data = notif.data || {};
         const actionUrl = data.actionUrl || data.url || data.targetUrl;
+        const chatPartnerId = data.partnerId || notif.fromUserId || data.fromUserId;
 
         // Custom window events to trigger instant tab/chat changes in dashboard without page reload
         if (typeof window !== 'undefined') {
             if (notif.type === 'request' || actionUrl?.includes('requests')) {
                 window.dispatchEvent(new CustomEvent('changeTab', { detail: { tab: 'requests' } }));
+            } else if ((notif.type === 'direct_message' || notif.type === 'story_reply' || notif.type === 'match') && chatPartnerId) {
+                window.dispatchEvent(new CustomEvent('openChat', {
+                    detail: {
+                        partnerId: chatPartnerId,
+                        partnerName: data.partnerName || notif.fromUserName || 'Member',
+                        partnerPhoto: data.fromUserPhoto || notif.fromUserPhoto || ''
+                    }
+                }));
+                if (window.location.pathname === '/dashboard') return;
             } else if (notif.type === 'like' || notif.type === 'match' || actionUrl?.includes('matches')) {
                 window.dispatchEvent(new CustomEvent('changeTab', { detail: { tab: 'matches' } }));
-            } else if (data.partnerId) {
-                window.dispatchEvent(new CustomEvent('openChat', { detail: { partnerId: data.partnerId, partnerName: data.partnerName } }));
             } else if (data.profileId) {
                 window.dispatchEvent(new CustomEvent('openProfile', { detail: { profileId: data.profileId } }));
             }
@@ -178,8 +186,8 @@ export default function NotificationDropdown() {
             router.push('/dashboard?tab=requests');
         } else if (notif.type === 'like' || notif.type === 'match') {
             router.push('/dashboard?tab=matches');
-        } else if (notif.type === 'direct_message') {
-            router.push('/dashboard?tab=connections');
+        } else if (notif.type === 'direct_message' || notif.type === 'story_reply') {
+            router.push(chatPartnerId ? `/chat/${chatPartnerId}` : '/dashboard?tab=connections');
         }
     };
 

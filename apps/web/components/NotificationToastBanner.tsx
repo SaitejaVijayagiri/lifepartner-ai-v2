@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useSocket } from '@/context/SocketContext';
-import { X, Heart, Camera, Sparkles, Bell, Eye, Lock, Radio } from 'lucide-react';
+import { X, Heart, Camera, Sparkles, Bell, Eye, Lock, Radio, MessageCircle } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 
@@ -84,10 +84,15 @@ export default function NotificationToastBanner() {
         if (!socket) return;
 
         const handleNewNotification = (data: any) => {
-            // console.log("🔔 New Realtime Notification:", data);
+            // Suppress chat/DM banners: MessageToastBanner handles receiveMessage in-app, and sw.js/FCM handle background pushes
+            if (data.type === 'direct_message' || data.type === 'story_reply') return;
 
-            // 1. Check if the user is currently on a full-screen view where toasts would be annoying (like active calls)
+            // Don't show toasts while actively chatting with the sender or on active calls
             if (pathname?.includes('/call') || pathname?.includes('/video')) return;
+            if (data.fromUserId) {
+                if (pathname?.includes(data.fromUserId)) return;
+                if (typeof window !== 'undefined' && (window as any).__activeChatPartnerId === data.fromUserId) return;
+            }
 
             const toastId = `notif-${Date.now()}`;
             
@@ -124,31 +129,6 @@ export default function NotificationToastBanner() {
             timersRef.current[toastId] = setTimeout(() => {
                 dismiss(toastId);
             }, 6000);
-
-            // If the tab is minimized or in the background, pop up a system push / OS notification
-            if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted' && document.visibilityState === 'hidden') {
-                try {
-                    const notifTitle = newToast.fromUserName || 'LifePartner AI';
-                    const notifBody = newToast.message;
-                    const notifIcon = newToast.isBlurred ? '/icon.png' : (newToast.fromUserPhoto || '/icon.png');
-                    const targetUrl = newToast.fromUserId ? `/dashboard?tab=matches&viewProfile=${newToast.fromUserId}` : '/dashboard';
-
-                    if ('serviceWorker' in navigator) {
-                        navigator.serviceWorker.ready.then(reg => {
-                            reg.showNotification(notifTitle, {
-                                body: notifBody,
-                                icon: notifIcon,
-                                badge: '/icon-192x192.png',
-                                data: { url: targetUrl }
-                            });
-                        }).catch(() => {
-                            new Notification(notifTitle, { body: notifBody, icon: notifIcon });
-                        });
-                    } else {
-                        new Notification(notifTitle, { body: notifBody, icon: notifIcon });
-                    }
-                } catch (_) {}
-            }
         };
 
         const handleLiveWave = (data: any) => {
@@ -261,6 +241,22 @@ export default function NotificationToastBanner() {
                     icon: Sparkles,
                     targetTab: 'connections'
                 };
+            case 'direct_message':
+                return {
+                    borderColor: 'border-indigo-500',
+                    shadowColor: 'hover:shadow-indigo-200/80 dark:hover:shadow-indigo-900/30',
+                    iconBg: 'bg-indigo-100 dark:bg-indigo-950 text-indigo-500',
+                    icon: MessageCircle,
+                    targetTab: 'connections'
+                };
+            case 'story_reply':
+                return {
+                    borderColor: 'border-pink-500',
+                    shadowColor: 'hover:shadow-pink-200/80 dark:hover:shadow-pink-900/30',
+                    iconBg: 'bg-pink-100 dark:bg-pink-950 text-pink-500',
+                    icon: Camera,
+                    targetTab: 'connections'
+                };
             default:
                 return {
                     borderColor: 'border-blue-500',
@@ -296,8 +292,18 @@ export default function NotificationToastBanner() {
 
                             // 2. Navigate to dashboard or matching screen
                             const safePhotoParam = toast.isBlurred ? '' : (toast.fromUserPhoto || '');
-                            if ((toast.type === 'match' || toast.type === 'connection_online') && toast.fromUserId) {
-                                router.push(`/chat/${toast.fromUserId}?name=${encodeURIComponent(toast.fromUserName || '')}&photo=${encodeURIComponent(safePhotoParam)}`);
+                            if ((toast.type === 'match' || toast.type === 'connection_online' || toast.type === 'direct_message' || toast.type === 'story_reply') && toast.fromUserId) {
+                                if (pathname === '/dashboard' && typeof window !== 'undefined') {
+                                    window.dispatchEvent(new CustomEvent('openChat', {
+                                        detail: {
+                                            partnerId: toast.fromUserId,
+                                            partnerName: toast.fromUserName || 'Member',
+                                            partnerPhoto: safePhotoParam
+                                        }
+                                    }));
+                                } else {
+                                    router.push(`/chat/${toast.fromUserId}?name=${encodeURIComponent(toast.fromUserName || '')}&photo=${encodeURIComponent(safePhotoParam)}`);
+                                }
                             } else if ((toast.type === 'view' || toast.type === 'like') && toast.fromUserId) {
                                 if (typeof window !== 'undefined') {
                                     window.dispatchEvent(new CustomEvent('openProfile', {
@@ -341,7 +347,7 @@ export default function NotificationToastBanner() {
                         {/* Text Content */}
                         <div className="flex-1 min-w-0 flex flex-col justify-center">
                             <p className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-0.5">
-                                {toast.type === 'request' ? 'Interest Request' : toast.type === 'like' ? 'Profile Like' : toast.type === 'story' ? 'New Story' : toast.type === 'match' ? 'It\'s a Match!' : toast.type === 'view' ? 'Profile View' : toast.type === 'witty_reengagement' ? 'Recommendation ✨' : toast.type === 'connection_online' ? 'Active Match ⚡' : 'Notification'}
+                                {toast.type === 'request' ? 'Interest Request' : toast.type === 'like' ? 'Profile Like' : toast.type === 'story' ? 'New Story' : toast.type === 'match' ? 'It\'s a Match!' : toast.type === 'view' ? 'Profile View' : toast.type === 'witty_reengagement' ? 'Recommendation ✨' : toast.type === 'connection_online' ? 'Active Match ⚡' : toast.type === 'direct_message' ? 'Direct Message' : toast.type === 'story_reply' ? 'Story Reply' : 'Notification'}
                             </p>
                             <p className="text-sm text-gray-800 dark:text-gray-100 font-semibold leading-snug">
                                 {toast.message}

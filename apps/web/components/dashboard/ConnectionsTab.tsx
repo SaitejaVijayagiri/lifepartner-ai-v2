@@ -5,7 +5,7 @@ import { MessageCircle, Trash2, Bell, BellOff, Gamepad2, Search, X, Heart, Eye, 
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
-import { filterActive24hStories } from '@/lib/utils';
+import { filterActive24hStories, formatChatMessagePreview } from '@/lib/utils';
 
 interface ConnectionsTabProps {
     currentUser: any;
@@ -63,40 +63,9 @@ const formatMessageSnippet = (conn: any, currentUserId?: string) => {
         };
     }
 
-    let display = String(rawMsg).trim();
     const senderId = conn?.lastMessageSenderId ?? conn?.last_message_sender_id ?? conn?.senderId ?? conn?.sender_id;
     const isMe = Boolean(currentUserId && senderId === currentUserId);
-
-    // Strip [REPLY:uuid] prefix if present
-    display = display.replace(/^\[REPLY:[^\]]+\]\s*/i, '').trim();
-
-    if (display.startsWith('[INCOGNITO]')) {
-        display = display.replace('[INCOGNITO]', '').trim() || 'Disappearing message ⏳';
-    } else if (display.startsWith('[DISAPPEARING]')) {
-        display = display.replace('[DISAPPEARING]', '').trim() || 'Disappearing message ⏳';
-    }
-
-    if (display.startsWith('[STICKER]')) {
-        display = '✨ Sticker';
-    } else if (display.startsWith('[MUSIC_SHARE:')) {
-        display = '🎵 Shared a track';
-    } else if (display.startsWith('[WAVE]')) {
-        display = '👋 Sent a wave';
-    } else if (display.startsWith('[GIFT:')) {
-        display = '🎁 Sent a gift';
-    } else if (display.startsWith('[STORY_REPLY:')) {
-        const endIdx = display.indexOf(']');
-        const reply = endIdx !== -1 ? display.substring(endIdx + 1).trim() : '';
-        display = reply ? `📸 Story reply: "${reply}"` : '📸 Replied to story';
-    } else if (display.startsWith('data:image/') || display.match(/\.(jpeg|jpg|gif|png|webp)($|\?)/i)) {
-        display = '📷 Photo';
-    } else if (display.startsWith('data:audio/') || display.match(/\.(mp3|wav|ogg|m4a)($|\?)/i)) {
-        display = '🎙️ Audio message';
-    } else if (display.startsWith('[CALL:AUDIO]')) {
-        display = '📞 Voice call';
-    } else if (display.startsWith('[CALL:VIDEO]')) {
-        display = '📹 Video call';
-    }
+    const display = formatChatMessagePreview(String(rawMsg)) || 'New message';
 
     return {
         isPlaceholder: false,

@@ -99,6 +99,10 @@ export default function InstantsBar({ onSelectMatchForSnap }: InstantsBarProps) 
         }));
     }, [instants]);
 
+    if (!loading && displayInstants.length === 0) {
+        return null;
+    }
+
     return (
         <div className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-3 sm:p-4 shadow-sm">
             <div className="flex items-center justify-between mb-2 px-1">

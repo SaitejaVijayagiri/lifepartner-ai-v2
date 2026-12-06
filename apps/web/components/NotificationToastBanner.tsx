@@ -199,7 +199,23 @@ export default function NotificationToastBanner() {
                     shadowColor: 'hover:shadow-indigo-200/80 dark:hover:shadow-indigo-900/30',
                     iconBg: 'bg-indigo-100 dark:bg-indigo-950 text-indigo-500',
                     icon: Camera,
-                    targetTab: 'matches' // Stories show at the top of matches
+                    targetTab: 'home'
+                };
+            case 'story_like':
+                return {
+                    borderColor: 'border-rose-500',
+                    shadowColor: 'hover:shadow-rose-200/80 dark:hover:shadow-rose-900/30',
+                    iconBg: 'bg-rose-100 dark:bg-rose-950 text-rose-500',
+                    icon: Heart,
+                    targetTab: 'home'
+                };
+            case 'story_reaction':
+                return {
+                    borderColor: 'border-amber-500',
+                    shadowColor: 'hover:shadow-amber-200/80 dark:hover:shadow-amber-900/30',
+                    iconBg: 'bg-amber-100 dark:bg-amber-950 text-amber-500',
+                    icon: Sparkles,
+                    targetTab: 'home'
                 };
             case 'match':
                 return {
@@ -304,6 +320,20 @@ export default function NotificationToastBanner() {
                                 } else {
                                     router.push(`/chat/${toast.fromUserId}?name=${encodeURIComponent(toast.fromUserName || '')}&photo=${encodeURIComponent(safePhotoParam)}`);
                                 }
+                            } else if (toast.type === 'story' && toast.fromUserId) {
+                                if (typeof window !== 'undefined') {
+                                    window.dispatchEvent(new CustomEvent('openStory', {
+                                        detail: { userId: toast.fromUserId, storyId: (toast as any).storyId }
+                                    }));
+                                }
+                                router.push('/dashboard?tab=home');
+                            } else if (toast.type === 'story_like' || toast.type === 'story_reaction') {
+                                if (typeof window !== 'undefined') {
+                                    window.dispatchEvent(new CustomEvent('openStory', {
+                                        detail: { ownStory: true, storyId: (toast as any).storyId }
+                                    }));
+                                }
+                                router.push('/dashboard?tab=home');
                             } else if ((toast.type === 'view' || toast.type === 'like') && toast.fromUserId) {
                                 if (typeof window !== 'undefined') {
                                     window.dispatchEvent(new CustomEvent('openProfile', {
@@ -347,7 +377,7 @@ export default function NotificationToastBanner() {
                         {/* Text Content */}
                         <div className="flex-1 min-w-0 flex flex-col justify-center">
                             <p className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mb-0.5">
-                                {toast.type === 'request' ? 'Interest Request' : toast.type === 'like' ? 'Profile Like' : toast.type === 'story' ? 'New Story' : toast.type === 'match' ? 'It\'s a Match!' : toast.type === 'view' ? 'Profile View' : toast.type === 'witty_reengagement' ? 'Recommendation ✨' : toast.type === 'connection_online' ? 'Active Match ⚡' : toast.type === 'direct_message' ? 'Direct Message' : toast.type === 'story_reply' ? 'Story Reply' : 'Notification'}
+                                {toast.type === 'request' ? 'Interest Request' : toast.type === 'like' ? 'Profile Like' : toast.type === 'story' ? 'New Story' : toast.type === 'story_like' ? 'Story Like' : toast.type === 'story_reaction' ? 'Story Reaction' : toast.type === 'match' ? 'It\'s a Match!' : toast.type === 'view' ? 'Profile View' : toast.type === 'witty_reengagement' ? 'Recommendation ✨' : toast.type === 'connection_online' ? 'Active Match ⚡' : toast.type === 'direct_message' ? 'Direct Message' : toast.type === 'story_reply' ? 'Story Reply' : 'Notification'}
                             </p>
                             <p className="text-sm text-gray-800 dark:text-gray-100 font-semibold leading-snug">
                                 {toast.message}

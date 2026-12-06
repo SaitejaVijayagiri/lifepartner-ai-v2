@@ -136,7 +136,7 @@ function ChatContent() {
             <ChatWindow
                 connectionId={connectionId}
                 partner={partner}
-                className="w-full h-full md:max-w-2xl md:h-[90dvh] bg-white dark:bg-gray-900 shadow-xl rounded-none md:rounded-2xl flex flex-col overflow-hidden"
+                className="w-full h-full min-h-0 md:max-w-2xl md:h-[90dvh] bg-white dark:bg-gray-900 shadow-xl rounded-none md:rounded-2xl flex flex-col overflow-hidden"
                 onClose={() => {
                     if (typeof window !== 'undefined' && window.history.length > 1) {
                         router.back();

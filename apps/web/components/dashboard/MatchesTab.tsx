@@ -172,7 +172,13 @@ export default function MatchesTab({
     };
 
     /* Story State */
-    const [activeStorySet, setActiveStorySet] = useState<any>(null);
+    const [activeStorySet, setActiveStorySet] = useState<{
+        user: any;
+        stories: any[];
+        initialIndex?: number;
+        userQueue?: any[];
+        initialQueueIndex?: number;
+    } | null>(null);
     const [storyFiles, setStoryFiles] = useState<File[] | null>(null);
     const [storyPreviewUrls, setStoryPreviewUrls] = useState<string[] | null>(null);
 
@@ -1402,8 +1408,23 @@ export default function MatchesTab({
             {/* Story Viewer and Creator Modal Integration */}
             {activeStorySet && (
                 <StoryModal
-                    initialIndex={0}
+                    initialIndex={activeStorySet.initialIndex || 0}
                     stories={activeStorySet.stories}
+                    userQueue={activeStorySet.userQueue}
+                    initialQueueIndex={activeStorySet.initialQueueIndex}
+                    onQueueUserChange={(nextIdx: number) => {
+                        setActiveStorySet((prev) => {
+                            if (!prev) return prev;
+                            const nextItem = prev.userQueue?.[nextIdx];
+                            return nextItem ? {
+                                ...prev,
+                                user: nextItem.user,
+                                stories: nextItem.stories,
+                                initialIndex: nextItem.initialIndex || 0,
+                                initialQueueIndex: nextIdx
+                            } : { ...prev, initialQueueIndex: nextIdx };
+                        });
+                    }}
                     user={{
                         id: activeStorySet.user?.id || activeStorySet.user?.userId || 'me',
                         name: activeStorySet.user?.name || activeStorySet.user?.full_name || 'User',
@@ -1416,11 +1437,22 @@ export default function MatchesTab({
                         setActiveStorySet(null);
                         api.profile.getMe().then(setCurrentUser).catch(() => {});
                     }}
-                    onHighlightToggle={(storyId, isHighlight) => {
+                    onHighlightToggle={(storyId, isHighlight, highlightTitle) => {
                         setCurrentUser((prev: any) => {
                             if (!prev) return prev;
                             const updated = (prev.stories || []).map((s: any) => 
-                                String(s.id) === String(storyId) ? { ...s, isHighlight } : s
+                                String(s.id) === String(storyId)
+                                    ? { ...s, isHighlight, is_highlight: isHighlight, ...(highlightTitle !== undefined ? { highlightTitle } : {}) }
+                                    : s
+                            );
+                            return { ...prev, stories: updated };
+                        });
+                        setActiveStorySet((prev) => {
+                            if (!prev || !Array.isArray(prev.stories)) return prev;
+                            const updated = prev.stories.map((s: any) => 
+                                String(s.id) === String(storyId)
+                                    ? { ...s, isHighlight, is_highlight: isHighlight, ...(highlightTitle !== undefined ? { highlightTitle } : {}) }
+                                    : s
                             );
                             return { ...prev, stories: updated };
                         });
@@ -1434,7 +1466,7 @@ export default function MatchesTab({
                                 const remainingStories = currentUser.stories.filter((s: any) => String(s.id) !== String(deletedId));
                                 setCurrentUser({ ...currentUser, stories: remainingStories });
                             }
-                            setActiveStorySet((prev: any) => {
+                            setActiveStorySet((prev) => {
                                 if (!prev) return null;
                                 const remaining = prev.stories.filter((s: any) => String(s.id) !== String(deletedId));
                                 if (remaining.length === 0) return null;
@@ -1446,7 +1478,10 @@ export default function MatchesTab({
                         }
                     }}
                     onStoryViewed={(storyId) => {
-                        setActiveStorySet((prev: any) => {
+                        if (typeof window !== 'undefined' && storyId) {
+                            window.dispatchEvent(new CustomEvent('story:viewed:local', { detail: { storyId } }));
+                        }
+                        setActiveStorySet((prev) => {
                             if (!prev || !Array.isArray(prev.stories)) return null;
                             const uid = currentUser?.id || currentUser?.userId;
                             const updatedStories = prev.stories.map((s: any) => {

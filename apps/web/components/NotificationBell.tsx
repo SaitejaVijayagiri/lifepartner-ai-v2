@@ -177,12 +177,31 @@ export const NotificationBell = () => {
                 window.dispatchEvent(new CustomEvent('changeTab', { detail: { tab: 'requests' } }));
             }
             router.push('/dashboard?tab=requests');
-        } else if (type === 'like' || type === 'story') {
+        } else if (type === 'like') {
             if (typeof window !== 'undefined') {
                 localStorage.setItem('dashboard_active_tab', 'matches');
                 window.dispatchEvent(new CustomEvent('changeTab', { detail: { tab: 'matches' } }));
             }
             router.push('/dashboard?tab=matches');
+        } else if (type === 'story') {
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('dashboard_active_tab', 'home');
+                window.dispatchEvent(new CustomEvent('changeTab', { detail: { tab: 'home' } }));
+                if (fromUserId) {
+                    window.dispatchEvent(new CustomEvent('openStory', {
+                        detail: { userId: fromUserId, storyId: n.data?.storyId }
+                    }));
+                }
+            }
+            router.push('/dashboard?tab=home');
+        } else if (type === 'story_like' || type === 'story_reaction') {
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('dashboard_active_tab', 'home');
+                window.dispatchEvent(new CustomEvent('openStory', {
+                    detail: { ownStory: true, storyId: n.data?.storyId }
+                }));
+            }
+            router.push('/dashboard?tab=home');
         } else if (type === 'direct_message' || type === 'story_reply') {
             if (typeof window !== 'undefined') {
                 localStorage.setItem('dashboard_active_tab', 'connections');
@@ -252,6 +271,10 @@ export const NotificationBell = () => {
                                                 return <Sparkles size={14} className="text-emerald-500 fill-emerald-500" />;
                                             case 'story':
                                                 return <Camera size={14} className="text-indigo-500" />;
+                                            case 'story_like':
+                                                return <Heart size={14} className="text-rose-500 fill-rose-500" />;
+                                            case 'story_reaction':
+                                                return <Sparkles size={14} className="text-amber-500" />;
                                             case 'story_reply':
                                                 return <Camera size={14} className="text-pink-500" />;
                                             case 'direct_message':

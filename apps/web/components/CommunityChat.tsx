@@ -233,16 +233,22 @@ export default function CommunityChat({
 
     return (
         <div 
-            style={isFullscreen && viewportHeight > 0 ? {
+            style={(isFullscreen || (isMobile && isKeyboardOpen)) && viewportHeight > 0 ? {
+                position: 'fixed',
+                left: 0,
+                right: 0,
+                bottom: 'auto',
+                zIndex: 2200,
+                borderRadius: 0,
                 height: `${viewportHeight}px`,
                 maxHeight: `${viewportHeight}px`,
-                top: `${viewportTop}px`
+                top: `${Math.max(0, viewportTop)}px`
             } : undefined}
-            className={`transition-all duration-300 flex flex-col ${
+            className={`transition-all duration-150 flex flex-col ${
             isFullscreen
                 ? 'fixed inset-0 z-[2200] w-screen h-[100dvh] max-h-[100dvh] bg-white dark:bg-gray-950 rounded-none border-0 shadow-none'
                 : 'relative w-full h-full bg-white dark:bg-gray-900 rounded-2xl sm:rounded-3xl shadow-xl overflow-hidden border border-gray-100 dark:border-gray-800'
-        } animate-in fade-in duration-300`}>
+        }`}>
             {/* Header */}
             <div className={`${isKeyboardOpen ? 'p-2 px-3.5' : 'p-3.5 sm:p-4'} bg-gradient-to-r from-indigo-900 via-indigo-900 to-purple-900 text-white flex justify-between items-center shrink-0 transition-all`}>
                 <div className="flex items-center gap-3">
@@ -292,10 +298,10 @@ export default function CommunityChat({
                 </div>
             </div>
 
-            <div className="flex flex-1 overflow-hidden">
+            <div className="flex flex-1 min-h-0 overflow-hidden">
                 {/* Messages Area */}
-                <div className="flex-1 flex flex-col min-w-0">
-                    <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50 dark:bg-gray-950 relative" ref={scrollRef}>
+                <div className="flex-1 min-h-0 flex flex-col min-w-0">
+                    <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 bg-slate-50 dark:bg-gray-950 relative" ref={scrollRef}>
                         <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-5 pointer-events-none"></div>
 
                         {/* Welcome Message */}
@@ -368,21 +374,26 @@ export default function CommunityChat({
                     </div>
 
                     {/* Input Area */}
-                    <form onSubmit={handleSend} className={`p-3 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex gap-2 shrink-0 z-10 ${isKeyboardOpen ? 'pb-2' : 'pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:pb-3'}`}>
+                    <form onSubmit={handleSend} className={`p-3 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex gap-2 shrink-0 z-20 ${isKeyboardOpen ? 'pb-2' : 'pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:pb-3'}`}>
                         <input
                             type="text"
                             value={inputText}
                             onChange={(e) => setInputText(e.target.value)}
                             enterKeyHint="send"
                             autoComplete="off"
-                            onFocus={() => {
+                            onFocus={(e) => {
                                 if (typeof window !== 'undefined') {
-                                    window.scrollTo(0, 0);
+                                    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+                                    document.documentElement.scrollTop = 0;
                                     document.body.scrollTop = 0;
                                 }
-                                setTimeout(() => {
-                                    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-                                }, 80);
+                                const formEl = e.currentTarget.closest('form');
+                                [80, 260, 450].forEach((delay) => {
+                                    setTimeout(() => {
+                                        if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+                                        formEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                                    }, delay);
+                                });
                             }}
                             placeholder="Type a message..."
                             className="flex-1 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-white rounded-full px-4 py-2 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 border border-transparent dark:border-gray-700 focus:border-indigo-200 dark:focus:border-indigo-500 transition-all placeholder:text-gray-400 dark:placeholder-gray-500"

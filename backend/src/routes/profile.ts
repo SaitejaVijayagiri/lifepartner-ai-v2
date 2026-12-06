@@ -468,7 +468,8 @@ export function formatFullProfile(user: any, profileRecord: any, isIdVerifiedOve
             const direct: any[] = (profileRecord?.stories as any[]) || [];
             const metaStories: any[] = (meta?.stories as any[]) || [];
             return mergeStoriesHelper(direct, metaStories);
-        })()
+        })(),
+        storyArchiveCount: Array.isArray(meta?.storyArchive) ? meta.storyArchive.length : 0
     };
 }
 
@@ -1276,7 +1277,10 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
                 const direct: any[] = (user.profiles?.stories as any[]) || [];
                 const metaStories: any[] = (meta?.stories as any[]) || [];
                 const combined = mergeStoriesHelper(direct, metaStories);
-                return redactStoriesIfBlurred(combined, isBlurred);
+                const visible = combined.filter((s: any) =>
+                    s?.audience !== 'connections' || isMutuallyConnected || (requesterId && user.id === requesterId)
+                );
+                return redactStoriesIfBlurred(visible, isBlurred);
             })(),
             match_status: matchStatus,
             is_liked: isLiked,
@@ -1923,17 +1927,22 @@ router.post('/prompt', authenticateToken, async (req: any, res) => {
 
 
 
-// 5a. GET /stories/feed (Get active stories from opposite-gender users only)
+// 5a. GET /stories/feed (Get active stories from opposite-gender users only, ordered by unviewed/connected/recency)
 router.get('/stories/feed', authenticateToken, async (req: any, res) => {
     try {
         const userId = req.user.userId;
 
         const me = await prisma.users.findUnique({
             where: { id: userId },
-            select: { gender: true }
+            select: { gender: true, profiles: { select: { metadata: true } } }
         });
 
         if (!me) return res.status(404).json({ error: 'User not found' });
+
+        const callerMeta: any = (me as any)?.profiles?.metadata || {};
+        const mutedSet = new Set<string>(
+            Array.isArray(callerMeta?.muted_users) ? callerMeta.muted_users.map(String) : []
+        );
 
         // Determine opposite gender for cross-gender story feed (case-insensitive)
         const myGender = (me.gender || '').toLowerCase();
@@ -2000,7 +2009,7 @@ router.get('/stories/feed', authenticateToken, async (req: any, res) => {
         const feed: any[] = [];
 
         for (const user of usersWithStories) {
-            if (blockedIds.has(user.id)) continue;
+            if (blockedIds.has(user.id) || mutedSet.has(user.id)) continue;
             // Stories can be in profiles.stories column OR profiles.metadata.stories (legacy)
             const directStories: any[] = (user.profiles?.stories as any[]) || [];
             const meta: any = (user.profiles as any)?.metadata || {};
@@ -2008,23 +2017,74 @@ router.get('/stories/feed', authenticateToken, async (req: any, res) => {
             // Merge and deduplicate by id, prefer directStories
             const stories = mergeStoriesHelper(directStories, metaStories, false, now);
             const activeStories = filterActive24hStories(stories, now);
+            const isConnectedUser = connectedIds.has(user.id);
+            const visibleStories = activeStories.filter((s: any) => s?.audience !== 'connections' || isConnectedUser);
 
-            if (activeStories.length > 0) {
-                const isBlurred = isPhotoPrivacyShieldEnabled(meta) && !connectedIds.has(user.id);
+            if (visibleStories.length > 0) {
+                const isBlurred = isPhotoPrivacyShieldEnabled(meta) && !isConnectedUser;
+                const isAllViewed = isBlurred
+                    ? true
+                    : visibleStories.every((s: any) => (Array.isArray(s.views) ? s.views : []).some((v: any) => String(v.userId || v.user_id) === String(userId)));
+                const latestTs = Math.max(...visibleStories.map((s: any) => new Date(s.createdAt || 0).getTime() || 0));
+
                 feed.push({
                     id: user.id,
                     name: user.full_name,
                     photoUrl: sanitizePhotoUrl(user.avatar_url, user.full_name || user.id),
                     photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
                     isBlurred,
-                    stories: redactStoriesIfBlurred(activeStories, isBlurred)
+                    isConnected: isConnectedUser,
+                    _sortUnviewed: !isAllViewed && !isBlurred ? 1 : 0,
+                    _sortLatestTs: latestTs,
+                    stories: redactStoriesIfBlurred(visibleStories, isBlurred)
                 });
             }
         }
 
-        res.json({ feed });
+        feed.sort((a, b) => {
+            if (b._sortUnviewed !== a._sortUnviewed) return b._sortUnviewed - a._sortUnviewed;
+            if (Boolean(b.isConnected) !== Boolean(a.isConnected)) return b.isConnected ? 1 : -1;
+            return (b._sortLatestTs || 0) - (a._sortLatestTs || 0);
+        });
+
+        const cleanedFeed = feed.map(({ _sortUnviewed, _sortLatestTs, ...rest }) => rest);
+
+        res.json({ feed: cleanedFeed });
     } catch (e: any) {
         res.status(500).json({ error: 'Failed to fetch story feed', details: e.message });
+    }
+});
+
+// 5a-2. GET /stories/archive (Get current user's expired stories for Story Archive & Highlights)
+router.get('/stories/archive', authenticateToken, async (req: any, res) => {
+    try {
+        const userId = req.user.userId;
+        const myProfile = await prisma.profiles.findUnique({ where: { user_id: userId } });
+        if (!myProfile) return res.json({ archive: [] });
+
+        const meta: any = (myProfile.metadata as any) || {};
+        const directStories: any[] = (myProfile.stories as any[]) || [];
+        const metaStories: any[] = Array.isArray(meta.stories) ? meta.stories : [];
+        const archivedMeta: any[] = Array.isArray(meta.storyArchive) ? meta.storyArchive : [];
+
+        const now = new Date();
+        const combined = mergeStoriesHelper(directStories, metaStories, false, now);
+        const expiredCurrent = combined.filter((s: any) => !isStory24hActive(s, now));
+
+        const seen = new Set<string>();
+        const archive: any[] = [];
+        for (const item of [...archivedMeta, ...expiredCurrent, ...combined]) {
+            if (!item?.id) continue;
+            const key = String(item.id);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            archive.push(item);
+        }
+
+        archive.sort((a, b) => (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0));
+        res.json({ archive: archive.slice(0, 30) });
+    } catch (e: any) {
+        res.status(500).json({ error: 'Failed to fetch story archive', details: e.message });
     }
 });
 
@@ -2056,10 +2116,36 @@ router.post('/stories', authenticateToken, (req, res, next) => {
         });
 
         const currentStories = (user?.profiles?.stories as any[]) || [];
+        const existingMeta: any = (user?.profiles?.metadata as any) || {};
+        const existingArchive: any[] = Array.isArray(existingMeta.storyArchive) ? existingMeta.storyArchive : [];
 
-        // AUTO-CLEANUP: Filter out expired stories
+        // AUTO-CLEANUP: Archive expired non-highlighted stories instead of losing them permanently
         const now = new Date();
-        const validStories = filterActiveStories(currentStories);
+        const validStories = filterActiveStories(currentStories, now);
+        const newlyExpired = currentStories.filter((s: any) => s && s.id && !isStoryActive(s, now));
+        const archiveMap = new Map<string, any>();
+        for (const s of [...existingArchive, ...newlyExpired]) {
+            if (s && s.id) {
+                archiveMap.set(String(s.id), {
+                    id: s.id,
+                    url: s.url,
+                    publicId: s.publicId,
+                    type: s.type,
+                    createdAt: s.createdAt,
+                    music: s.music,
+                    audience: s.audience,
+                    isHighlight: Boolean(s.isHighlight || s.is_highlight),
+                    highlightTitle: s.highlightTitle,
+                    views: Array.isArray(s.views) ? s.views : [],
+                    likes: Array.isArray(s.likes) ? s.likes : [],
+                    reactions: Array.isArray(s.reactions) ? s.reactions : []
+                });
+            }
+        }
+        const mergedArchive = Array.from(archiveMap.values())
+            .sort((a, b) => (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0))
+            .slice(0, 24);
+        const audience = req.body?.audience === 'connections' ? 'connections' : 'all';
 
         let publicUrl = '';
         let publicId = '';
@@ -2085,11 +2171,18 @@ router.post('/stories', authenticateToken, (req, res, next) => {
                         url: r2Result.url,
                         publicId: r2Result.key,
                         type: fileType,
+                        audience,
                         createdAt: new Date().toISOString(),
                         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
                         views: []
                     };
                     if (req.body.music) item.music = req.body.music;
+                    if (req.body.texts) {
+                        try { item.texts = JSON.parse(req.body.texts); } catch (_) {}
+                    }
+                    if (req.body.stickers) {
+                        try { item.stickers = JSON.parse(req.body.stickers); } catch (_) {}
+                    }
                     createdStories.push(item);
                     logDebug(`R2 Story Batch Upload [${i}]: ${r2Result.url}`);
                 }
@@ -2120,6 +2213,7 @@ router.post('/stories', authenticateToken, (req, res, next) => {
                 url: publicUrl,
                 publicId: publicId,
                 type,
+                audience,
                 createdAt: new Date().toISOString(),
                 expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
                 views: []
@@ -2146,6 +2240,7 @@ router.post('/stories', authenticateToken, (req, res, next) => {
         }
 
         const finalStories = [...validStories, ...createdStories];
+        const nextMeta = { ...existingMeta, storyArchive: mergedArchive };
 
         // Upsert Profile Stories (explicitly refresh updated_at so new 24h stories stay near top of feed)
         await prisma.profiles.upsert({
@@ -2153,10 +2248,12 @@ router.post('/stories', authenticateToken, (req, res, next) => {
             create: {
                 user_id: userId,
                 stories: finalStories,
+                metadata: nextMeta,
                 updated_at: new Date()
             },
             update: {
                 stories: finalStories,
+                metadata: nextMeta,
                 updated_at: new Date()
             }
         });
@@ -2308,6 +2405,9 @@ router.delete('/stories/:storyId', authenticateToken, async (req: any, res) => {
         if (metadataObj && metadataObj.stories) {
             metadataObj.stories = updatedMeta;
         }
+        if (metadataObj && Array.isArray(metadataObj.storyArchive)) {
+            metadataObj.storyArchive = metadataObj.storyArchive.filter((s: any) => String(s.id) !== String(storyId));
+        }
 
         await prisma.profiles.update({
             where: { user_id: userId },
@@ -2407,8 +2507,9 @@ router.post('/stories/:targetUserId/:storyId/like', authenticateToken, async (re
         let likes: any[] = story.likes || [];
 
         if (liked) {
+            const likedAt = new Date().toISOString();
             if (!likes.some((l: any) => l.userId === likerId)) {
-                likes.push({ userId: likerId, name: liker.full_name, likedAt: new Date().toISOString() });
+                likes.push({ userId: likerId, name: liker.full_name, photoUrl: fromUserPhoto, isBlurred: actorShielded, likedAt });
             }
 
             // Trigger real-time notification to the story owner
@@ -2437,6 +2538,16 @@ router.post('/stories/:targetUserId/:storyId/like', authenticateToken, async (re
                     storyId,
                     timestamp: new Date()
                 });
+                io.to(targetUserId).emit('story:liked', {
+                    storyId,
+                    targetUserId,
+                    userId: likerId,
+                    name: likerName,
+                    photoUrl: fromUserPhoto,
+                    isBlurred: actorShielded,
+                    liked: true,
+                    likedAt
+                });
 
                 const { NotificationService } = require('../services/notification');
                 NotificationService.getInstance().sendToUser(
@@ -2450,6 +2561,15 @@ router.post('/stories/:targetUserId/:storyId/like', authenticateToken, async (re
             }
         } else {
             likes = likes.filter((l: any) => l.userId !== likerId);
+            try {
+                const { getIO } = require('../socket');
+                getIO().to(targetUserId).emit('story:liked', {
+                    storyId,
+                    targetUserId,
+                    userId: likerId,
+                    liked: false
+                });
+            } catch (_) {}
         }
 
         stories[storyIndex].likes = likes;
@@ -2514,35 +2634,10 @@ router.post('/stories/:targetUserId/:storyId/view', authenticateToken, async (re
             data: { stories }
         });
 
-        // Trigger offline/real-time notification to the story owner
+        // Emit quiet real-time story:viewed event for live Viewers list (without noisy view bell/push notifications)
         try {
-            const msg = `${viewerName} viewed your Story! 🎥`;
-
-            // Persist notification
-            const dbNotif = await prisma.notifications.create({
-                data: {
-                    user_id: targetUserId,
-                    type: 'story',
-                    message: msg,
-                    data: { fromUserId: viewerId, storyId }
-                }
-            });
-
-            // Socket real-time alert
             const { getIO } = require('../socket');
             const io = getIO();
-            io.to(targetUserId).emit('notification:new', {
-                id: dbNotif.id,
-                type: 'story',
-                message: msg,
-                fromUserName: viewerName,
-                fromUserPhoto: fromUserPhoto,
-                isBlurred: actorShielded,
-                fromUserId: viewerId,
-                timestamp: new Date()
-            });
-
-            // Emit dedicated story:viewed event for live UI viewers update
             io.to(targetUserId).emit('story:viewed', {
                 storyId,
                 targetUserId,
@@ -2552,26 +2647,9 @@ router.post('/stories/:targetUserId/:storyId/view', authenticateToken, async (re
                 isBlurred: actorShielded,
                 viewedAt: new Date().toISOString()
             });
-
-                // Push alert for offline delivery
-                const { NotificationService } = require('../services/notification');
-                await NotificationService.getInstance().sendToUser(
-                    targetUserId,
-                    `${viewerName}`,
-                    `viewed your Story! 🎥`,
-                    {
-                        type: 'story',
-                        fromUserId: viewerId,
-                        fromUserName: viewerName,
-                        fromUserPhoto: fromUserPhoto,
-                        isBlurred: actorShielded,
-                        storyId
-                    }
-                ).catch((e: any) => console.warn("Push failed in story view", e));
-
-            } catch (notifErr) {
-                console.error("Failed to notify story view:", notifErr);
-            }
+        } catch (socketErr) {
+            console.error("Failed to emit story view event:", socketErr);
+        }
 
         trackFeatureActivity('stories', { userId: viewerId, req, action: 'view_story', throttleMs: 60_000 }).catch(() => {});
         res.json({ success: true });
@@ -2603,12 +2681,15 @@ router.post('/stories/:targetUserId/:storyId/react', authenticateToken, async (r
         let reactions: any[] = story.reactions || [];
 
         // Remove existing reaction from this user if present, then push new one
+        const reactedAt = new Date().toISOString();
         reactions = reactions.filter((r: any) => r.userId !== reactorId);
         reactions.push({
             userId: reactorId,
             name: reactor.full_name,
+            photoUrl: fromUserPhoto,
+            isBlurred: actorShielded,
             emoji,
-            reactedAt: new Date().toISOString()
+            reactedAt
         });
 
         stories[storyIndex].reactions = reactions;
@@ -2645,6 +2726,16 @@ router.post('/stories/:targetUserId/:storyId/react', authenticateToken, async (r
                 emoji,
                 timestamp: new Date()
             });
+            io.to(targetUserId).emit('story:reacted', {
+                storyId,
+                targetUserId,
+                userId: reactorId,
+                name: reactorName,
+                photoUrl: fromUserPhoto,
+                isBlurred: actorShielded,
+                emoji,
+                reactedAt
+            });
 
             const { NotificationService } = require('../services/notification');
             NotificationService.getInstance().sendToUser(
@@ -2663,11 +2754,97 @@ router.post('/stories/:targetUserId/:storyId/react', authenticateToken, async (r
     }
 });
 
-// 6.7 POST /stories/:storyId/highlight (Toggle Story Highlight status)
+// 6.6b POST /stories/:targetUserId/:storyId/sticker-response (Interactive Question Box & Emoji Slider Responses)
+router.post('/stories/:targetUserId/:storyId/sticker-response', authenticateToken, async (req: any, res) => {
+    try {
+        const responderId = req.user.userId;
+        const { targetUserId, storyId } = req.params;
+        const { stickerId, stickerType, value } = req.body || {};
+
+        if (value === undefined || value === null || String(value).trim() === '') {
+            return res.status(400).json({ error: 'Response value is required' });
+        }
+        if (responderId === targetUserId) return res.json({ success: true, ignored: true });
+
+        const access = await resolveStoryInteractionAccess(responderId, targetUserId);
+        if (!access.allowed) return res.status(access.status).json({ error: access.error });
+        const { targetProfile, actorName: responderName, actorPhoto: fromUserPhoto, actorShielded } = access;
+
+        const stories = (targetProfile.stories as any[]) || [];
+        const storyIndex = stories.findIndex(s => String(s.id) === String(storyId));
+        if (storyIndex === -1) return res.status(404).json({ error: 'Story not found' });
+
+        const safeValue = sanitizeContent(String(value).trim().slice(0, 200));
+        const respondedAt = new Date().toISOString();
+        let responses: any[] = Array.isArray(stories[storyIndex].stickerResponses) ? stories[storyIndex].stickerResponses : [];
+
+        // Allow 1 latest vote per slider, multiple answers for question boxes
+        if (stickerType === 'slider') {
+            responses = responses.filter((r: any) => !(r.userId === responderId && String(r.stickerId) === String(stickerId)));
+        }
+        const entry = {
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            stickerId: stickerId ? String(stickerId) : 'default',
+            stickerType: stickerType || 'question',
+            value: safeValue,
+            userId: responderId,
+            name: responderName,
+            photoUrl: fromUserPhoto,
+            isBlurred: actorShielded,
+            respondedAt
+        };
+        responses.push(entry);
+        stories[storyIndex].stickerResponses = responses;
+
+        await prisma.profiles.update({
+            where: { user_id: targetUserId },
+            data: { stories: stories as any }
+        });
+
+        try {
+            const msg = stickerType === 'slider'
+                ? `${responderName} reacted on your story slider (${safeValue}%)!`
+                : `${responderName} answered your story prompt: "${safeValue.slice(0, 40)}"`;
+            const dbNotif = await prisma.notifications.create({
+                data: {
+                    user_id: targetUserId,
+                    type: 'story_reaction',
+                    message: msg,
+                    data: { fromUserId: responderId, storyId }
+                }
+            });
+            const { getIO } = require('../socket');
+            const io = getIO();
+            io.to(targetUserId).emit('notification:new', {
+                id: dbNotif.id,
+                type: 'story_reaction',
+                message: msg,
+                fromUserName: responderName,
+                fromUserPhoto: fromUserPhoto,
+                isBlurred: actorShielded,
+                fromUserId: responderId,
+                storyId,
+                timestamp: new Date()
+            });
+            io.to(targetUserId).emit('story:sticker_response', { storyId, response: entry });
+        } catch (err) {
+            console.warn('Story sticker response notify error:', err);
+        }
+
+        res.json({ success: true, response: entry });
+    } catch (e: any) {
+        res.status(500).json({ error: 'Failed to submit sticker response', details: e.message });
+    }
+});
+
+// 6.7 POST /stories/:storyId/highlight (Toggle Story Highlight status & optional custom title; supports archive stories)
 router.post('/stories/:storyId/highlight', authenticateToken, async (req: any, res) => {
     try {
         const userId = req.user.userId;
         const { storyId } = req.params;
+        const customTitle = typeof req.body?.title === 'string' && req.body.title.trim()
+            ? req.body.title.trim().slice(0, 32)
+            : undefined;
 
         const myProfile = await prisma.profiles.findUnique({ where: { user_id: userId } });
         if (!myProfile) return res.status(404).json({ error: 'Profile not found' });
@@ -2675,22 +2852,45 @@ router.post('/stories/:storyId/highlight', authenticateToken, async (req: any, r
         const directStories = (myProfile.stories as any[]) || [];
         const metadataObj: any = (myProfile.metadata as any) || {};
         const metaStories: any[] = metadataObj?.stories || [];
+        const archiveStories: any[] = Array.isArray(metadataObj?.storyArchive) ? metadataObj.storyArchive : [];
         
         const allStories = mergeStoriesHelper(directStories, metaStories);
-        const storyToToggle = allStories.find(s => String(s.id) === String(storyId));
+        let storyToToggle = allStories.find(s => String(s.id) === String(storyId));
+        let fromArchive = false;
+
+        if (!storyToToggle) {
+            storyToToggle = archiveStories.find(s => String(s.id) === String(storyId));
+            fromArchive = Boolean(storyToToggle);
+        }
         
         if (!storyToToggle) {
             return res.status(404).json({ error: 'Story not found' });
         }
 
-        const newStatus = !Boolean(storyToToggle.isHighlight);
+        const newStatus = customTitle ? true : !Boolean(storyToToggle.isHighlight);
+        const resolvedTitle = newStatus ? (customTitle || storyToToggle.highlightTitle) : undefined;
         
-        const updatedStories = allStories.map((s: any) => 
-            String(s.id) === String(storyId) ? { ...s, isHighlight: newStatus } : s
+        let updatedStories = allStories.map((s: any) => 
+            String(s.id) === String(storyId) ? { ...s, isHighlight: newStatus, ...(resolvedTitle ? { highlightTitle: resolvedTitle } : {}) } : s
         );
+
+        if (fromArchive && newStatus) {
+            updatedStories.push({
+                ...storyToToggle,
+                isHighlight: true,
+                ...(resolvedTitle ? { highlightTitle: resolvedTitle } : {})
+            });
+        }
 
         if (metadataObj) {
             metadataObj.stories = updatedStories;
+            if (Array.isArray(metadataObj.storyArchive)) {
+                metadataObj.storyArchive = metadataObj.storyArchive.map((s: any) =>
+                    String(s.id) === String(storyId)
+                        ? { ...s, isHighlight: newStatus, ...(resolvedTitle ? { highlightTitle: resolvedTitle } : {}) }
+                        : s
+                );
+            }
         }
 
         await prisma.profiles.update({
@@ -2703,7 +2903,7 @@ router.post('/stories/:storyId/highlight', authenticateToken, async (req: any, r
 
         try { require('./matches').matchCache.clear(); } catch(e) {}
 
-        res.json({ success: true, isHighlight: newStatus });
+        res.json({ success: true, isHighlight: newStatus, highlightTitle: resolvedTitle || null });
     } catch (e: any) {
         console.error("Highlight Error:", e);
         res.status(500).json({ error: 'Failed to toggle story highlight', details: e.message });

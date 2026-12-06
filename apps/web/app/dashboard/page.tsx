@@ -12,6 +12,7 @@ import { useTheme } from 'next-themes';
 import { Bell, BellOff, Search, Sparkles, Filter, Briefcase, MapPin, Ruler, Heart, Video, Users, MessageCircle, User, Check, X, Coins, LogOut, Clock, Zap, Rocket, Crown, Lock, Eye, Trash2, Coffee, Moon, Sun, Calendar, ShieldAlert, Home, Radio, Ban } from 'lucide-react';
 
 import { Notifications, isNativePlatform } from '@/lib/notifications';
+import { filterActive24hStories } from '@/lib/utils';
 import dynamic from 'next/dynamic';
 import { NotificationBell } from '@/components/NotificationBell';
 import ProfileView from '@/components/ProfileView';
@@ -24,6 +25,7 @@ import SpeedDateFeedbackModal from '@/components/SpeedDateFeedbackModal';
 import AppExperienceFeedback from '@/components/AppExperienceFeedback';
 import { fetchAPI } from '@/lib/api';
 import { growthTracker } from '@/lib/growthTracker';
+import { useVisualViewport } from '@/lib/useVisualViewport';
 
 // Direct imports for primary dashboard tabs for 0ms instantaneous tab switching
 import HomeTab from '@/components/dashboard/HomeTab';
@@ -151,7 +153,14 @@ function DashboardContent() {
     const [showSpeedDatingLobby, setShowSpeedDatingLobby] = useState(false);
 
     const [pushEnabled, setPushEnabled] = useState<boolean>(true);
-    const [activeStorySet, setActiveStorySet] = useState<{ user: any; stories: any[] } | null>(null);
+    const { isMobile: isViewportMobile, isKeyboardOpen: isViewportKeyboardOpen } = useVisualViewport();
+    const [activeStorySet, setActiveStorySet] = useState<{
+        user: any;
+        stories: any[];
+        initialIndex?: number;
+        userQueue?: any[];
+        initialQueueIndex?: number;
+    } | null>(null);
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
@@ -448,16 +457,58 @@ function DashboardContent() {
             }
         };
 
+        const handleOpenStoryEvent = async (e: any) => {
+            const targetUserId = e.detail?.userId || e.detail?.fromUserId;
+            const targetStoryId = e.detail?.storyId;
+            const ownStory = Boolean(e.detail?.ownStory);
+
+            try {
+                let targetUser: any = null;
+                if (ownStory || (currentUser?.id && String(targetUserId) === String(currentUser.id))) {
+                    targetUser = currentUser;
+                    if (!targetUser?.stories?.length) {
+                        targetUser = await api.profile.getMe().catch(() => currentUser);
+                    }
+                } else if (targetUserId) {
+                    const matchHit = matches.find((m: any) => String(m.id) === String(targetUserId));
+                    const connHit = connections.find((c: any) => String(c.partner?.id) === String(targetUserId))?.partner;
+                    targetUser = (matchHit?.stories?.length ? matchHit : null)
+                        || (connHit?.stories?.length ? connHit : null)
+                        || await api.profile.getById(targetUserId).catch(() => null);
+                }
+
+                if (targetUser) {
+                    const storiesList = filterActive24hStories(targetUser.stories || []);
+                    if (storiesList.length > 0) {
+                        const foundIdx = targetStoryId
+                            ? storiesList.findIndex((s: any) => String(s.id) === String(targetStoryId))
+                            : 0;
+                        setActiveStorySet({
+                            user: targetUser,
+                            stories: storiesList,
+                            initialIndex: foundIdx >= 0 ? foundIdx : 0
+                        });
+                        return;
+                    }
+                }
+            } catch (err) {
+                console.error('openStory failed:', err);
+            }
+            setActiveTab('home');
+        };
+
         window.addEventListener('openChat', handleOpenChatEvent);
         window.addEventListener('changeTab', handleChangeTabEvent);
         window.addEventListener('openProfile', handleOpenProfileEvent);
+        window.addEventListener('openStory', handleOpenStoryEvent);
 
         return () => {
             window.removeEventListener('openChat', handleOpenChatEvent);
             window.removeEventListener('changeTab', handleChangeTabEvent);
             window.removeEventListener('openProfile', handleOpenProfileEvent);
+            window.removeEventListener('openStory', handleOpenStoryEvent);
         };
-    }, [matches, connections]);
+    }, [matches, connections, currentUser]);
     const closeChat = () => {
         setSelectedConnection(null);
         // Restore scroll on next frame after DOM updates layout
@@ -1851,7 +1902,7 @@ function DashboardContent() {
                 {/* Main Feed Column */}
                 <div className={`flex-1 min-w-0 flex flex-col ${
                     activeTab === 'map' ? 'pb-0 h-full' :
-                    activeTab === 'community' ? 'pb-20 lg:pb-4 h-[calc(100dvh-80px)] lg:h-[calc(100vh-95px)]' :
+                    activeTab === 'community' ? ((isViewportMobile && isViewportKeyboardOpen) ? 'pb-0 h-full' : 'pb-20 lg:pb-4 h-[calc(100dvh-80px)] lg:h-[calc(100vh-95px)]') :
                     'pb-20 sm:pb-20'
                 }`}>
                     <div className={activeTab === 'home' ? 'block' : 'hidden'}>
@@ -2719,22 +2770,39 @@ function DashboardContent() {
             )}
 
             {/* Mobile Bottom Navigation - Docked Edge-to-Edge */}
-            <div className="lg:hidden block">
-                <BottomNav
-                    activeTab={activeTab}
-                    setActiveTab={setActiveTab}
-                    requestsCount={requestsCount}
-                    unreadCount={unreadMessageCount}
-                />
-            </div>
+            {!selectedConnection && !(isViewportMobile && isViewportKeyboardOpen) && (
+                <div className="lg:hidden block">
+                    <BottomNav
+                        activeTab={activeTab}
+                        setActiveTab={setActiveTab}
+                        requestsCount={requestsCount}
+                        unreadCount={unreadMessageCount}
+                    />
+                </div>
+            )}
 
             {activeTab === 'matches' && <FloatingLoveGuru />}
 
             {activeStorySet && (
                 <StoryModal
                     stories={activeStorySet.stories}
-                    initialIndex={0}
+                    initialIndex={activeStorySet.initialIndex || 0}
                     user={activeStorySet.user}
+                    userQueue={activeStorySet.userQueue}
+                    initialQueueIndex={activeStorySet.initialQueueIndex}
+                    onQueueUserChange={(nextIdx: number) => {
+                        setActiveStorySet((prev) => {
+                            if (!prev) return prev;
+                            const nextItem = prev.userQueue?.[nextIdx];
+                            return nextItem ? {
+                                ...prev,
+                                user: nextItem.user,
+                                stories: nextItem.stories,
+                                initialIndex: nextItem.initialIndex || 0,
+                                initialQueueIndex: nextIdx
+                            } : { ...prev, initialQueueIndex: nextIdx };
+                        });
+                    }}
                     currentUser={currentUser}
                     onClose={() => setActiveStorySet(null)}
                     onDelete={async (deletedId: string) => {
@@ -2746,7 +2814,7 @@ function DashboardContent() {
                                 setCurrentUser({ ...currentUser, stories: remainingStories });
                             }
                             // Update activeStorySet locally
-                            setActiveStorySet((prev: any) => {
+                            setActiveStorySet((prev) => {
                                 if (!prev) return null;
                                 const remaining = prev.stories.filter((s: any) => String(s.id) !== String(deletedId));
                                 if (remaining.length === 0) return null;
@@ -2759,6 +2827,9 @@ function DashboardContent() {
                         }
                     }}
                     onStoryViewed={(storyId) => {
+                        if (typeof window !== 'undefined' && storyId) {
+                            window.dispatchEvent(new CustomEvent('story:viewed:local', { detail: { storyId } }));
+                        }
                         setActiveStorySet(prev => {
                             if (!prev || !Array.isArray(prev.stories)) return null;
                             const uid = currentUser?.id || currentUser?.userId;
@@ -2774,18 +2845,22 @@ function DashboardContent() {
                             return { ...prev, stories: updatedStories };
                         });
                     }}
-                    onHighlightToggle={(storyId, isHighlight) => {
+                    onHighlightToggle={(storyId, isHighlight, highlightTitle) => {
                         setCurrentUser((prev: any) => {
                             if (!prev) return prev;
                             const updated = (prev.stories || []).map((s: any) => 
-                                String(s.id) === String(storyId) ? { ...s, isHighlight } : s
+                                String(s.id) === String(storyId)
+                                    ? { ...s, isHighlight, is_highlight: isHighlight, ...(highlightTitle !== undefined ? { highlightTitle } : {}) }
+                                    : s
                             );
                             return { ...prev, stories: updated };
                         });
-                        setActiveStorySet((prev: any) => {
+                        setActiveStorySet((prev) => {
                             if (!prev || !Array.isArray(prev.stories)) return prev;
                             const updated = prev.stories.map((s: any) => 
-                                String(s.id) === String(storyId) ? { ...s, isHighlight } : s
+                                String(s.id) === String(storyId)
+                                    ? { ...s, isHighlight, is_highlight: isHighlight, ...(highlightTitle !== undefined ? { highlightTitle } : {}) }
+                                    : s
                             );
                             return { ...prev, stories: updated };
                         });

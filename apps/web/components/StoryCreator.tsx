@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Trash2, MapPin, MessageSquareText, Hourglass, Camera, AtSign, Hash, Clock, Eye, EyeOff } from 'lucide-react';
+import { Trash2, MapPin, MessageSquareText, Hourglass, Camera, AtSign, Hash, Clock, Eye, EyeOff, Pencil, Undo2, Globe, Users, Palette } from 'lucide-react';
 import Cropper from 'react-easy-crop';
 import Draggable, { DraggableData, DraggableEvent } from 'react-draggable';
 import { api } from '@/lib/api';
@@ -10,9 +10,32 @@ import StoryMusicSticker from './StoryMusicSticker';
 import StoryStickerPicker, { StickerItem } from './StoryStickerPicker';
 import { useVisualViewport } from '@/lib/useVisualViewport';
 
+const GRADIENT_BACKGROUNDS = [
+    { id: 'sunset', name: 'Sunset', css: 'linear-gradient(135deg, #f97316 0%, #ec4899 50%, #7c3aed 100%)', stops: ['#f97316', '#ec4899', '#7c3aed'] },
+    { id: 'midnight', name: 'Midnight', css: 'linear-gradient(135deg, #0f172a 0%, #312e81 55%, #6d28d9 100%)', stops: ['#0f172a', '#312e81', '#6d28d9'] },
+    { id: 'rosegold', name: 'Rose', css: 'linear-gradient(135deg, #fb7185 0%, #f43f5e 45%, #fbbf24 100%)', stops: ['#fb7185', '#f43f5e', '#fbbf24'] },
+    { id: 'aurora', name: 'Aurora', css: 'linear-gradient(135deg, #059669 0%, #0d9488 50%, #2563eb 100%)', stops: ['#059669', '#0d9488', '#2563eb'] },
+    { id: 'lavender', name: 'Dream', css: 'linear-gradient(135deg, #a855f7 0%, #ec4899 50%, #3b82f6 100%)', stops: ['#a855f7', '#ec4899', '#3b82f6'] },
+    { id: 'obsidian', name: 'Classic', css: 'linear-gradient(135deg, #18181b 0%, #27272a 50%, #3f3f46 100%)', stops: ['#18181b', '#27272a', '#3f3f46'] },
+];
+
+const FONT_OPTIONS = [
+    { label: 'Classic', value: 'sans-serif' },
+    { label: 'Serif', value: 'serif' },
+    { label: 'Typewriter', value: 'monospace' },
+    { label: 'Playful', value: "'Comic Sans MS', cursive, sans-serif" },
+    { label: 'Bold', value: "'Impact', sans-serif" },
+    { label: 'Elegant', value: "'Brush Script MT', cursive, serif" },
+];
+
+const INTERACTIVE_STICKER_TYPES = new Set([
+    'question', 'slider', 'countdown', 'addyours', 'mention', 'hashtag', 'location', 'giphy'
+]);
+
 interface StoryCreatorProps {
     storyFiles: File[];
     storyPreviewUrls: string[];
+    initialTextMode?: boolean;
     onClose: () => void;
     onSuccess: () => void;
 }
@@ -114,14 +137,24 @@ async function getCroppedImg(
     return croppedCanvas.toDataURL('image/jpeg', 0.85);
 }
 
-export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, onSuccess }: StoryCreatorProps) {
+export default function StoryCreator({ storyFiles, storyPreviewUrls, initialTextMode = false, onClose, onSuccess }: StoryCreatorProps) {
     const toast = useToast();
     const { isMobile: isViewportMobile, isKeyboardOpen, viewportHeight, viewportTop } = useVisualViewport();
     const [activeFilter, setActiveFilter] = useState<string>('none');
     const [isUploadingStory, setIsUploadingStory] = useState(false);
-    
-    // Multiple files (Slideshow) State
+    const [audience, setAudience] = useState<'all' | 'connections'>('all');
+    const [gradientIndex, setGradientIndex] = useState(0);
+    const [isDrawingMode, setIsDrawingMode] = useState(false);
+    const [brushColor, setBrushColor] = useState('#ffffff');
+    const [brushSize, setBrushSize] = useState(6);
+    const [strokes, setStrokes] = useState<Array<{ points: Array<{ nx: number; ny: number }>; color: string; size: number }>>([]);
+    const activeStrokeRef = useRef<Array<{ nx: number; ny: number }>>([]);
+    const [isDrawingStroke, setIsDrawingStroke] = useState(false);
+    const drawCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
     const isSlideshow = storyFiles.length > 1;
+    const isTextOnly = Boolean(initialTextMode || storyFiles.length === 0);
+    const isVideoStory = storyFiles.length > 0 && Boolean(storyFiles[0]?.type?.startsWith('video'));
     const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
 
     useEffect(() => {
@@ -146,6 +179,8 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
         color: string;
         x: number;
         y: number;
+        nx?: number;
+        ny?: number;
         fontFamily: string;
         bgStyle: 'plain' | 'highlight' | 'neon';
         scale: number;
@@ -170,6 +205,8 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
         imageUrl?: string;
         x: number;
         y: number;
+        nx?: number;
+        ny?: number;
         scale: number;
     }
     const [stickers, setStickers] = useState<StickerOverlay[]>([]);
@@ -236,8 +273,60 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
         }
     }, [activeMusic?.id, activeMusic?.audioUrl, activeMusic?.startOffset]);
 
+    const redrawCanvas = useCallback((strokeList = strokes, liveStroke?: Array<{ nx: number; ny: number }>) => {
+        const canvas = drawCanvasRef.current;
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        if (canvas.width !== Math.round(rect.width) || canvas.height !== Math.round(rect.height)) {
+            canvas.width = Math.round(rect.width);
+            canvas.height = Math.round(rect.height);
+        }
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const all = liveStroke && liveStroke.length > 0
+            ? [...strokeList, { points: liveStroke, color: brushColor, size: brushSize }]
+            : strokeList;
+
+        all.forEach((stroke) => {
+            if (!stroke.points || stroke.points.length === 0) return;
+            ctx.beginPath();
+            ctx.strokeStyle = stroke.color;
+            ctx.lineWidth = stroke.size;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            const first = stroke.points[0];
+            ctx.moveTo(first.nx * canvas.width, first.ny * canvas.height);
+            for (let idx = 1; idx < stroke.points.length; idx++) {
+                const pt = stroke.points[idx];
+                ctx.lineTo(pt.nx * canvas.width, pt.ny * canvas.height);
+            }
+            if (stroke.points.length === 1) {
+                ctx.lineTo(first.nx * canvas.width + 0.01, first.ny * canvas.height + 0.01);
+            }
+            ctx.stroke();
+        });
+    }, [strokes, brushColor, brushSize]);
+
+    useEffect(() => {
+        redrawCanvas(strokes);
+    }, [strokes, viewportHeight, redrawCanvas]);
+
+    useEffect(() => {
+        if (initialTextMode && texts.length === 0) {
+            setIsAddingText(true);
+        }
+    }, [initialTextMode]);
+
     const applyFilterAndUpload = async () => {
-        if (!storyFiles || storyFiles.length === 0) return;
+        if (!isTextOnly && (!storyFiles || storyFiles.length === 0)) return;
+        if (isTextOnly && texts.length === 0 && stickers.length === 0 && strokes.length === 0) {
+            toast.info('Write a quote, add a sticker, or draw something first!');
+            setIsAddingText(true);
+            return;
+        }
         setIsUploadingStory(true);
 
         const musicPayload = activeMusic
@@ -254,11 +343,15 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                     formData.append('media', file);
                 });
                 if (musicPayload) formData.append('music', musicPayload);
+                formData.append('audience', audience);
+                if (texts.length > 0) formData.append('texts', JSON.stringify(texts));
+                if (stickers.length > 0) formData.append('stickers', JSON.stringify(stickers));
                 finalData = formData;
-            } else if (storyFiles[0].type.startsWith('video')) {
+            } else if (isVideoStory) {
                 const formData = new FormData();
                 formData.append('media', storyFiles[0]);
                 if (musicPayload) formData.append('music', musicPayload);
+                formData.append('audience', audience);
                 
                 if (videoDuration > 0) {
                     formData.append('startTime', startTime.toString());
@@ -270,57 +363,108 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                 
                 finalData = formData;
             } else {
-                // Apply Crop, Filter & Text (Single Image)
-                let imageSrc = storyPreviewUrls[0];
-                if (croppedAreaPixels) {
-                    try {
-                        imageSrc = await getCroppedImg(
-                            storyPreviewUrls[0],
-                            croppedAreaPixels,
-                            rotation,
-                            activeFilter
-                        );
-                    } catch (cropErr) {
-                        console.error("Failed to crop image:", cropErr);
-                    }
-                }
-
-                const img = new Image();
-                img.crossOrigin = "anonymous";
-                await new Promise((resolve, reject) => {
-                    img.onload = resolve;
-                    img.onerror = reject;
-                    img.src = imageSrc;
-                });
-
                 const canvas = document.createElement('canvas');
                 const ctx = canvas.getContext('2d');
                 if (!ctx) throw new Error("Canvas not supported");
 
-                canvas.width = img.width;
-                canvas.height = img.height;
+                if (isTextOnly) {
+                    canvas.width = 1080;
+                    canvas.height = 1920;
+                    const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+                    const stops = GRADIENT_BACKGROUNDS[gradientIndex].stops;
+                    grad.addColorStop(0, stops[0]);
+                    if (stops[1]) grad.addColorStop(0.5, stops[1]);
+                    if (stops[2]) grad.addColorStop(1, stops[2]);
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                } else {
+                    // Apply Crop, Filter & Text (Single Image)
+                    let imageSrc = storyPreviewUrls[0];
+                    if (croppedAreaPixels) {
+                        try {
+                            imageSrc = await getCroppedImg(
+                                storyPreviewUrls[0],
+                                croppedAreaPixels,
+                                rotation,
+                                activeFilter
+                            );
+                        } catch (cropErr) {
+                            console.error("Failed to crop image:", cropErr);
+                        }
+                    }
 
-                if (!croppedAreaPixels && activeFilter !== 'none') {
-                    ctx.filter = activeFilter;
+                    const img = new Image();
+                    img.crossOrigin = "anonymous";
+                    await new Promise((resolve, reject) => {
+                        img.onload = resolve;
+                        img.onerror = reject;
+                        img.src = imageSrc;
+                    });
+
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+
+                    if (!croppedAreaPixels && activeFilter !== 'none') {
+                        ctx.filter = activeFilter;
+                    }
+                    ctx.drawImage(img, 0, 0);
+                    ctx.filter = 'none';
                 }
-                ctx.drawImage(img, 0, 0);
-                ctx.filter = 'none';
 
-                // Draw Text Overlays
-                if (texts.length > 0 && previewContainerRef.current) {
+                // Helper stage dimensions matching 9:16 canvas coordinates
+                let stageRectWidth = 390;
+                let stageRectHeight = 693;
+                let viewWidth = 390;
+                let viewHeight = 693;
+                if (previewContainerRef.current) {
                     const containerRect = previewContainerRef.current.getBoundingClientRect();
-                    let viewWidth = containerRect.width;
-                    let viewHeight = containerRect.height;
-                    
+                    stageRectWidth = containerRect.width;
+                    stageRectHeight = containerRect.height;
+                    viewWidth = containerRect.width;
+                    viewHeight = containerRect.height;
                     if (viewWidth / viewHeight > 9 / 16) {
                         viewWidth = viewHeight * (9 / 16);
                     } else {
                         viewHeight = viewWidth / (9 / 16);
                     }
+                }
+                const scaleX = canvas.width / viewWidth;
+                const scaleY = canvas.height / viewHeight;
 
-                    const scaleX = canvas.width / viewWidth;
-                    const scaleY = canvas.height / viewHeight;
+                // Burn Freehand Brush Strokes
+                if (strokes.length > 0) {
+                    strokes.forEach((stroke) => {
+                        if (!stroke.points || stroke.points.length === 0) return;
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.strokeStyle = stroke.color;
+                        ctx.lineWidth = stroke.size * scaleX;
+                        ctx.lineCap = 'round';
+                        ctx.lineJoin = 'round';
+                        const toCanvasCoord = (pt: { nx: number; ny: number }) => {
+                            const dx = pt.nx * stageRectWidth - stageRectWidth / 2;
+                            const dy = pt.ny * stageRectHeight - stageRectHeight / 2;
+                            return {
+                                x: canvas.width / 2 + dx * scaleX,
+                                y: canvas.height / 2 + dy * scaleY
+                            };
+                        };
+                        const p0 = toCanvasCoord(stroke.points[0]);
+                        ctx.moveTo(p0.x, p0.y);
+                        for (let idx = 1; idx < stroke.points.length; idx++) {
+                            const p = toCanvasCoord(stroke.points[idx]);
+                            ctx.lineTo(p.x, p.y);
+                        }
+                        if (stroke.points.length === 1) {
+                            ctx.lineTo(p0.x + 0.5, p0.y + 0.5);
+                        }
+                        ctx.stroke();
+                        ctx.restore();
+                    });
+                }
 
+                // Draw Text Overlays
+                if (texts.length > 0 && previewContainerRef.current) {
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
 
@@ -383,29 +527,19 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                     });
                 }
 
-                // Draw Sticker Overlays
-                if (stickers.length > 0 && previewContainerRef.current) {
-                    const containerRect = previewContainerRef.current.getBoundingClientRect();
-                    let viewWidth = containerRect.width;
-                    let viewHeight = containerRect.height;
-                    
-                    if (viewWidth / viewHeight > 9 / 16) {
-                        viewWidth = viewHeight * (9 / 16);
-                    } else {
-                        viewHeight = viewWidth / (9 / 16);
-                    }
+                // Split stickers: burn static visual stickers onto JPEG, send interactive/animated ones in FormData
+                const burnStickers = stickers.filter(s => !INTERACTIVE_STICKER_TYPES.has(s.type));
+                const overlayStickers = stickers.filter(s => INTERACTIVE_STICKER_TYPES.has(s.type));
 
-                    const scaleX = canvas.width / viewWidth;
-                    const scaleY = canvas.height / viewHeight;
-
+                if (burnStickers.length > 0 && previewContainerRef.current) {
                     ctx.textAlign = 'center';
                     ctx.textBaseline = 'middle';
 
-                    for (const s of stickers) {
+                    for (const s of burnStickers) {
                         const canvasX = (canvas.width / 2) + (s.x * scaleX);
                         const canvasY = (canvas.height / 2) + (s.y * scaleY);
                         
-                        if (s.type === 'giphy' || s.type === 'image') {
+                        if (s.type === 'image') {
                             if (s.imageUrl) {
                                 try {
                                     const img = new Image();
@@ -471,13 +605,15 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                     }
                 }
                 
-                // Extract blob with optimized JPEG compression (0.82 quality for 10x faster mobile upload speed)
-                const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+                // Extract blob with optimized JPEG compression
+                const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
                 if (!blob) throw new Error("Failed to process image");
 
                 const formData = new FormData();
-                formData.append('media', blob, storyFiles[0].name);
+                formData.append('media', blob, isTextOnly ? 'story-text.jpg' : (storyFiles[0]?.name || 'story-moment.jpg'));
                 if (musicPayload) formData.append('music', musicPayload);
+                formData.append('audience', audience);
+                if (overlayStickers.length > 0) formData.append('stickers', JSON.stringify(overlayStickers));
                 finalData = formData;
             }
 
@@ -540,17 +676,44 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
                         </button>
+                        {isTextOnly && (
+                            <button
+                                onClick={() => setGradientIndex((prev) => (prev + 1) % GRADIENT_BACKGROUNDS.length)}
+                                className="text-white p-2 rounded-full transition-all w-10 h-10 flex items-center justify-center bg-black/40 hover:bg-white/20"
+                                title="Change Background Theme"
+                            >
+                                <Palette size={20} />
+                            </button>
+                        )}
+                        {!isSlideshow && !isVideoStory && (
+                            <button
+                                onClick={() => {
+                                    setIsAddingText(false);
+                                    setIsDrawingMode(prev => !prev);
+                                }}
+                                className={`text-white p-2 rounded-full transition-all w-10 h-10 flex items-center justify-center ${isDrawingMode || strokes.length > 0 ? 'bg-indigo-500' : 'bg-black/40 hover:bg-white/20'}`}
+                                title="Draw / Brush"
+                            >
+                                <Pencil size={20} />
+                            </button>
+                        )}
                         {!isSlideshow && (
                             <>
                                 <button 
-                                    onClick={() => setIsSelectingSticker(!isSelectingSticker)}
+                                    onClick={() => {
+                                        setIsDrawingMode(false);
+                                        setIsSelectingSticker(!isSelectingSticker);
+                                    }}
                                     className={`text-white p-2 rounded-full transition-all text-xl w-10 h-10 flex items-center justify-center ${isSelectingSticker || stickers.length > 0 ? 'bg-indigo-500' : 'bg-black/40 hover:bg-white/20'}`}
                                     title="Add Emojis & Stickers"
                                 >
                                     😊
                                 </button>
                                 <button 
-                                    onClick={() => setIsAddingText(!isAddingText)}
+                                    onClick={() => {
+                                        setIsDrawingMode(false);
+                                        setIsAddingText(!isAddingText);
+                                    }}
                                     className={`text-white p-2 rounded-full transition-all font-serif font-bold text-xl leading-none w-10 h-10 flex items-center justify-center ${isAddingText || texts.length > 0 ? 'bg-indigo-500' : 'bg-black/40 hover:bg-white/20'}`}
                                     title="Add Text"
                                 >
@@ -601,7 +764,7 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                                 ))}
                             </div>
                         </div>
-                    ) : storyFiles[0].type.startsWith('video') ? (
+                    ) : isVideoStory ? (
                         <div className="w-full h-full flex flex-col items-center justify-center relative bg-black overflow-hidden">
                             {/* Centered Video Container */}
                             <div className="relative w-full max-w-[500px] h-full flex items-center justify-center">
@@ -704,6 +867,13 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                                 </div>
                             )}
                         </div>
+                    ) : isTextOnly ? (
+                        <div
+                            className="relative w-full h-full flex items-center justify-center transition-all duration-300"
+                            style={{ background: GRADIENT_BACKGROUNDS[gradientIndex].css }}
+                        >
+                            <div className="relative w-full max-w-[500px] h-full border-x border-white/10 pointer-events-none" />
+                        </div>
                     ) : (
                         <div className="relative w-full h-full">
                             
@@ -728,6 +898,49 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                             </div>
                         </div>
                     )}
+                    {/* Freehand Draw Canvas Layer */}
+                    {!isSlideshow && !isVideoStory && (
+                        <canvas
+                            ref={drawCanvasRef}
+                            className={`absolute inset-0 w-full h-full z-25 ${isDrawingMode ? 'pointer-events-auto cursor-crosshair touch-none' : 'pointer-events-none'}`}
+                            onPointerDown={(e) => {
+                                if (!isDrawingMode) return;
+                                e.stopPropagation();
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                if (rect.width <= 0 || rect.height <= 0) return;
+                                e.currentTarget.setPointerCapture?.(e.pointerId);
+                                const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                                const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+                                activeStrokeRef.current = [{ nx, ny }];
+                                setIsDrawingStroke(true);
+                                redrawCanvas(strokes, activeStrokeRef.current);
+                            }}
+                            onPointerMove={(e) => {
+                                if (!isDrawingMode || !isDrawingStroke) return;
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                if (rect.width <= 0 || rect.height <= 0) return;
+                                const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                                const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+                                activeStrokeRef.current.push({ nx, ny });
+                                redrawCanvas(strokes, activeStrokeRef.current);
+                            }}
+                            onPointerUp={(e) => {
+                                if (!isDrawingMode || !isDrawingStroke) return;
+                                try { e.currentTarget.releasePointerCapture?.(e.pointerId); } catch {}
+                                const pts = activeStrokeRef.current;
+                                activeStrokeRef.current = [];
+                                setIsDrawingStroke(false);
+                                if (pts.length > 0) {
+                                    setStrokes(prev => [...prev, { points: pts, color: brushColor, size: brushSize }]);
+                                }
+                            }}
+                            onPointerCancel={() => {
+                                activeStrokeRef.current = [];
+                                setIsDrawingStroke(false);
+                                redrawCanvas(strokes);
+                            }}
+                        />
+                    )}
                     {/* Music Badge Preview on Stage */}
                     {activeMusic && showMusicSticker && !isAddingText && (
                         <div className="absolute top-20 left-4 z-30 pointer-events-none">
@@ -745,14 +958,16 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                                     onStop={(e, data) => {
                                         setIsDraggingText(false);
                                         // Update position in array
+                                        const rect = previewContainerRef.current?.getBoundingClientRect();
+                                        const nx = rect && rect.width > 0 ? Number(((data.x / rect.width) * 100).toFixed(2)) : undefined;
+                                        const ny = rect && rect.height > 0 ? Number(((data.y / rect.height) * 100).toFixed(2)) : undefined;
                                         const newTexts = [...texts];
-                                        newTexts[i] = { ...newTexts[i], x: data.x, y: data.y };
+                                        newTexts[i] = { ...newTexts[i], x: data.x, y: data.y, nx, ny };
                                         
                                         // Delete logic: if dragged to bottom zone
-                                        if (previewContainerRef.current) {
-                                            const containerRect = previewContainerRef.current.getBoundingClientRect();
+                                        if (rect) {
                                             // Delete if in the bottom 20%
-                                            if (data.y > (containerRect.height / 2) - (containerRect.height * 0.2)) {
+                                            if (data.y > (rect.height / 2) - (rect.height * 0.2)) {
                                                 setTexts(texts.filter(text => text.id !== t.id));
                                                 return;
                                             }
@@ -796,12 +1011,14 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                                 }}
                                 onStop={(e, data) => {
                                     setIsDraggingSticker(false);
+                                    const rect = previewContainerRef.current?.getBoundingClientRect();
+                                    const nx = rect && rect.width > 0 ? Number(((data.x / rect.width) * 100).toFixed(2)) : undefined;
+                                    const ny = rect && rect.height > 0 ? Number(((data.y / rect.height) * 100).toFixed(2)) : undefined;
                                     const newStickers = [...stickers];
-                                    newStickers[i] = { ...newStickers[i], x: data.x, y: data.y };
+                                    newStickers[i] = { ...newStickers[i], x: data.x, y: data.y, nx, ny };
                                     
-                                    if (previewContainerRef.current) {
-                                        const containerRect = previewContainerRef.current.getBoundingClientRect();
-                                        if (data.y > (containerRect.height / 2) - (containerRect.height * 0.2)) {
+                                    if (rect) {
+                                        if (data.y > (rect.height / 2) - (rect.height * 0.2)) {
                                             setStickers(stickers.filter(st => st.id !== s.id));
                                             if (activeStickerId === s.id) setActiveStickerId(null);
                                             return;
@@ -1076,27 +1293,33 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                             {isAddingText && (
                                 <div className="absolute inset-0 bg-black/70 z-50 flex flex-col items-center justify-center backdrop-blur-sm">
                                     
-                                    {/* Style & Font Toggles */}
-                                    <div className="absolute top-20 left-0 right-0 flex justify-center gap-4 px-4 pointer-events-auto">
-                                        <button 
-                                            onClick={() => setCurrentBgStyle(prev => prev === 'plain' ? 'highlight' : (prev === 'highlight' ? 'neon' : 'plain'))}
-                                            className="text-white bg-white/20 hover:bg-white/30 backdrop-blur-md px-4 py-2 rounded-xl text-sm font-bold border border-white/20 transition-all flex items-center justify-center"
-                                        >
-                                            {currentBgStyle === 'plain' ? 'Aa Plain' : (currentBgStyle === 'highlight' ? 'Aa Highlight' : 'Aa Neon')}
-                                        </button>
-                                        <select 
-                                            value={currentFont}
-                                            onChange={(e) => setCurrentFont(e.target.value)}
-                                            className="text-white bg-white/20 hover:bg-white/30 backdrop-blur-md px-4 py-2 rounded-xl text-sm font-bold border border-white/20 transition-all outline-none appearance-none cursor-pointer"
-                                            style={{ fontFamily: currentFont }}
-                                        >
-                                            <option value="sans-serif" className="text-black font-sans">Classic</option>
-                                            <option value="serif" className="text-black font-serif">Serif</option>
-                                            <option value="monospace" className="text-black font-mono">Typewriter</option>
-                                            <option value="'Comic Sans MS', cursive, sans-serif" className="text-black" style={{fontFamily: "'Comic Sans MS', cursive"}}>Playful</option>
-                                            <option value="'Impact', sans-serif" className="text-black" style={{fontFamily: "'Impact', sans-serif"}}>Bold</option>
-                                            <option value="'Brush Script MT', cursive, serif" className="text-black" style={{fontFamily: "'Brush Script MT', cursive"}}>Elegant</option>
-                                        </select>
+                                    {/* Style & Font Pills */}
+                                    <div className="absolute top-[max(4.5rem,calc(env(safe-area-inset-top,0px)+3.8rem))] left-0 right-0 flex flex-col items-center gap-2.5 px-4 pointer-events-auto">
+                                        <div className="flex items-center gap-2">
+                                            <button 
+                                                onClick={() => setCurrentBgStyle(prev => prev === 'plain' ? 'highlight' : (prev === 'highlight' ? 'neon' : 'plain'))}
+                                                className="text-white bg-white/20 hover:bg-white/30 backdrop-blur-md px-3.5 py-1.5 rounded-full text-xs font-bold border border-white/25 transition-all"
+                                            >
+                                                {currentBgStyle === 'plain' ? 'Aa Plain' : (currentBgStyle === 'highlight' ? 'Aa Highlight' : 'Aa Neon')}
+                                            </button>
+                                        </div>
+                                        <div className="flex items-center gap-2 overflow-x-auto max-w-full no-scrollbar py-0.5">
+                                            {FONT_OPTIONS.map((fontOpt) => (
+                                                <button
+                                                    key={fontOpt.value}
+                                                    type="button"
+                                                    onClick={() => setCurrentFont(fontOpt.value)}
+                                                    className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap border transition-all cursor-pointer ${
+                                                        currentFont === fontOpt.value
+                                                            ? 'bg-white text-black border-white shadow-md'
+                                                            : 'bg-black/50 text-white/85 border-white/20 hover:bg-white/20'
+                                                    }`}
+                                                    style={{ fontFamily: fontOpt.value }}
+                                                >
+                                                    {fontOpt.label}
+                                                </button>
+                                            ))}
+                                        </div>
                                     </div>
 
                                     {/* Size Slider */}
@@ -1125,7 +1348,7 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                                         }}
                                         placeholder="Type something..."
                                     />
-                                    <div className="absolute bottom-32 flex gap-4 bg-black/50 p-3 rounded-full backdrop-blur-md overflow-x-auto max-w-[90%] no-scrollbar">
+                                    <div className={`absolute ${isKeyboardOpen ? 'bottom-3' : 'bottom-28 sm:bottom-32'} flex gap-3.5 bg-black/60 p-2.5 rounded-full backdrop-blur-md overflow-x-auto max-w-[90%] no-scrollbar border border-white/15`}>
                                         {['white', 'black', '#ff3b30', '#ff2d55', '#34c759', '#007aff', '#ffcc00', '#ff9500', '#af52de'].map(color => (
                                             <button
                                                 key={color}
@@ -1146,7 +1369,9 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                                                     bgStyle: currentBgStyle,
                                                     scale: currentScale,
                                                     x: 0, 
-                                                    y: 0 
+                                                    y: 0,
+                                                    nx: 0,
+                                                    ny: 0
                                                 }]);
                                             }
                                             setCurrentText('');
@@ -1157,6 +1382,66 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                                         Done
                                     </button>
                                 </div>
+                            )}
+
+                            {/* Freehand Brush HUD */}
+                            {isDrawingMode && !isAddingText && (
+                                <>
+                                    <div className="absolute top-[max(1.25rem,env(safe-area-inset-top,0px))] right-4 z-50 flex items-center gap-2 pointer-events-auto">
+                                        {strokes.length > 0 && (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setStrokes(prev => prev.slice(0, -1))}
+                                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-black/60 hover:bg-black/80 text-white text-xs font-bold border border-white/20 backdrop-blur-md cursor-pointer"
+                                                >
+                                                    <Undo2 size={14} /> Undo
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setStrokes([])}
+                                                    className="px-3 py-1.5 rounded-full bg-black/60 hover:bg-red-600/80 text-white text-xs font-bold border border-white/20 backdrop-blur-md cursor-pointer"
+                                                >
+                                                    Clear
+                                                </button>
+                                            </>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsDrawingMode(false)}
+                                            className="px-4 py-1.5 rounded-full bg-white text-black text-xs font-extrabold shadow-lg cursor-pointer"
+                                        >
+                                            Done
+                                        </button>
+                                    </div>
+                                    <div className="absolute bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))] left-4 right-4 z-50 flex flex-col items-center gap-3 pointer-events-auto">
+                                        <div className="flex items-center gap-3 bg-black/70 backdrop-blur-md px-4 py-2 rounded-full border border-white/15">
+                                            {[4, 8, 14].map((sz) => (
+                                                <button
+                                                    key={sz}
+                                                    type="button"
+                                                    onClick={() => setBrushSize(sz)}
+                                                    className={`w-7 h-7 rounded-full flex items-center justify-center transition-transform ${brushSize === sz ? 'bg-white/25 scale-110 ring-1 ring-white' : 'opacity-70'}`}
+                                                    title={`Brush size ${sz}`}
+                                                >
+                                                    <span className="rounded-full bg-white block" style={{ width: sz + 2, height: sz + 2 }} />
+                                                </button>
+                                            ))}
+                                            <div className="w-px h-5 bg-white/20 mx-1" />
+                                            <div className="flex items-center gap-2 overflow-x-auto max-w-[200px] sm:max-w-xs no-scrollbar">
+                                                {['#ffffff', '#000000', '#ff3b30', '#ff2d55', '#34c759', '#007aff', '#ffcc00', '#ff9500', '#af52de'].map((color) => (
+                                                    <button
+                                                        key={color}
+                                                        type="button"
+                                                        onClick={() => setBrushColor(color)}
+                                                        className={`w-7 h-7 rounded-full border-2 flex-shrink-0 transition-transform ${brushColor === color ? 'border-white scale-115' : 'border-transparent'}`}
+                                                        style={{ backgroundColor: color }}
+                                                    />
+                                                ))}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </>
                             )}
                 </div>
 
@@ -1207,8 +1492,8 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                 {/* Filters & Actions Overlay */}
                 <div className="absolute bottom-0 left-0 right-0 px-5 pt-20 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-black/90 via-black/60 to-transparent z-10 pointer-events-none">
                     <div className="pointer-events-auto">
-                        {!isSlideshow && !storyFiles[0]?.type.startsWith('video') && !isAddingText && (
-                            <div className="mb-6 flex flex-col gap-4">
+                        {!isSlideshow && !isTextOnly && !isVideoStory && !isAddingText && !isDrawingMode && (
+                            <div className="mb-5 flex flex-col gap-4">
                                 {/* Filters Carousel */}
                                 <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar px-1">
                                     {STORY_FILTERS.map(f => (
@@ -1233,21 +1518,49 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                             </div>
                         )}
 
-                        {!isAddingText && (
-                            <button 
-                                onClick={applyFilterAndUpload}
-                                disabled={isUploadingStory}
-                                className="w-full py-4 rounded-full bg-white text-black font-bold text-lg hover:bg-gray-200 transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(255,255,255,0.2)]"
-                            >
-                                {isUploadingStory ? (
-                                    <>
-                                        <div className="w-5 h-5 border-2 border-black/30 border-t-black rounded-full animate-spin" />
-                                        Processing...
-                                    </>
-                                ) : (
-                                    <>Add to Story {'>'}</>
-                                )}
-                            </button>
+                        {!isAddingText && !isDrawingMode && (
+                            <div className="space-y-3">
+                                {/* Audience Toggle Pills */}
+                                <div className="flex items-center justify-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setAudience('all')}
+                                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                                            audience === 'all'
+                                                ? 'bg-white text-black border-white shadow-md'
+                                                : 'bg-black/50 text-white/80 border-white/20 hover:bg-white/15'
+                                        }`}
+                                    >
+                                        <Globe size={13} /> Your Story
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setAudience('connections')}
+                                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                                            audience === 'connections'
+                                                ? 'bg-emerald-500 text-white border-emerald-400 shadow-lg shadow-emerald-500/30'
+                                                : 'bg-black/50 text-white/80 border-white/20 hover:bg-white/15'
+                                        }`}
+                                    >
+                                        <Users size={13} /> Connections Only
+                                    </button>
+                                </div>
+
+                                <button 
+                                    onClick={applyFilterAndUpload}
+                                    disabled={isUploadingStory}
+                                    className="w-full py-4 rounded-full bg-white text-black font-bold text-lg hover:bg-gray-200 transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(255,255,255,0.2)] cursor-pointer"
+                                >
+                                    {isUploadingStory ? (
+                                        <>
+                                            <div className="w-5 h-5 border-2 border-black/30 border-t-black rounded-full animate-spin" />
+                                            Processing...
+                                        </>
+                                    ) : (
+                                        <>{audience === 'connections' ? 'Share with Connections' : 'Add to Story'} {'>'}</>
+                                    )}
+                                </button>
+                            </div>
                         )}
                     </div>
                 </div>

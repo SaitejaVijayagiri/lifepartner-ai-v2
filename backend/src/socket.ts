@@ -1324,13 +1324,13 @@ export const initSocket = (httpServer: HttpServer) => {
 
         socket.on("storyLike", ({ to, storyId }) => {
             if (to && userId) {
-                io.to(to).emit("storyLike", { from: userId, storyId });
+                io.to(to).emit("storyLike", { from: userId, userId, storyId });
             }
         });
 
         socket.on("storyView", ({ to, storyId }) => {
             if (to && userId) {
-                io.to(to).emit("storyView", { from: userId, storyId });
+                io.to(to).emit("storyView", { from: userId, viewerId: userId, storyId, viewedAt: new Date().toISOString() });
             }
         });
 

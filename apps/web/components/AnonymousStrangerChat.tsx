@@ -276,7 +276,7 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                 style={isMobile && viewportHeight > 0 ? {
                     height: `${viewportHeight}px`,
                     maxHeight: `${viewportHeight}px`,
-                    top: `${viewportTop}px`,
+                    top: `${Math.max(0, viewportTop)}px`,
                     position: 'fixed',
                     left: 0,
                     right: 0,
@@ -396,7 +396,7 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                     </div>
                 ) : (
                     /* CHAT MESSAGES BODY */
-                    <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-950/60">
+                    <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3 bg-slate-950/60">
                         {messages.map((msg) => {
                             if (msg.senderId === 'system') {
                                 return (
@@ -431,7 +431,7 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
 
                 {/* BOTTOM ACTION & INPUT BAR */}
                 {!isSearching && partner && (
-                    <div className={`p-3 bg-slate-900 border-t border-indigo-500/20 space-y-3 shrink-0 ${isKeyboardOpen ? 'pb-3' : 'pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]'}`}>
+                    <div className={`${isKeyboardOpen ? 'p-2.5 space-y-2 pb-2.5' : 'p-3 space-y-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]'} bg-slate-900 border-t border-indigo-500/20 shrink-0 z-20`}>
 
                         {/* Interactive Mutual Consent Request Card */}
                         {revealRequestedByPartner && !isRevealed && (
@@ -497,20 +497,26 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                         </div>
 
                         {/* Input Box */}
-                        <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+                        <form onSubmit={handleSendMessage} className="flex items-center gap-2 shrink-0">
                             <input
                                 type="text"
                                 value={inputText}
                                 onChange={(e) => setInputText(e.target.value)}
                                 enterKeyHint="send"
                                 autoComplete="off"
-                                onFocus={() => {
+                                onFocus={(e) => {
                                     if (typeof window !== 'undefined') {
-                                        window.scrollTo(0, 0);
+                                        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+                                        document.documentElement.scrollTop = 0;
                                         document.body.scrollTop = 0;
                                     }
-                                    setTimeout(scrollToBottom, 80);
-                                    setTimeout(scrollToBottom, 300);
+                                    const formEl = e.currentTarget.closest('form');
+                                    [80, 260, 450].forEach((delay) => {
+                                        setTimeout(() => {
+                                            scrollToBottom();
+                                            formEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                                        }, delay);
+                                    });
                                 }}
                                 placeholder="Type a message to stranger..."
                                 className="flex-1 bg-slate-800 border border-white/15 rounded-2xl px-4 py-2.5 text-base sm:text-sm text-white placeholder-gray-400 focus:outline-none focus:border-indigo-500 transition-all"

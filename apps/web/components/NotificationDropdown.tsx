@@ -173,6 +173,15 @@ export default function NotificationDropdown() {
                     }
                 }));
                 if (window.location.pathname === '/dashboard') return;
+            } else if (notif.type === 'story') {
+                localStorage.setItem('dashboard_active_tab', 'home');
+                window.dispatchEvent(new CustomEvent('changeTab', { detail: { tab: 'home' } }));
+                if (chatPartnerId) {
+                    window.dispatchEvent(new CustomEvent('openStory', { detail: { userId: chatPartnerId, storyId: data.storyId } }));
+                }
+            } else if (notif.type === 'story_like' || notif.type === 'story_reaction') {
+                localStorage.setItem('dashboard_active_tab', 'home');
+                window.dispatchEvent(new CustomEvent('openStory', { detail: { ownStory: true, storyId: data.storyId } }));
             } else if (notif.type === 'like' || notif.type === 'match' || actionUrl?.includes('matches')) {
                 window.dispatchEvent(new CustomEvent('changeTab', { detail: { tab: 'matches' } }));
             } else if (data.profileId) {
@@ -184,6 +193,8 @@ export default function NotificationDropdown() {
             router.push(actionUrl);
         } else if (notif.type === 'request') {
             router.push('/dashboard?tab=requests');
+        } else if (notif.type === 'story' || notif.type === 'story_like' || notif.type === 'story_reaction') {
+            router.push('/dashboard?tab=home');
         } else if (notif.type === 'like' || notif.type === 'match') {
             router.push('/dashboard?tab=matches');
         } else if (notif.type === 'direct_message' || notif.type === 'story_reply') {

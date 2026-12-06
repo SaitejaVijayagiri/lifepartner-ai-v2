@@ -45,29 +45,37 @@ export function useVisualViewport(): VisualViewportState {
         };
 
         const updateViewport = () => {
-            const isMobileScreen = window.innerWidth < 768;
+            const isCoarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+            const isTouchDevice = isCoarsePointer || (navigator.maxTouchPoints || 0) > 0;
+            const isMobileScreen = window.innerWidth < 768 || (isTouchDevice && (window.innerWidth <= 1024 || window.innerHeight <= 600));
             const vv = window.visualViewport;
             const isInputActive = checkInputActive();
 
             if (isMobileScreen) {
-                const currentHeight = vv ? Math.round(vv.height) : window.innerHeight;
-                const currentTop = vv ? Math.round(vv.offsetTop || 0) : 0;
+                const rawVvHeight = vv ? Math.round(vv.height) : window.innerHeight;
+                const currentTop = vv ? Math.max(0, Math.round(vv.offsetTop || 0)) : 0;
+                const nativeIme = Number((window as any).__NATIVE_IME_HEIGHT__ || 0);
 
-                // When keyboard is closed (no input active), calibrate the unconstrained screen baseline height
-                if (!isInputActive) {
-                    baseHeightRef.current = Math.max(baseHeightRef.current, currentHeight, window.innerHeight);
+                // When keyboard is closed (no input active and no native IME), calibrate baseline screen height
+                if (!isInputActive && nativeIme === 0) {
+                    baseHeightRef.current = Math.max(baseHeightRef.current, rawVvHeight, window.innerHeight);
                 } else if (baseHeightRef.current === 0) {
                     baseHeightRef.current = Math.max(window.screen.height, window.innerHeight);
                 }
+
+                // If running inside a native WebView where OS hasn't resized viewport yet, subtract reported native IME height once
+                const currentHeight = (nativeIme > 40 && rawVvHeight >= baseHeightRef.current - 40)
+                    ? Math.max(220, rawVvHeight - nativeIme)
+                    : rawVvHeight;
 
                 // 1. iOS Safari: window.innerHeight stays constant while vv.height drops
                 const iosDiff = window.innerHeight - currentHeight;
                 // 2. Android: window.innerHeight drops with vv.height, so we compare against calibrated baseline
                 const androidDiff = baseHeightRef.current > 0 ? baseHeightRef.current - currentHeight : 0;
 
-                const heightDiff = Math.max(iosDiff, androidDiff);
-                // Virtual keyboard is considered open if viewport shrunk by > 100px or input is focused with > 50px reduction
-                const keyboardVisible = heightDiff > 100 || (isInputActive && heightDiff > 50);
+                const heightDiff = Math.max(iosDiff, androidDiff, nativeIme);
+                // Virtual keyboard is considered open if viewport shrunk by > 100px, native IME > 80px, or input is focused with > 50px reduction
+                const keyboardVisible = heightDiff > 100 || nativeIme > 80 || (isInputActive && heightDiff > 50);
 
                 setState({
                     isMobile: true,
@@ -95,20 +103,25 @@ export function useVisualViewport(): VisualViewportState {
             vv.addEventListener('scroll', updateViewport);
         }
         window.addEventListener('resize', updateViewport);
+        window.addEventListener('nativeKeyboardChange', updateViewport);
 
         const handleOrientationChange = () => {
             baseHeightRef.current = 0;
             setTimeout(updateViewport, 150);
+            setTimeout(updateViewport, 400);
         };
         window.addEventListener('orientationchange', handleOrientationChange);
 
         const handleFocusIn = () => {
-            setTimeout(updateViewport, 60);
-            setTimeout(updateViewport, 250);
+            setTimeout(updateViewport, 50);
+            setTimeout(updateViewport, 150);
+            setTimeout(updateViewport, 300);
+            setTimeout(updateViewport, 480);
         };
         const handleFocusOut = () => {
             setTimeout(updateViewport, 100);
             setTimeout(updateViewport, 300);
+            setTimeout(updateViewport, 480);
         };
         window.addEventListener('focusin', handleFocusIn);
         window.addEventListener('focusout', handleFocusOut);
@@ -119,6 +132,7 @@ export function useVisualViewport(): VisualViewportState {
                 vv.removeEventListener('scroll', updateViewport);
             }
             window.removeEventListener('resize', updateViewport);
+            window.removeEventListener('nativeKeyboardChange', updateViewport);
             window.removeEventListener('orientationchange', handleOrientationChange);
             window.removeEventListener('focusin', handleFocusIn);
             window.removeEventListener('focusout', handleFocusOut);

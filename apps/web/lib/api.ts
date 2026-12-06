@@ -344,9 +344,12 @@ export const api = {
             storyFeedCache = { data, timestamp: now };
             return data;
         },
+        getStoryArchive: () => fetchAPI('/profile/stories/archive'),
         likeStory: (targetUserId: string, storyId: string, liked: boolean) => fetchAPI(`/profile/stories/${targetUserId}/${storyId}/like`, { method: 'POST', body: JSON.stringify({ liked }) }),
         reactToStory: (targetUserId: string, storyId: string, emoji: string) => fetchAPI(`/profile/stories/${targetUserId}/${storyId}/react`, { method: 'POST', body: JSON.stringify({ emoji }) }),
-        toggleStoryHighlight: (storyId: string) => fetchAPI(`/profile/stories/${storyId}/highlight`, { method: 'POST' }),
+        respondToStorySticker: (targetUserId: string, storyId: string, payload: { stickerId?: string; stickerType: 'question' | 'slider'; value: string }) =>
+            fetchAPI(`/profile/stories/${targetUserId}/${storyId}/sticker-response`, { method: 'POST', body: JSON.stringify(payload) }),
+        toggleStoryHighlight: (storyId: string, title?: string) => fetchAPI(`/profile/stories/${storyId}/highlight`, { method: 'POST', body: title ? JSON.stringify({ title }) : undefined }),
         deleteStory: (storyId: string) => {
             storyFeedCache = null;
             return fetchAPI(`/profile/stories/${storyId}`, { method: 'DELETE' });

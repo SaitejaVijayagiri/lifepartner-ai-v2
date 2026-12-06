@@ -978,6 +978,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
     const typingTimeoutRef = useRef<NodeJS.Timeout>();
     const lastEmitTypingRef = useRef<number>(0);
 
+    const formRef = useRef<HTMLFormElement>(null);
     const { isMobile, isKeyboardOpen, viewportHeight, viewportTop } = useVisualViewport();
 
     // Dynamically dock chat window onto the visual viewport so the mobile virtual keyboard NEVER hides input or typed text
@@ -986,7 +987,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
         if (isMobile && viewportHeight > 0) {
             return {
                 position: 'fixed',
-                top: `${viewportTop}px`,
+                top: `${Math.max(0, viewportTop)}px`,
                 left: 0,
                 right: 0,
                 height: `${viewportHeight}px`,
@@ -1001,10 +1002,17 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
     // Prevent background page bouncing/scrolling behind mobile chat modal
     useEffect(() => {
         if (typeof window === 'undefined' || !isMobile || isCallMode) return;
-        const originalOverflow = document.body.style.overflow;
+        const originalHtmlOverflow = document.documentElement.style.overflow;
+        const originalBodyOverflow = document.body.style.overflow;
+        const originalOverscroll = document.body.style.overscrollBehavior;
+        document.documentElement.style.overflow = 'hidden';
         document.body.style.overflow = 'hidden';
+        document.body.style.overscrollBehavior = 'none';
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
         return () => {
-            document.body.style.overflow = originalOverflow;
+            document.documentElement.style.overflow = originalHtmlOverflow;
+            document.body.style.overflow = originalBodyOverflow;
+            document.body.style.overscrollBehavior = originalOverscroll;
         };
     }, [isMobile, isCallMode]);
 
@@ -2248,7 +2256,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
     return (
         <div 
             style={mobileViewportStyle}
-            className={className || "fixed inset-0 w-full h-[100dvh] md:inset-auto md:h-[600px] md:w-[400px] md:bottom-4 md:right-4 bg-white dark:bg-gray-900 md:rounded-3xl rounded-none shadow-2xl flex flex-col border border-gray-100 dark:border-gray-800 overflow-hidden z-[2000] animate-in fade-in zoom-in-95 duration-200"}
+            className={className || "fixed inset-0 w-full h-[100dvh] md:inset-auto md:h-[600px] md:w-[400px] md:bottom-4 md:right-4 bg-white dark:bg-gray-900 md:rounded-3xl rounded-none shadow-2xl flex flex-col border border-gray-100 dark:border-gray-800 overflow-hidden z-[2000] md:animate-in md:fade-in md:zoom-in-95 md:duration-200"}
         >
             <style>{`
                 @keyframes wiggle {
@@ -2581,7 +2589,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         value={chatSearchQuery}
                         onChange={(e) => setChatSearchQuery(e.target.value)}
                         placeholder="Search conversation..."
-                        className="flex-1 bg-white dark:bg-gray-900 text-xs px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                        className="flex-1 bg-white dark:bg-gray-900 text-base sm:text-xs px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     />
                     {chatSearchQuery && (
                         <span className="text-[10px] text-gray-400 font-bold shrink-0">
@@ -2623,8 +2631,8 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
             )}
 
             {/* Messages - Premium Design */}
-            <div className={`flex-1 overflow-y-auto overflow-x-hidden p-4 space-y-3 transition-colors duration-300 ${
-                isKeyboardOpen ? 'pb-3' : 'pb-8 sm:pb-12'
+            <div className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 space-y-3 transition-colors duration-300 ${
+                isKeyboardOpen ? 'pb-3' : 'pb-6 sm:pb-12'
             } ${isIncognito ? 'bg-slate-950 text-purple-100' : 'bg-gradient-to-b from-slate-50 to-gray-50 dark:from-gray-950 dark:to-gray-900'}`} ref={scrollRef}>
                 {loadingHistory && messages.length === 0 && (
                     <div className="flex flex-col items-center justify-center py-20 space-y-3">
@@ -3494,7 +3502,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
 
             {/* AI Icebreaker Suggestions (Shown only when explicitly requested in ongoing chat via attachment menu) */}
             {messages.length > 0 && aiSuggestions.length > 0 && (
-                <div className="p-3 bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-900/40 dark:to-purple-900/40 border-t border-indigo-100 dark:border-indigo-900 animate-in slide-in-from-bottom duration-300">
+                <div className="shrink-0 max-h-[28vh] overflow-y-auto p-3 bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-900/40 dark:to-purple-900/40 border-t border-indigo-100 dark:border-indigo-900 animate-in slide-in-from-bottom duration-300">
                     <div className="flex items-center justify-between mb-2">
                         <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
                             <Sparkles size={14} className="text-purple-500" />
@@ -3540,7 +3548,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
 
             {/* Reply Preview Bar */}
             {replyTo && (
-                <div className="flex items-center justify-between gap-2 w-full px-4 py-2 bg-indigo-50 dark:bg-indigo-900/30 border-t border-indigo-100 dark:border-indigo-800 animate-in fade-in duration-150">
+                <div className="shrink-0 flex items-center justify-between gap-2 w-full px-4 py-2 bg-indigo-50 dark:bg-indigo-900/30 border-t border-indigo-100 dark:border-indigo-800 animate-in fade-in duration-150">
                     <div className="flex-1 min-w-0 border-l-4 border-indigo-500 pl-2">
                         <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400 truncate">{replyTo.senderName}</p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
@@ -3555,7 +3563,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
 
             {/* Staged Attachment Preview Bar */}
             {stagedPreviewUrl && stagedFile && (
-                <div className="flex items-center justify-between gap-3 w-full px-4 py-3 bg-indigo-50/80 dark:bg-indigo-900/20 border-t border-indigo-100 dark:border-indigo-800 animate-in slide-in-from-bottom duration-200">
+                <div className="shrink-0 flex items-center justify-between gap-3 w-full px-4 py-3 bg-indigo-50/80 dark:bg-indigo-900/20 border-t border-indigo-100 dark:border-indigo-800 animate-in slide-in-from-bottom duration-200">
                     <div className="flex items-center gap-3 flex-1 min-w-0">
                         {/* Rounded Visual Thumbnail */}
                         <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-black/10 border border-black/10 shrink-0 shadow-inner flex items-center justify-center">
@@ -3616,7 +3624,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
 
             {/* Upload Progress Bar */}
             {uploadProgress !== null && (
-                <div className="px-4 py-2 bg-indigo-50/50 dark:bg-indigo-950/20 border-t border-indigo-100 dark:border-indigo-900 flex items-center justify-between gap-3 animate-in fade-in duration-200">
+                <div className="shrink-0 px-4 py-2 bg-indigo-50/50 dark:bg-indigo-950/20 border-t border-indigo-100 dark:border-indigo-900 flex items-center justify-between gap-3 animate-in fade-in duration-200">
                     <div className="flex items-center gap-2 text-xs font-bold text-indigo-600 dark:text-indigo-400">
                         <span className="relative flex h-2 w-2">
                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
@@ -3638,12 +3646,13 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
 
             {/* Premium Message Input */}
             <form
+                ref={formRef}
                 onSubmit={e => {
                     e.preventDefault();
                     if (isUploadingMedia || isSendingMediaRef.current) return;
                     handleSend(e);
                 }}
-                className={`p-2 sm:p-4 border-t border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 flex gap-1.5 sm:gap-2 items-center relative transition-all duration-150 ${
+                className={`shrink-0 z-20 p-2 sm:p-4 border-t border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 flex gap-1.5 sm:gap-2 items-center relative transition-all duration-150 ${
                     isKeyboardOpen ? 'pb-2 sm:pb-3' : 'pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-[max(1rem,env(safe-area-inset-bottom))]'
                 }`}
             >
@@ -3822,16 +3831,19 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                     enterKeyHint="send"
                     autoComplete="off"
                     onFocus={() => {
-                        setTimeout(() => {
-                            if (scrollRef.current) {
-                                scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-                            }
-                        }, 80);
-                        setTimeout(() => {
-                            if (scrollRef.current) {
-                                scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-                            }
-                        }, 300);
+                        if (typeof window !== 'undefined' && isMobile) {
+                            window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+                            document.documentElement.scrollTop = 0;
+                            document.body.scrollTop = 0;
+                        }
+                        [60, 200, 420].forEach((delay) => {
+                            setTimeout(() => {
+                                if (scrollRef.current) {
+                                    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+                                }
+                                formRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                            }, delay);
+                        });
                     }}
                     placeholder={isIncognito ? "⏳ Type a message (disappears in 24 hours)..." : (replyTo ? `Reply to ${replyTo.senderName}...` : "Type...")}
                     className={`flex-1 rounded-full sm:rounded-2xl px-3 py-2 sm:px-5 sm:py-3 text-base sm:text-sm min-w-0 focus:outline-none transition-all ${

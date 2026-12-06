@@ -4,7 +4,7 @@ import { formatLocationString, getProfilePhotoUrl, isPlaceholderPhoto, hasUserUp
 
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import { Play, Edit, Shield, X, Coins, Star, Trash2, Share2, Copy, Check } from 'lucide-react';
+import { Play, Edit, Shield, X, Coins, Star, Trash2, Share2, Copy, Check, Archive, Clock } from 'lucide-react';
 import RequestVerificationButton from '@/components/RequestVerificationButton';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -26,6 +26,66 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
     const [localStories, setLocalStories] = useState<any[]>(profile.stories || []);
     const [activeHighlightSet, setActiveHighlightSet] = useState<any>(null);
     const [copiedId, setCopiedId] = useState(false);
+    const [showStoryArchive, setShowStoryArchive] = useState(false);
+    const [archiveStories, setArchiveStories] = useState<any[]>([]);
+    const [loadingArchive, setLoadingArchive] = useState(false);
+    const [archivingId, setArchivingId] = useState<string | null>(null);
+
+    const handleToggleStoryArchive = async () => {
+        if (showStoryArchive) {
+            setShowStoryArchive(false);
+            return;
+        }
+        setShowStoryArchive(true);
+        setLoadingArchive(true);
+        try {
+            const res = await api.profile.getStoryArchive();
+            setArchiveStories(Array.isArray(res?.archive) ? res.archive : []);
+        } catch {
+            toast.error('Failed to load story archive');
+        } finally {
+            setLoadingArchive(false);
+        }
+    };
+
+    const handlePinArchiveStory = async (st: any) => {
+        if (!st?.id || archivingId) return;
+        const alreadyPinned = localStories.some((s: any) => String(s.id) === String(st.id) && (s.isHighlight || s.is_highlight));
+        let title: string | undefined;
+        if (!alreadyPinned && typeof window !== 'undefined') {
+            const input = window.prompt('Name this highlight (optional):', st.highlightTitle || '');
+            if (input === null) return;
+            title = input.trim() || undefined;
+        }
+        setArchivingId(String(st.id));
+        try {
+            const res = await api.profile.toggleStoryHighlight(st.id, title);
+            if (res?.success) {
+                const pinned = Boolean(res.isHighlight);
+                const resolvedTitle = res.highlightTitle ?? title ?? st.highlightTitle;
+                setArchiveStories(prev => prev.map(item =>
+                    String(item.id) === String(st.id)
+                        ? { ...item, isHighlight: pinned, is_highlight: pinned, highlightTitle: resolvedTitle }
+                        : item
+                ));
+                setLocalStories(prev => {
+                    const exists = prev.some((s: any) => String(s.id) === String(st.id));
+                    if (exists) {
+                        return prev.map((s: any) => String(s.id) === String(st.id)
+                            ? { ...s, isHighlight: pinned, is_highlight: pinned, ...(resolvedTitle !== undefined ? { highlightTitle: resolvedTitle } : {}) }
+                            : s
+                        );
+                    }
+                    return pinned ? [{ ...st, isHighlight: true, is_highlight: true, highlightTitle: resolvedTitle }, ...prev] : prev;
+                });
+                toast.success(pinned ? 'Pinned to Highlights!' : 'Removed from Highlights');
+            }
+        } catch {
+            toast.error('Failed to update highlight');
+        } finally {
+            setArchivingId(null);
+        }
+    };
 
     const displayProfileId = profile.profile_id || profile.profileId || (profile.referral_code ? `LP-${String(profile.referral_code).toUpperCase()}` : (profile.id ? `LP-${String(profile.id).slice(0, 8).toUpperCase()}` : ''));
     const displayHandle = profile.handle || (profile.name ? `@${String(profile.name).toLowerCase().replace(/[^a-z0-9]/g, '')}` : '');
@@ -391,11 +451,24 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
 
                             {/* Story Highlights Reel */}
                             <div className="p-5 rounded-2xl bg-purple-50/60 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40 space-y-4">
-                                <div className="flex items-center justify-between">
+                                <div className="flex items-center justify-between gap-2">
                                     <h4 className="text-xs font-extrabold text-purple-900 dark:text-purple-200 uppercase tracking-wider flex items-center gap-1.5">
                                         <span>⭐</span> My Profile Highlights Reel
                                     </h4>
-                                    <span className="text-[10px] text-purple-600 dark:text-purple-400 font-bold">Saved Moments</span>
+                                    <button
+                                        type="button"
+                                        onClick={handleToggleStoryArchive}
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
+                                            showStoryArchive
+                                                ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
+                                                : 'bg-white/80 dark:bg-gray-800/80 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-700 hover:bg-purple-100'
+                                        }`}
+                                    >
+                                        <Archive size={12} />
+                                        <span>
+                                            Archive{profile.storyArchiveCount ? ` (${profile.storyArchiveCount})` : archiveStories.length > 0 ? ` (${archiveStories.length})` : ''}
+                                        </span>
+                                    </button>
                                 </div>
 
                                 {(() => {
@@ -496,13 +569,66 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                                                         </div>
                                                     </div>
                                                     <span className="text-[11px] font-bold text-gray-700 dark:text-gray-300 truncate max-w-[64px] sm:max-w-[76px] text-center tracking-tight text-[10px] sm:text-[11px]">
-                                                        {hStory.caption || hStory.title || `Moment ${idx + 1}`}
+                                                        {hStory.highlightTitle || hStory.caption || hStory.title || `Moment ${idx + 1}`}
                                                     </span>
                                                 </div>
                                             ))}
                                         </div>
                                     );
                                 })()}
+
+                                {showStoryArchive && (
+                                    <div className="pt-3 border-t border-purple-200/70 dark:border-purple-800/60 space-y-3 animate-in fade-in duration-200">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-bold text-purple-900 dark:text-purple-200 flex items-center gap-1.5">
+                                                <Clock size={13} /> Past Story Archive
+                                            </span>
+                                            <span className="text-[10px] text-gray-500 dark:text-gray-400">Pin any archived moment to Highlights</span>
+                                        </div>
+                                        {loadingArchive ? (
+                                            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                                                {[1, 2, 3].map(n => (
+                                                    <div key={n} className="aspect-[9/14] rounded-xl bg-purple-200/40 dark:bg-purple-900/30 animate-pulse" />
+                                                ))}
+                                            </div>
+                                        ) : archiveStories.length === 0 ? (
+                                            <p className="text-xs text-gray-500 dark:text-gray-400 py-3 text-center">
+                                                No archived stories yet. Past 24h stories will appear here automatically.
+                                            </p>
+                                        ) : (
+                                            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                                                {archiveStories.map((st: any) => {
+                                                    const isPinned = Boolean(st.isHighlight || st.is_highlight || localStories.some((ls: any) => String(ls.id) === String(st.id) && (ls.isHighlight || ls.is_highlight)));
+                                                    return (
+                                                        <div key={st.id} className="relative aspect-[9/14] rounded-xl overflow-hidden bg-black group border border-purple-200/60 dark:border-purple-800/60 shadow-sm">
+                                                            {st.type === 'video' ? (
+                                                                <video src={st.url} className="w-full h-full object-cover" muted playsInline />
+                                                            ) : (
+                                                                <img src={st.url} alt="Archived story" className="w-full h-full object-cover" loading="lazy" />
+                                                            )}
+                                                            <div className="absolute inset-x-0 bottom-0 p-1.5 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex items-center justify-between gap-1">
+                                                                <span className="text-[9px] text-white/80 font-medium truncate">
+                                                                    {st.createdAt ? new Date(st.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) : 'Past'}
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={archivingId === String(st.id)}
+                                                                    onClick={() => handlePinArchiveStory(st)}
+                                                                    className={`p-1 rounded-full text-white transition-colors cursor-pointer ${
+                                                                        isPinned ? 'bg-amber-500' : 'bg-white/25 hover:bg-amber-500'
+                                                                    }`}
+                                                                    title={isPinned ? 'Pinned to Highlights' : 'Pin to Highlights'}
+                                                                >
+                                                                    <Star size={11} fill={isPinned ? 'currentColor' : 'none'} />
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
                             </div>
                         </div>
                     )}
@@ -722,9 +848,11 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                         profile.stories = remaining;
                         toast.success("Story deleted!");
                     }}
-                    onHighlightToggle={async (storyId, isHighlight) => {
+                    onHighlightToggle={async (storyId, isHighlight, highlightTitle) => {
                         const updated = localStories.map((s: any) =>
-                            String(s.id) === String(storyId) ? { ...s, isHighlight, is_highlight: isHighlight } : s
+                            String(s.id) === String(storyId)
+                                ? { ...s, isHighlight, is_highlight: isHighlight, ...(highlightTitle !== undefined ? { highlightTitle } : {}) }
+                                : s
                         );
                         setLocalStories(updated);
                         profile.stories = updated;

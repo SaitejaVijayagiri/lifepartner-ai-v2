@@ -31,7 +31,13 @@ interface HomeTabProps {
     onSelectProfile: (profile: any) => void;
     onSelectKundli: (kundli: any) => void;
     onJoinLiveRoom: (event?: any) => void;
-    onOpenStory: (storySet: { user: any; stories: any[] }) => void;
+    onOpenStory: (storySet: {
+        user: any;
+        stories: any[];
+        initialIndex?: number;
+        userQueue?: { user: any; stories: any[]; initialIndex?: number }[];
+        initialQueueIndex?: number;
+    }) => void;
     loading?: boolean;
 }
 
@@ -139,6 +145,7 @@ export default function HomeTab({
                 currentUser={currentUser}
                 setCurrentUser={setCurrentUser}
                 onOpenStory={onOpenStory}
+                onOpenInstantSnap={() => setShowInstantCamera(true)}
             />
             <InstantsBar />
 

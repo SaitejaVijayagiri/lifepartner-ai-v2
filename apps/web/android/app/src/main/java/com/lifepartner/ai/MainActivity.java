@@ -32,7 +32,10 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
@@ -200,6 +203,39 @@ public class MainActivity extends BridgeActivity {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
         }
         WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+
+        final View rootContent = findViewById(android.R.id.content);
+        if (rootContent != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(rootContent, (v, insets) -> {
+                Insets imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime());
+                View decor = getWindow().getDecorView();
+                int[] contentLoc = new int[2];
+                int[] decorLoc = new int[2];
+                v.getLocationOnScreen(contentLoc);
+                decor.getLocationOnScreen(decorLoc);
+                int outerBottom = contentLoc[1] + v.getHeight();
+                int kbTop = (decorLoc[1] + decor.getHeight()) - imeInsets.bottom;
+                int neededBottomPad = (v.getHeight() > 0 && imeInsets.bottom > 0)
+                    ? Math.max(0, outerBottom - kbTop)
+                    : 0;
+                if (v.getPaddingBottom() != neededBottomPad) {
+                    v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), neededBottomPad);
+                }
+                try {
+                    if (getBridge() != null && getBridge().getWebView() != null) {
+                        final WebView webView = getBridge().getWebView();
+                        float density = Math.max(1f, getResources().getDisplayMetrics().density);
+                        int cssImeHeight = Math.round(imeInsets.bottom / density);
+                        final String js = "window.__NATIVE_IME_HEIGHT__=" + cssImeHeight
+                            + ";window.dispatchEvent(new CustomEvent('nativeKeyboardChange',{detail:{height:" + cssImeHeight + "}}));";
+                        webView.post(() -> webView.evaluateJavascript(js, null));
+                    }
+                } catch (Exception ignored) {}
+                return insets;
+            });
+            ViewCompat.requestApplyInsets(rootContent);
+        }
 
         // 0. Ensure Android Notification Channels exist on OS before any push notification arrives
         createNotificationChannels();

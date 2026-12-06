@@ -483,7 +483,7 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
                                             </div>
                                         </div>
                                         <span className="text-[11px] font-bold text-gray-700 dark:text-gray-300 truncate max-w-[64px]">
-                                            Highlight {idx + 1}
+                                            {hStory.highlightTitle || hStory.caption || hStory.title || `Highlight ${idx + 1}`}
                                         </span>
                                     </div>
                                 ))}
@@ -624,7 +624,7 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
                                                     )}
                                                 </div>
                                                 <span className="text-xs font-bold text-gray-800 dark:text-gray-200 truncate max-w-[80px]">
-                                                    Highlight {idx + 1}
+                                                    {hStory.highlightTitle || hStory.caption || hStory.title || `Highlight ${idx + 1}`}
                                                 </span>
                                             </div>
                                         ))}
@@ -848,18 +848,22 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
                         });
                         toast.success("Story deleted!");
                     }}
-                    onHighlightToggle={(storyId, isHighlight) => {
+                    onHighlightToggle={(storyId, isHighlight, highlightTitle) => {
                         setProfile((prev: any) => {
                             if (!prev || !prev.stories) return prev;
                             const updatedStories = prev.stories.map((s: any) => 
-                                String(s.id) === String(storyId) ? { ...s, isHighlight } : s
+                                String(s.id) === String(storyId)
+                                    ? { ...s, isHighlight, is_highlight: isHighlight, ...(highlightTitle !== undefined ? { highlightTitle } : {}) }
+                                    : s
                             );
                             return { ...prev, stories: updatedStories };
                         });
                         setActiveHighlightSet((prev: any) => {
                             if (!prev || !prev.stories) return prev;
                             const updatedStories = prev.stories.map((s: any) => 
-                                String(s.id) === String(storyId) ? { ...s, isHighlight } : s
+                                String(s.id) === String(storyId)
+                                    ? { ...s, isHighlight, is_highlight: isHighlight, ...(highlightTitle !== undefined ? { highlightTitle } : {}) }
+                                    : s
                             );
                             return { ...prev, stories: updatedStories };
                         });

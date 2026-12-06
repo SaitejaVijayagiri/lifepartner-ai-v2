@@ -257,7 +257,7 @@ export default function FloatingLoveGuru() {
             </div>
 
             {/* Chat Body */}
-            <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4 bg-gray-50/50 dark:bg-gray-950/50">
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-4 bg-gray-50/50 dark:bg-gray-950/50">
                 {messages.map((msg, i) => (
                     <div key={i} className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
                         <div className={`max-w-[90%] sm:max-w-[85%] rounded-2xl p-3 sm:p-3.5 text-sm shadow-sm whitespace-pre-line leading-relaxed ${
@@ -361,38 +361,53 @@ export default function FloatingLoveGuru() {
             </div>
 
             {/* Quick Action Suggestion Chips */}
-            <div className="px-3 py-2 bg-gray-100/80 dark:bg-gray-900 border-t border-gray-200/50 dark:border-gray-800 flex gap-1.5 overflow-x-auto scrollbar-none shrink-0">
-                <button
-                    onClick={() => handleSend("🎯 Find my most compatible matches based on my bio-data")}
-                    disabled={loading}
-                    className="whitespace-nowrap px-3 py-1 bg-white dark:bg-gray-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 rounded-full text-[11px] font-extrabold transition-all shrink-0 cursor-pointer shadow-xs"
-                >
-                    🎯 Find My Best Match
-                </button>
-                <button
-                    onClick={() => handleSend("💖 Analyze my profile bio and tell me how to improve my match rate")}
-                    disabled={loading}
-                    className="whitespace-nowrap px-3 py-1 bg-white dark:bg-gray-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-purple-600 dark:text-purple-300 border border-purple-200 dark:border-purple-900/50 rounded-full text-[11px] font-extrabold transition-all shrink-0 cursor-pointer shadow-xs"
-                >
-                    💖 Profile Bio Analysis
-                </button>
-                <button
-                    onClick={() => handleSend("💬 Give me 3 creative first message icebreakers for a new match")}
-                    disabled={loading}
-                    className="whitespace-nowrap px-3 py-1 bg-white dark:bg-gray-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900/50 rounded-full text-[11px] font-extrabold transition-all shrink-0 cursor-pointer shadow-xs"
-                >
-                    💬 Icebreaker Idea
-                </button>
-            </div>
+            {!(isViewportMobile && isKeyboardOpen) && (
+                <div className="px-3 py-2 bg-gray-100/80 dark:bg-gray-900 border-t border-gray-200/50 dark:border-gray-800 flex gap-1.5 overflow-x-auto scrollbar-none shrink-0">
+                    <button
+                        onClick={() => handleSend("🎯 Find my most compatible matches based on my bio-data")}
+                        disabled={loading}
+                        className="whitespace-nowrap px-3 py-1 bg-white dark:bg-gray-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 rounded-full text-[11px] font-extrabold transition-all shrink-0 cursor-pointer shadow-xs"
+                    >
+                        🎯 Find My Best Match
+                    </button>
+                    <button
+                        onClick={() => handleSend("💖 Analyze my profile bio and tell me how to improve my match rate")}
+                        disabled={loading}
+                        className="whitespace-nowrap px-3 py-1 bg-white dark:bg-gray-800 hover:bg-purple-50 dark:hover:bg-purple-950/40 text-purple-600 dark:text-purple-300 border border-purple-200 dark:border-purple-900/50 rounded-full text-[11px] font-extrabold transition-all shrink-0 cursor-pointer shadow-xs"
+                    >
+                        💖 Profile Bio Analysis
+                    </button>
+                    <button
+                        onClick={() => handleSend("💬 Give me 3 creative first message icebreakers for a new match")}
+                        disabled={loading}
+                        className="whitespace-nowrap px-3 py-1 bg-white dark:bg-gray-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900/50 rounded-full text-[11px] font-extrabold transition-all shrink-0 cursor-pointer shadow-xs"
+                    >
+                        💬 Icebreaker Idea
+                    </button>
+                </div>
+            )}
 
             {/* Input Form */}
-            <form onSubmit={(e) => { e.preventDefault(); handleSend(); }} className="px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] lg:pb-3 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex gap-2 flex-shrink-0">
+            <form onSubmit={(e) => { e.preventDefault(); handleSend(); }} className={`px-3 pt-2.5 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex gap-2 flex-shrink-0 z-20 ${isKeyboardOpen ? 'pb-2.5' : 'pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] lg:pb-3'}`}>
                 <input
                     type="text"
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
+                    enterKeyHint="send"
+                    onFocus={(e) => {
+                        if (typeof window !== 'undefined' && isViewportMobile) {
+                            window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+                        }
+                        const formEl = e.currentTarget.closest('form');
+                        [80, 260, 450].forEach((d) => {
+                            setTimeout(() => {
+                                endOfMessagesRef.current?.scrollIntoView({ behavior: 'auto' });
+                                formEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                            }, d);
+                        });
+                    }}
                     placeholder="Ask about matches, profiles, dating..."
-                    className="flex-1 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-full px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 dark:focus:ring-rose-800 transition-all placeholder:text-gray-400"
+                    className="flex-1 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-full px-4 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 dark:focus:ring-rose-800 transition-all placeholder:text-gray-400"
                     disabled={loading}
                 />
                 <button
@@ -444,7 +459,7 @@ export default function FloatingLoveGuru() {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: '100%' }}
                         transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-                        style={isViewportMobile && isKeyboardOpen && viewportHeight ? { top: viewportTop, height: viewportHeight, bottom: 'auto' } : undefined}
+                        style={isViewportMobile && viewportHeight > 0 ? { top: Math.max(0, viewportTop), height: viewportHeight, maxHeight: viewportHeight, bottom: 'auto' } : undefined}
                         className="lg:hidden fixed inset-0 h-[100dvh] z-[2100]"
                     >
                         {chatPanel('h-full')}

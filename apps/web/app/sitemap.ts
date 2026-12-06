@@ -15,6 +15,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // Core high-trust matrimony, women-first, search-intent pillar, and regional landing pages
     const routes = [
         '',
+        '/free-matrimony',
+        '/kundli-matching',
         '/india',
         '/for-women',
         '/ai-matchmaking-platform',
@@ -31,6 +33,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         '/dating',
         '/dating/location',
         '/dating/intent',
+        '/international-men',
+        '/korean-dating',
+        '/german-dating',
+        '/download',
         '/japan',
         '/korea',
         '/singapore',
@@ -65,7 +71,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         lastModified: new Date(),
         changeFrequency: 'weekly' as const,
         priority: route === '' ? 1.0
+            : route === '/free-matrimony' ? 0.98
             : [
+                '/kundli-matching',
                 '/for-women',
                 '/ai-matchmaking-platform',
                 '/find-a-life-partner-online',

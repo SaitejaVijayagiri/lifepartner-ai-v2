@@ -35,10 +35,10 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
 export const TRANSLATIONS: Record<LanguageCode, Record<string, string>> = {
   en: {
     heroDatingPill: 'Intentional Dating Mode',
-    heroMatrimonyPill: 'Serious Matrimony Mode',
-    heroTitlePrefix: 'Find Your Life Partner.',
-    heroTitleGradient: 'Built on Safety & Trust.',
-    heroSub: 'Privacy-first India & NRI matrimony without telemarketer calls or pay-to-reply tricks. Keep photos blurred until accepted, verify profiles by live selfie, and chat free with mutual matches.',
+    heroMatrimonyPill: 'Free Matrimony Mode',
+    heroTitlePrefix: '#1 Privacy-First',
+    heroTitleGradient: 'Free Matrimony.',
+    heroSub: 'India & global NRI free matrimony with zero telemarketer calls or pay-to-reply walls. Keep photos blurred until accepted, check 36-Guna Kundali free, verify profiles by live selfie, and chat free with mutual matches.',
     quickSearchTitle: 'Quick Match Search',
     iAmA: 'I am a',
     lookingFor: 'Looking for',

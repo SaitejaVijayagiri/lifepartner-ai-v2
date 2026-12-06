@@ -2,12 +2,14 @@ import { Metadata } from 'next';
 import { headers } from 'next/headers';
 import LandingPageClient from '@/components/LandingPageClient';
 import NativeAppGate from '@/components/NativeAppGate';
+import { HOME_FAQS } from '@/lib/homeSeoData';
 
 // 1. GENERATE METADATA FOR GLOBAL BROWSER RANKINGS (Server Side)
 export const metadata: Metadata = {
-  title: 'LifePartner AI | Privacy-First Free Matrimony & Women-Safe Matchmaking',
-  description: "Privacy-first AI matrimony and serious matchmaking built for women and families in India & NRI hubs worldwide. Control blurred photos until accepted, verify profiles with live selfies, stop telemarketer spam, and chat free with mutual matches.",
+  title: 'LifePartner AI | #1 Free Matrimony App & Privacy-First Matchmaking',
+  description: "#1 free matrimony app and serious matchmaking built for women and families in India & NRI hubs worldwide. Control blurred photos until accepted, verify profiles with live selfies, stop telemarketer spam, check 36-Guna Kundali free, and chat free with mutual matches.",
   keywords: [
+    "Free Matrimony", "#1 Free Matrimony App", "Free Matrimony Website India",
     "Privacy-First Matrimony", "Safe Matrimony App for Women", "Zero Telemarketer Matrimony",
     "Free Mutual Match Matrimony", "NRI Matrimony India USA UK Canada Australia UAE",
     "Selfie Verified Matrimony Profiles", "Family-Safe Biodata Link", "Blur Photo Matrimony",
@@ -116,22 +118,39 @@ export default async function LandingPage({
     "@context": "https://schema.org",
     "@type": "WebSite",
     "name": "LifePartner AI",
-    "alternateName": ["LifePartner AI Matrimony", "LifePartner AI Safe Matchmaking"],
-    "url": "https://www.lifepartnerai.in"
+    "alternateName": ["LifePartner AI Free Matrimony", "LifePartner AI Safe Matchmaking"],
+    "url": "https://www.lifepartnerai.in",
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": {
+        "@type": "EntryPoint",
+        "urlTemplate": "https://www.lifepartnerai.in/matrimony?q={search_term_string}"
+      },
+      "query-input": "required name=search_term_string"
+    }
   };
 
   const jsonLdApp = {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    "name": "LifePartner AI",
+    "name": "LifePartner AI Free Matrimony",
     "url": "https://www.lifepartnerai.in",
-    "applicationCategory": "SocialNetworkingApplication",
-    "operatingSystem": "Web, Android",
+    "downloadUrl": "https://www.lifepartnerai.in/download",
+    "applicationCategory": "LifestyleApplication",
+    "operatingSystem": "Web, Android, iOS",
+    "featureList": [
+      "100% Free Mutual-Match Matrimony Chat",
+      "Blurred-Photo Privacy Lock Until Accepted",
+      "Free 36-Guna Vedic Kundali Matching",
+      "Read-Only Family Biodata Links",
+      "Zero Telemarketer Sales Calls Guarantee",
+      "Lifetime Free Queen VIP for Women"
+    ],
     "offers": {
       "@type": "Offer",
       "price": "0",
       "priceCurrency": "INR",
-      "description": "Free registration, free mutual-match chat, and Women-First safety protections."
+      "description": "Free registration, free mutual-match chat, free Kundali matching, and Women-First safety protections."
     }
   };
 
@@ -221,56 +240,14 @@ export default async function LandingPage({
   const jsonLdFaq = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    "mainEntity": [
-      {
-        "@type": "Question",
-        "name": "Does LifePartner AI allow free chat for matrimony without forced paywalls?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Yes. Mutual matches can message and call inside the app for free without paying subscription unlock fees or exposing their private phone numbers."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "How is LifePartner AI different from traditional matrimony websites?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "We never sell user phone numbers to telemarketer call centers, clearly separate basic email confirmation from live selfie verification, let women keep photos blurred until accepted, and offer read-only family biodata links."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "How does LifePartner AI protect women's privacy and block scams?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Every profile has masked contact info, optional blurred photos, an AI Anti-Creep & Anti-Scam Shield that flags and masks harassment or financial requests, repeat-reporter auto-quarantine, and live selfie verification requirements for unlimited Women VIP messaging."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Can NRI singles in the USA, UK, Canada, UAE, and Australia use LifePartner AI?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Yes. LifePartner AI supports NRI and global matchmaking across 190+ countries including USA, UK, Canada, Australia, UAE, and Singapore with natural-language partner search."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "How does AI Compatibility and Vedic Kundali matching work?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Our AI evaluates shared values, lifestyle, profession, education, and optional 36-Guna Vedic compatibility to highlight serious long-term matches."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Does LifePartner AI support Indian and global languages?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Yes. The interface supports Hindi, Telugu, Tamil, English, and major international languages for families and global NRI users."
-        }
+    "mainEntity": HOME_FAQS.map((faq) => ({
+      "@type": "Question",
+      "name": faq.question,
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": faq.answer
       }
-    ]
+    }))
   };
 
   return (

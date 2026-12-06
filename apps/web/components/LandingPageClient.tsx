@@ -20,6 +20,7 @@ import { detectVisitorGeo, VisitorGeo } from '@/lib/geoDetect';
 import { isNativePlatform, Notifications, startGoogleOAuthFlow } from '@/lib/notifications';
 import NativeAppGate from '@/components/NativeAppGate';
 import { growthTracker } from '@/lib/growthTracker';
+import { HOME_FAQS, MATRIMONY_COMPARISON_ROWS } from '@/lib/homeSeoData';
 
 const AnimatedSearchSection = dynamic(() => import('@/components/AnimatedSearchSection'), { ssr: true });
 const FeatureShowcaseSection = dynamic(() => import('@/components/FeatureShowcaseSection'), { ssr: true });
@@ -1434,6 +1435,127 @@ export default function LandingPageClient() {
           <div className="mt-10 text-center text-xs text-gray-500 dark:text-gray-400 flex items-center justify-center gap-2">
             <ShieldCheck size={16} className="text-emerald-500" />
             <span>Signed Android Release v1.1.0 • Full feature parity on lifepartnerai.in Web App</span>
+          </div>
+        </div>
+      </section>
+
+      {/* --- WHY #1 FREE MATRIMONY: COMPARISON + VISIBLE FAQ + DIRECTORY --- */}
+      <section className="py-20 px-4 bg-white dark:bg-gray-950 border-t border-gray-100 dark:border-gray-900">
+        <div className="max-w-6xl mx-auto space-y-16">
+          {/* Free Matrimony Comparison Table */}
+          <div className="rounded-3xl bg-slate-50 dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-6 sm:p-10 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+              <div>
+                <span className="inline-block py-1 px-3 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold uppercase tracking-wider mb-3">
+                  Why Singles Switch
+                </span>
+                <h2 className="text-2xl sm:text-4xl font-heading font-black text-gray-900 dark:text-white">
+                  LifePartner AI vs. Paid Matrimony Sites
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href="/free-matrimony"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors"
+                >
+                  <span>Full Free Matrimony Guide</span>
+                  <ArrowRight size={14} />
+                </Link>
+                <Link
+                  href="/kundli-matching"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white dark:bg-gray-800 border border-slate-200 dark:border-gray-700 text-slate-800 dark:text-slate-200 text-xs font-bold hover:border-indigo-400 transition-colors"
+                >
+                  <span>Free 36-Guna Kundali</span>
+                  <ArrowRight size={14} />
+                </Link>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-gray-800 text-xs uppercase tracking-wider text-slate-500">
+                    <th className="py-3 pr-4 font-bold">Matrimony Feature</th>
+                    <th className="py-3 px-4 font-extrabold text-emerald-600 dark:text-emerald-400">LifePartner AI (₹0 Free)</th>
+                    <th className="py-3 pl-4 font-bold text-slate-500">Legacy Paid Portals</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/70 dark:divide-gray-800">
+                  {MATRIMONY_COMPARISON_ROWS.map((row) => (
+                    <tr key={row.feature}>
+                      <td className="py-3.5 pr-4 font-semibold text-gray-800 dark:text-gray-200">{row.feature}</td>
+                      <td className="py-3.5 px-4 font-bold text-emerald-700 dark:text-emerald-300">
+                        <span className="inline-flex items-center gap-1.5">
+                          <CheckCircle size={15} className="shrink-0" />
+                          {row.lifepartner}
+                        </span>
+                      </td>
+                      <td className="py-3.5 pl-4 text-gray-500 dark:text-gray-400">{row.traditional}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Visible FAQ Section (Synced 1:1 with JSON-LD FAQPage Schema) */}
+          <div className="max-w-4xl mx-auto">
+            <div className="text-center mb-8">
+              <span className="inline-block py-1 px-3 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold uppercase tracking-wider mb-3">
+                Frequently Asked Questions
+              </span>
+              <h2 className="text-2xl sm:text-4xl font-heading font-black text-gray-900 dark:text-white">
+                Free Matrimony &amp; Privacy Questions Answered
+              </h2>
+            </div>
+
+            <div className="space-y-3">
+              {HOME_FAQS.map((faq) => (
+                <details
+                  key={faq.question}
+                  className="group rounded-2xl bg-slate-50 dark:bg-gray-900 border border-slate-200 dark:border-gray-800 p-5 open:border-indigo-400 dark:open:border-indigo-700 transition-colors"
+                >
+                  <summary className="cursor-pointer list-none flex items-center justify-between gap-4 font-bold text-base text-gray-900 dark:text-white">
+                    <span>{faq.question}</span>
+                    <span className="text-indigo-600 dark:text-indigo-400 text-lg font-black shrink-0 group-open:rotate-45 transition-transform">+</span>
+                  </summary>
+                  <p className="mt-3 text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
+                    {faq.answer}
+                  </p>
+                </details>
+              ))}
+            </div>
+          </div>
+
+          {/* Popular Free Matrimony Links Strip */}
+          <div className="rounded-3xl bg-gradient-to-br from-indigo-50/80 via-white to-rose-50/70 dark:from-gray-900 dark:via-gray-950 dark:to-gray-900 border border-slate-200 dark:border-gray-800 p-6 sm:p-8">
+            <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 dark:text-white mb-4">
+              Explore Verified Free Matrimony Hubs
+            </h2>
+            <div className="flex flex-wrap gap-2.5 text-xs font-bold">
+              {[
+                { label: '#1 Free Matrimony App', href: '/free-matrimony' },
+                { label: 'Free 36-Guna Kundali Matching', href: '/kundli-matching' },
+                { label: 'Free Matrimony India', href: '/india' },
+                { label: 'Women Free VIP & Privacy', href: '/for-women' },
+                { label: 'Telugu Free Matrimony', href: '/matrimony/intent/telugu-matrimony-free-chat' },
+                { label: 'Tamil Free Matrimony', href: '/matrimony/intent/tamil-matrimony-free-chat' },
+                { label: 'Hindi Free Matrimony', href: '/matrimony/intent/hindi-matrimony-free-chat' },
+                { label: 'Kannada Free Matrimony', href: '/matrimony/intent/kannada-matrimony-free-chat' },
+                { label: 'NRI Free Matrimony', href: '/international-matrimony-platform' },
+                { label: 'Hyderabad Matrimony', href: '/matrimony/location/hyderabad' },
+                { label: 'Bangalore Matrimony', href: '/matrimony/location/bangalore' },
+                { label: 'Full Matrimony Directory →', href: '/matrimony' },
+              ].map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="px-3.5 py-2 rounded-full bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 text-slate-700 dark:text-slate-200 hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors shadow-xs"
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
           </div>
         </div>
       </section>

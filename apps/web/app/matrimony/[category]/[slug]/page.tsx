@@ -40,10 +40,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     }
 
     const title = category === 'location'
-        ? `${displayValue} Matrimony & Matchmaking | LifePartner AI`
-        : `${displayValue} Matrimony Profiles & Free Mutual Chat | LifePartner AI`;
+        ? `${displayValue} Free Matrimony & Verified Matchmaking | LifePartner AI`
+        : category === 'intent'
+        ? `${displayValue} | #1 Free Matrimony Without Payment | LifePartner AI`
+        : `${displayValue} Free Matrimony Profiles & Direct Chat | LifePartner AI`;
 
-    const description = `Connect with verified ${displayValue} brides, grooms & serious singles. Free mutual-match chat, complimentary Queen VIP for women, blurred-photo privacy, and zero telemarketer calls.`;
+    const description = `Find verified ${displayValue} brides, grooms & serious singles on India's #1 free matrimony app. Free mutual-match chat, free 36-Guna Kundali Milan, blurred-photo privacy, Queen VIP for women, and zero telemarketer spam.`;
 
     return {
         title,
@@ -79,19 +81,50 @@ export default async function SEOPage({ params }: PageProps) {
         console.error("SEO Page Fetch Error", e);
     }
 
-    // 3. JSON-LD SCHEMAS (CollectionPage + BreadcrumbList)
+    // 3. JSON-LD SCHEMAS (CollectionPage + BreadcrumbList + FAQPage)
     const collectionLd = {
         "@context": "https://schema.org",
         "@type": "CollectionPage",
-        "name": `${displayValue} Matrimony Profiles`,
-        "description": `Browse privacy-protected matrimonial profiles in ${displayValue}.`,
+        "name": `${displayValue} Free Matrimony Profiles`,
+        "description": `Browse verified, privacy-protected ${displayValue} matrimony profiles with 100% free mutual-match chat.`,
         "url": `https://www.lifepartnerai.in/matrimony/${category}/${slug}`,
         "numberOfItems": matches.length,
         "itemListElement": matches.map((m: any, index: number) => ({
-            "@type": "Person",
+            "@type": "ListItem",
             "position": index + 1,
-            "name": m.name,
-            "url": `https://www.lifepartnerai.in/register`
+            "item": {
+                "@type": "Person",
+                "name": m.name,
+                "url": `https://www.lifepartnerai.in/register`
+            }
+        }))
+    };
+
+    const faqItems = [
+        {
+            question: `Is ${displayValue} Matrimony free on LifePartner AI?`,
+            answer: `Yes. Creating a ${displayValue} profile, checking AI compatibility and 36-Guna Kundali scores, and messaging mutual matches inside the app are 100% free without forced broker or subscription paywalls.`
+        },
+        {
+            question: `How does photo & phone privacy work for ${displayValue} brides and grooms?`,
+            answer: `Users can keep profile photos blurred until an interest is accepted, generate read-only Family Biodata links, and message via masked chat without exposing personal phone digits.`
+        },
+        {
+            question: `Are telemarketer or spam broker calls blocked?`,
+            answer: `Yes. LifePartner AI never sells contact numbers to third-party call centers, and our AI Anti-Creep Shield filters harassment and scam solicitation automatically.`
+        }
+    ];
+
+    const faqLd = {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": faqItems.map((f) => ({
+            "@type": "Question",
+            "name": f.question,
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": f.answer
+            }
         }))
     };
 
@@ -136,6 +169,10 @@ export default async function SEOPage({ params }: PageProps) {
             <script
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+            />
+            <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{ __html: JSON.stringify(faqLd) }}
             />
 
             {/* 1. Hero Section */}
@@ -276,13 +313,42 @@ export default async function SEOPage({ params }: PageProps) {
 
                     <div className="grid md:grid-cols-2 gap-8">
                         <div>
-                            <h4 className="font-bold text-gray-900 mb-2">✨ AI-Powered Matching</h4>
-                            <p className="text-sm">Our algorithm understands that a &ldquo;Doctor in {displayValue}&rdquo; might prefer another medical professional, or a &ldquo;Software Engineer&rdquo; might want someone who understands tech hours.</p>
+                            <h4 className="font-bold text-gray-900 mb-2">✨ AI-Powered Matching &amp; Free Kundali</h4>
+                            <p className="text-sm">Our AI matches shared values, lifestyle, and career context across {displayValue} alongside free 36-Guna Vedic Kundali Milan—without broker commissions.</p>
                         </div>
                         <div>
-                            <h4 className="font-bold text-gray-900 mb-2">🔒 Secure & Private</h4>
-                            <p className="text-sm">Your photos and data are safe. We use enterprise-grade encryption and allow you to control who sees your full profile.</p>
+                            <h4 className="font-bold text-gray-900 mb-2">🔒 Blurred Photos &amp; Zero Spam Calls</h4>
+                            <p className="text-sm">Keep photos blurred until an interest is accepted, share read-only family biodata links, and chat inside the app with zero telemarketer phone leaks.</p>
                         </div>
+                    </div>
+
+                    {/* Visible FAQ matching FAQPage schema */}
+                    <div className="pt-6 border-t border-gray-100 space-y-4">
+                        <h3 className="text-xl font-bold text-gray-900">{displayValue} Free Matrimony FAQs</h3>
+                        <div className="space-y-3">
+                            {faqItems.map((faq) => (
+                                <details key={faq.question} className="rounded-xl bg-slate-50 border border-gray-200 p-4">
+                                    <summary className="font-bold text-gray-900 text-sm cursor-pointer">{faq.question}</summary>
+                                    <p className="text-sm text-gray-600 mt-2">{faq.answer}</p>
+                                </details>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Internal Hub Cross-Links */}
+                    <div className="pt-4 flex flex-wrap gap-2 text-xs font-bold">
+                        <Link href="/free-matrimony" className="px-3.5 py-2 rounded-full bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors">
+                            #1 Free Matrimony App
+                        </Link>
+                        <Link href="/kundli-matching" className="px-3.5 py-2 rounded-full bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors">
+                            Free 36-Guna Kundali
+                        </Link>
+                        <Link href="/for-women" className="px-3.5 py-2 rounded-full bg-pink-50 text-pink-700 border border-pink-200 hover:bg-pink-100 transition-colors">
+                            Women Free VIP
+                        </Link>
+                        <Link href={`/matrimony/${category}`} className="px-3.5 py-2 rounded-full bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition-colors">
+                            All {displayCategory} Matrimony →
+                        </Link>
                     </div>
                 </div>
             </div>

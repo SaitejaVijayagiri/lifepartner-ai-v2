@@ -58,13 +58,13 @@ export const metadata: Metadata = {
     },
   },
   title: {
-    default: "LifePartner AI | AI Matrimony & Worldwide Matchmaking App",
+    default: "LifePartner AI | #1 Free Matrimony & Privacy-First Matchmaking App",
     template: "%s"
   },
-  description: "Meet verified singles for serious matrimony and meaningful dating worldwide. Free registration and direct chat with AI compatibility matching, HD video calls, and Women-First privacy protection.",
+  description: "India & global NRI's #1 free matrimony app with zero telemarketer calls or forced paywalls. Free mutual-match chat, blurred-photo privacy, live selfie verification, and free 36-Guna Kundali Milan.",
   keywords: [
     // Women-First & High-Trust Dating / Matrimony Keywords
-    "safe dating app for women", "free matrimony app without payment", "women first dating app",
+    "free matrimony", "#1 free matrimony app", "free matrimony website india", "safe dating app for women", "free matrimony app without payment", "women first dating app",
     "verified matrimony profiles", "100% free matchmaking app", "AI matrimony and dating",
     "free direct chat matrimony", "anti harassment dating app", "screenshot proof dating app",
 
@@ -271,7 +271,8 @@ export default function RootLayout({
             {
               "@context": "https://schema.org",
               "@type": "SoftwareApplication",
-              "name": "LifePartner AI App",
+              "name": "LifePartner AI Free Matrimony App",
+              "downloadUrl": "https://www.lifepartnerai.in/download",
               "applicationCategory": "LifestyleApplication",
               "operatingSystem": "Android, iOS, Web",
               "countriesSupported": "Worldwide",

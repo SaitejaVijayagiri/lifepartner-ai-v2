@@ -38,6 +38,18 @@ interface SeoGuideShellProps {
 
 const DEFAULT_RELATED: SeoRelatedLink[] = [
   {
+    title: '#1 Free Matrimony App',
+    description: 'Free mutual-match chat, blurred photos & zero telemarketer spam.',
+    href: '/free-matrimony',
+    badge: 'Free Matrimony',
+  },
+  {
+    title: 'Free 36-Guna Kundali Matching',
+    description: 'Ashtakoot Milan, Manglik check & values alignment at zero cost.',
+    href: '/kundli-matching',
+    badge: 'Astrology',
+  },
+  {
     title: 'AI Matchmaking Platform',
     description: 'How values-first AI replaces endless swipe fatigue.',
     href: '/ai-matchmaking-platform',

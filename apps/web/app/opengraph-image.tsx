@@ -5,7 +5,7 @@ import { ImageResponse } from 'next/og';
 export const runtime = 'edge';
 
 // Image metadata
-export const alt = 'LifePartner AI - Smart Matchmaking';
+export const alt = 'LifePartner AI - #1 Free Matrimony & Privacy-First Matchmaking';
 export const size = {
     width: 1200,
     height: 630,
@@ -54,21 +54,21 @@ export default async function Image() {
                     boxShadow: '0 20px 50px rgba(0,0,0,0.3)',
                     flexDirection: 'column',
                 }}>
-                    <div style={{ fontSize: 80, marginBottom: 20 }}>✨</div>
+                    <div style={{ fontSize: 72, marginBottom: 16 }}>💍</div>
                     <div style={{ fontSize: 60, fontWeight: 'bolder', marginBottom: 10, letterSpacing: '-0.02em', textShadow: '0 2px 10px rgba(0,0,0,0.2)' }}>
                         LifePartner AI
                     </div>
-                    <div style={{ fontSize: 30, opacity: 0.9, fontWeight: 'normal', color: '#e0e7ff' }}>
-                        Matches made by AI. Verified by Humans.
+                    <div style={{ fontSize: 30, opacity: 0.95, fontWeight: 'bold', color: '#e0e7ff' }}>
+                        #1 Free Privacy-First Matrimony &amp; Safe Matchmaking
                     </div>
                     <div style={{
-                        marginTop: 40,
+                        marginTop: 36,
                         display: 'flex',
                         alignItems: 'center',
                         gap: 20,
                     }}>
-                        <div style={{ padding: '10px 20px', backgroundColor: '#fff', color: '#4338ca', borderRadius: '20px', fontSize: 24, fontWeight: 'bold' }}>Queen VIP Free for Women</div>
-                        <div style={{ padding: '10px 20px', backgroundColor: 'rgba(255,255,255,0.2)', color: '#fff', borderRadius: '20px', fontSize: 24 }}>Photo Shield &amp; Selfie Check</div>
+                        <div style={{ padding: '10px 20px', backgroundColor: '#fff', color: '#4338ca', borderRadius: '20px', fontSize: 22, fontWeight: 'bold' }}>Free Chat &amp; 36-Guna Kundali</div>
+                        <div style={{ padding: '10px 20px', backgroundColor: 'rgba(255,255,255,0.2)', color: '#fff', borderRadius: '20px', fontSize: 22 }}>Women VIP Free • Zero Spam</div>
                     </div>
                 </div>
             </div>

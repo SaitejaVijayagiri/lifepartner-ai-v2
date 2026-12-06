@@ -238,6 +238,8 @@ export default function MatrimonyHubPage() {
             <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">Explore how AI compatibility, cross-border NRI matching, and city-specific safety guides work.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-8">
               {[
+                { name: '#1 Free Matrimony App Guide', href: '/free-matrimony' },
+                { name: 'Free 36-Guna Kundali Matching', href: '/kundli-matching' },
                 { name: 'AI Matchmaking Platform', href: '/ai-matchmaking-platform' },
                 { name: 'Find a Life Partner Online', href: '/find-a-life-partner-online' },
                 { name: 'Serious Relationship Platform in India', href: '/serious-relationship-platform-india' },

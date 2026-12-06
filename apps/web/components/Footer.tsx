@@ -100,28 +100,33 @@ export default function Footer() {
                     </ul>
                 </div>
                 <div>
-                    <h5 className="font-bold text-gray-200 mb-3 uppercase tracking-wider">Top Communities</h5>
+                    <h5 className="font-bold text-gray-200 mb-3 uppercase tracking-wider">Top Communities &amp; Languages</h5>
                     <ul className="space-y-1.5">
                         <li><Link href="/matrimony/community/reddy" className="hover:text-indigo-400 transition-colors">Reddy Matrimony</Link></li>
-                        <li><Link href="/dating/community/kamma" className="hover:text-indigo-400 transition-colors">Kamma Dating</Link></li>
+                        <li><Link href="/matrimony/community/kamma" className="hover:text-indigo-400 transition-colors">Kamma Matrimony</Link></li>
                         <li><Link href="/matrimony/community/brahmin" className="hover:text-indigo-400 transition-colors">Brahmin Matrimony</Link></li>
-                        <li><Link href="/dating/community/nair" className="hover:text-indigo-400 transition-colors">Nair Dating & Chat</Link></li>
+                        <li><Link href="/matrimony/community/nair" className="hover:text-indigo-400 transition-colors">Nair Matrimony</Link></li>
                         <li><Link href="/matrimony/community/iyer" className="hover:text-indigo-400 transition-colors">Iyer Matrimony</Link></li>
+                        <li><Link href="/matrimony/intent/telugu-matrimony-free-chat" className="hover:text-indigo-400 transition-colors">Telugu Free Matrimony</Link></li>
+                        <li><Link href="/matrimony/intent/tamil-matrimony-free-chat" className="hover:text-indigo-400 transition-colors">Tamil Free Matrimony</Link></li>
+                        <li><Link href="/matrimony/intent/hindi-matrimony-free-chat" className="hover:text-indigo-400 transition-colors">Hindi Free Matrimony</Link></li>
                     </ul>
                 </div>
                 <div>
                     <h5 className="font-bold text-gray-200 mb-3 uppercase tracking-wider">By Profession</h5>
                     <ul className="space-y-1.5">
-                        <li><Link href="/dating/profession/software-engineer" className="hover:text-indigo-400 transition-colors">Software Engineer Dating</Link></li>
+                        <li><Link href="/matrimony/profession/software-engineer" className="hover:text-indigo-400 transition-colors">Software Engineer Matrimony</Link></li>
                         <li><Link href="/matrimony/profession/doctor" className="hover:text-indigo-400 transition-colors">Doctor Matrimony</Link></li>
-                        <li><Link href="/dating/profession/ias-ips" className="hover:text-indigo-400 transition-colors">IAS/IPS Matches</Link></li>
+                        <li><Link href="/matrimony/profession/ias-ips" className="hover:text-indigo-400 transition-colors">IAS / IPS Matrimony</Link></li>
                         <li><Link href="/matrimony/profession/chartered-accountant" className="hover:text-indigo-400 transition-colors">CA Matrimony</Link></li>
-                        <li><Link href="/dating/profession/business-owner" className="hover:text-indigo-400 transition-colors">Entrepreneur Dating</Link></li>
+                        <li><Link href="/matrimony/profession/business-owner" className="hover:text-indigo-400 transition-colors">Business Owner Matrimony</Link></li>
                     </ul>
                 </div>
                 <div>
-                    <h5 className="font-bold text-gray-200 mb-3 uppercase tracking-wider">Safety &amp; Women-First</h5>
+                    <h5 className="font-bold text-gray-200 mb-3 uppercase tracking-wider">Free Matrimony &amp; Safety</h5>
                     <ul className="space-y-1.5">
+                        <li><Link href="/free-matrimony" className="text-emerald-400 font-bold hover:text-emerald-300 transition-colors">💍 #1 Free Matrimony App</Link></li>
+                        <li><Link href="/kundli-matching" className="text-amber-400 font-bold hover:text-amber-300 transition-colors">✨ Free 36-Guna Kundali</Link></li>
                         <li><Link href="/for-women" className="text-pink-400 font-bold hover:text-pink-300 transition-colors">👑 For Women (VIP Free)</Link></li>
                         <li><Link href="/safety" className="text-emerald-400 hover:text-emerald-300 transition-colors">🛡️ Women&apos;s Safety Kit</Link></li>
                         <li><Link href="/matrimony/intent/safe-matrimony-for-women" className="hover:text-indigo-400 transition-colors">Safe Matrimony for Women</Link></li>

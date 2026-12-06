@@ -32,6 +32,7 @@ interface HomeTabProps {
     onSelectKundli: (kundli: any) => void;
     onJoinLiveRoom: (event?: any) => void;
     onOpenStory: (storySet: { user: any; stories: any[] }) => void;
+    loading?: boolean;
 }
 
 export default function HomeTab({
@@ -46,7 +47,8 @@ export default function HomeTab({
     onSelectProfile,
     onSelectKundli,
     onJoinLiveRoom,
-    onOpenStory
+    onOpenStory,
+    loading = false
 }: HomeTabProps) {
     const [showStrangerChat, setShowStrangerChat] = React.useState(false);
     const [showJukebox, setShowJukebox] = React.useState(false);
@@ -362,10 +364,23 @@ export default function HomeTab({
                             );
                         })}
                     </div>
-                ) : (
+                ) : loading ? (
                     <div className="p-8 rounded-3xl bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-800 text-center space-y-3">
                         <Sparkles className="w-8 h-8 text-indigo-500 mx-auto animate-pulse" />
                         <p className="text-sm font-bold text-gray-700 dark:text-gray-300">Loading AI Recommendations...</p>
+                    </div>
+                ) : (
+                    <div className="p-8 rounded-3xl bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-800 text-center space-y-3">
+                        <Sparkles className="w-8 h-8 text-indigo-500 mx-auto" />
+                        <p className="text-sm font-bold text-gray-800 dark:text-gray-200">No recommendations ready yet</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 max-w-xs mx-auto">Browse all compatible profiles or update your preferences in Discover.</p>
+                        <button
+                            type="button"
+                            onClick={() => onNavigateTab('matches')}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                        >
+                            Explore Matches <ArrowRight size={14} />
+                        </button>
                     </div>
                 )}
             </div>
@@ -477,7 +492,7 @@ export default function HomeTab({
                                 return (
                                     <div
                                         key={conn.id}
-                                        className="flex items-center justify-between p-3 rounded-2xl bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-pink-500/40 transition-all"
+                                        className="flex items-center justify-between p-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-pink-500/40 transition-all"
                                     >
                                         <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">
                                             <img src={avatar} className="w-11 h-11 rounded-2xl object-cover border border-pink-500/30 shrink-0" alt="" />

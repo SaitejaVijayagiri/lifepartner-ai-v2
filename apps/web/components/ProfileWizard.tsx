@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/Toast';
-import { api } from '@/lib/api';
+import { api, clearPersistentAuthStorage } from '@/lib/api';
 import { MapPin, LogOut, Sparkles, ShieldCheck, Check } from 'lucide-react';
 import { RELIGION_OPTIONS, ZODIAC_OPTIONS } from '@/lib/religionUtils';
 import { detectVisitorGeo } from '@/lib/geoDetect';
@@ -498,9 +498,8 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                     <div className="flex items-center gap-3 mt-0 lg:mt-4">
                         <button
                             type="button"
-                            onClick={() => {
-                                localStorage.removeItem('token');
-                                localStorage.removeItem('userId');
+                            onClick={async () => {
+                                await clearPersistentAuthStorage();
                                 window.location.href = '/login';
                             }}
                             className="hidden lg:flex items-center gap-2 text-white/75 hover:text-white transition-colors text-xs font-bold uppercase tracking-wider bg-white/10 px-3 py-1.5 rounded-full hover:bg-white/20"
@@ -513,12 +512,12 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                         </div>
                         <button
                             type="button"
-                            onClick={() => {
-                                localStorage.removeItem('token');
-                                localStorage.removeItem('userId');
+                            aria-label="Log out"
+                            onClick={async () => {
+                                await clearPersistentAuthStorage();
                                 window.location.href = '/login';
                             }}
-                            className="lg:hidden text-white/80 hover:text-white p-1"
+                            className="lg:hidden text-white/80 hover:text-white p-2 rounded-full hover:bg-white/10"
                         >
                             <LogOut size={16} />
                         </button>
@@ -1295,8 +1294,9 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                                             const newP = data.photos.filter((_: any, idx: number) => idx !== i);
                                                             update('photos', newP);
                                                         }}
-                                                        className="absolute top-1 right-1 bg-red-600 text-white w-5 h-5 rounded-full text-xs flex items-center justify-center opacity-80 group-hover:opacity-100"
+                                                        className="absolute top-1 right-1 bg-red-600 text-white w-7 h-7 rounded-full text-xs flex items-center justify-center opacity-90 group-hover:opacity-100 shadow"
                                                         title="Remove photo"
+                                                        aria-label="Remove photo"
                                                     >✕</button>
                                                 </div>
                                             );

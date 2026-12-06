@@ -294,20 +294,26 @@ function RegisterForm() {
 
     if (showOtp) {
         return (
-            <div className="min-h-[100dvh] flex items-center justify-center bg-slate-50 dark:bg-gray-900 font-sans text-gray-900 dark:text-gray-100 relative overflow-x-hidden overflow-y-auto py-6">
+            <div className="min-h-[100dvh] flex items-center justify-center bg-slate-50 dark:bg-gray-900 font-sans text-gray-900 dark:text-gray-100 relative overflow-x-hidden overflow-y-auto px-4 py-6">
                 {/* Background Blobs for OTP Screen */}
                 <div className="absolute top-0 left-0 w-full h-full overflow-hidden -z-10">
                     <div className="absolute top-[20%] left-[30%] w-[50%] h-[50%] bg-indigo-200/50 rounded-full mix-blend-multiply filter blur-[80px] opacity-70 animate-pulse"></div>
                 </div>
 
-                <div className="max-w-md w-full bg-white dark:bg-gray-950 p-10 rounded-3xl shadow-xl text-center space-y-6 ring-1 ring-gray-100">
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!loading && otp.length >= 6) handleVerifyOtp();
+                    }}
+                    className="max-w-md w-full bg-white dark:bg-gray-950 p-6 sm:p-10 rounded-3xl shadow-xl text-center space-y-6 ring-1 ring-gray-100 dark:ring-gray-800"
+                >
                     <div className="mb-4 flex justify-center">
-                        <div className="w-16 h-16 bg-indigo-50 rounded-full flex items-center justify-center mx-auto text-indigo-600 shadow-sm">
+                        <div className="w-16 h-16 bg-indigo-50 dark:bg-indigo-950/60 rounded-full flex items-center justify-center mx-auto text-indigo-600 dark:text-indigo-400 shadow-sm">
                             <Sparkles size={32} />
                         </div>
                     </div>
-                    <h2 className="text-3xl font-bold text-gray-900 dark:text-gray-100">Verify Your Email</h2>
-                    <p className="text-gray-500 dark:text-gray-400">We sent a 6-digit code to<br /><strong className="text-gray-900 dark:text-gray-100">{form.email}</strong></p>
+                    <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-gray-100">Verify Your Email</h2>
+                    <p className="text-gray-500 dark:text-gray-400 text-sm sm:text-base">We sent a 6-digit code to<br /><strong className="text-gray-900 dark:text-gray-100 break-all">{form.email}</strong></p>
 
                     <Input
                         name="otp"
@@ -317,13 +323,13 @@ function RegisterForm() {
                         onChange={e => setOtp(e.target.value.replace(/\D/g, ''))}
                         placeholder="000000"
                         autoComplete="one-time-code"
-                        className="text-center text-3xl tracking-[1em] font-mono h-16 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-gray-100 focus:border-indigo-500 rounded-xl transition-all"
+                        className="text-center text-2xl sm:text-3xl tracking-[0.45em] sm:tracking-[0.8em] font-mono h-14 sm:h-16 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-gray-100 focus:border-indigo-500 rounded-xl transition-all"
                         maxLength={6}
                     />
 
                     <Button
-                        onClick={handleVerifyOtp}
-                        className="w-full h-14 bg-indigo-600 text-white hover:bg-indigo-700 text-lg font-bold rounded-xl shadow-lg shadow-indigo-200 transition-all hover:scale-[1.02]"
+                        type="submit"
+                        className="w-full h-14 bg-indigo-600 text-white hover:bg-indigo-700 text-lg font-bold rounded-xl shadow-lg shadow-indigo-200 dark:shadow-indigo-950 transition-all hover:scale-[1.02]"
                         disabled={loading || otp.length < 6}
                     >
                         {loading ? 'Verifying...' : 'Verify & Continue'}
@@ -344,6 +350,7 @@ function RegisterForm() {
                             </p>
                         ) : (
                             <button
+                                type="button"
                                 onClick={handleResendOtp}
                                 disabled={resendLoading}
                                 className="text-sm font-bold text-indigo-600 hover:text-indigo-800 hover:underline transition-colors disabled:opacity-50"
@@ -352,6 +359,7 @@ function RegisterForm() {
                             </button>
                         )}
                         <button
+                            type="button"
                             onClick={() => {
                                 localStorage.removeItem('pendingVerificationEmail');
                                 setShowOtp(false);
@@ -362,7 +370,7 @@ function RegisterForm() {
                             Change Email / Go Back
                         </button>
                     </div>
-                </div>
+                </form>
             </div>
         );
     }
@@ -572,6 +580,7 @@ function RegisterForm() {
                             <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide ml-1">Email Address</label>
                             <Input
                                 type="email"
+                                autoComplete="email"
                                 placeholder="aditi@example.com"
                                 className="h-12 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:bg-white dark:focus:bg-gray-950 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all rounded-xl font-medium"
                                 value={form.email}
@@ -584,8 +593,9 @@ function RegisterForm() {
                             <div className="relative">
                                 <Input
                                     type={showPassword ? "text" : "password"}
+                                    autoComplete="new-password"
                                     placeholder="Min 6 characters"
-                                    className="h-12 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:bg-white dark:focus:bg-gray-950 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all pr-10 rounded-xl font-medium"
+                                    className="h-12 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:bg-white dark:focus:bg-gray-950 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all pr-11 rounded-xl font-medium"
                                     value={form.password}
                                     onChange={e => setForm({ ...form, password: e.target.value })}
                                     onKeyDown={e => {
@@ -594,8 +604,9 @@ function RegisterForm() {
                                 />
                                 <button
                                     type="button"
+                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                                     onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500 hover:text-indigo-600 focus:outline-none transition-colors"
+                                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-400 dark:text-gray-500 hover:text-indigo-600 focus:outline-none transition-colors"
                                 >
                                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                                 </button>

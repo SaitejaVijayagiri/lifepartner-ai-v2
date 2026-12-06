@@ -488,10 +488,17 @@ export default function MatchesTab({
 
             // 6. Diet & Lifestyle
             if (af.diet && typeof af.diet === 'string') {
-                const targetDiet = af.diet.toLowerCase();
-                if (!dietStr) return false;
-                if (targetDiet === 'vegetarian' && dietStr.includes('non')) return false;
-                if (!dietStr.includes(targetDiet)) return false;
+                const normDiet = (val: string) => {
+                    const s = val.trim().toLowerCase().replace(/[\s_]+/g, '-');
+                    if (s === 'veg' || s === 'vegetarian') return 'vegetarian';
+                    if (s === 'non-veg' || s === 'non-vegetarian') return 'non-vegetarian';
+                    return s;
+                };
+                const targetDiet = normDiet(af.diet);
+                const actualDiet = normDiet(dietStr);
+                if (!actualDiet) return false;
+                if (targetDiet === 'vegetarian' && actualDiet.includes('non')) return false;
+                if (actualDiet !== targetDiet && !actualDiet.includes(targetDiet)) return false;
             }
             if (af.smoking && typeof af.smoking === 'string') {
                 const smoking = String(match.lifestyle?.smoking || meta.lifestyle?.smoking || 'No').trim().toLowerCase();
@@ -816,7 +823,7 @@ export default function MatchesTab({
                                     </button>
                                 )}
                                 <button
-                                    onClick={() => setActiveFilters(null)}
+                                    onClick={handleClearSmartFiltersOnly}
                                     className="font-bold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-0.5"
                                 >
                                     <X size={12} /> Clear All
@@ -1039,7 +1046,7 @@ export default function MatchesTab({
                                             setSelectedProfile({
                                                 ...visitor,
                                                 photos,
-                                                isVerified: true
+                                                isVerified: Boolean(visitor.isVerified)
                                             });
                                             if (visitor.id) {
                                                 api.profile.getById(visitor.id, isVBlurred).then((full: any) => {
@@ -1096,7 +1103,7 @@ export default function MatchesTab({
                                             setSelectedProfile({
                                                 ...like,
                                                 photos,
-                                                isVerified: true
+                                                isVerified: Boolean(like.isVerified)
                                             });
                                             if (like.id) {
                                                 api.profile.getById(like.id, isLBlurred).then((full: any) => {

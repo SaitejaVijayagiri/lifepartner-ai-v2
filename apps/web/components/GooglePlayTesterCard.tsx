@@ -48,9 +48,8 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
             }
         } catch (err: any) {
             console.error('Registration failed', err);
-            // Even if network failed, show success guide so user isn't blocked
-            setStatus('success');
-            setMessage('Your email has been recorded! Please proceed with the opt-in link below.');
+            setStatus('error');
+            setMessage('Could not save your tester email right now. Please try again or join the Google Group directly below.');
         } finally {
             setLoading(false);
         }

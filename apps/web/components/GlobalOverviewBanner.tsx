@@ -37,7 +37,7 @@ export default function GlobalOverviewBanner() {
             </div>
             <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-3 py-1 rounded-full">
               <Sparkles size={13} />
-              <span>Multi-Language Switcher Available (11 Languages)</span>
+              <span>Multi-Language Switcher Available (17 Languages)</span>
             </div>
           </div>
 

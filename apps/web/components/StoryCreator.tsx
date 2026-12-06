@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui/Toast';
 import StoryMusicStudio, { StoryMusicData } from './StoryMusicStudio';
 import StoryMusicSticker from './StoryMusicSticker';
 import StoryStickerPicker, { StickerItem } from './StoryStickerPicker';
+import { useVisualViewport } from '@/lib/useVisualViewport';
 
 interface StoryCreatorProps {
     storyFiles: File[];
@@ -115,12 +116,21 @@ async function getCroppedImg(
 
 export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, onSuccess }: StoryCreatorProps) {
     const toast = useToast();
+    const { isMobile: isViewportMobile, isKeyboardOpen, viewportHeight, viewportTop } = useVisualViewport();
     const [activeFilter, setActiveFilter] = useState<string>('none');
     const [isUploadingStory, setIsUploadingStory] = useState(false);
     
     // Multiple files (Slideshow) State
     const isSlideshow = storyFiles.length > 1;
     const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
+
+    useEffect(() => {
+        if (!isSlideshow || storyPreviewUrls.length <= 1) return;
+        const interval = setInterval(() => {
+            setCurrentSlideIndex(prev => (prev + 1) % storyPreviewUrls.length);
+        }, 3000);
+        return () => clearInterval(interval);
+    }, [isSlideshow, storyPreviewUrls.length]);
     
     // Video Trimming State
     const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -492,11 +502,14 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
     useEffect(() => { setMounted(true); }, []);
 
     const content = (
-        <div className="fixed inset-0 z-[99999] w-screen h-screen w-full h-full min-h-[100vh] flex flex-col justify-between bg-black overflow-hidden select-none">
+        <div
+            style={isViewportMobile && isKeyboardOpen && viewportHeight > 0 ? { height: viewportHeight, top: viewportTop, bottom: 'auto' } : undefined}
+            className="fixed inset-0 z-[99990] w-full h-[100dvh] flex flex-col justify-between bg-black overflow-hidden select-none"
+        >
             <div className="bg-black w-full h-full flex-1 flex flex-col relative overflow-hidden">
                 
                 {/* Header Tools */}
-                <div className="flex justify-between items-center p-4 absolute top-0 left-0 right-0 z-40 bg-gradient-to-b from-black/60 to-transparent">
+                <div className="flex justify-between items-center px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top,0px))] absolute top-0 left-0 right-0 z-40 bg-gradient-to-b from-black/60 to-transparent">
                     <button 
                         onClick={() => {
                             if (audioRef.current) audioRef.current.pause();
@@ -579,7 +592,7 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                                 ))}
                             </div>
                             {/* Slideshow Indicator */}
-                            <div className="absolute top-24 left-0 right-0 flex justify-center gap-1.5 z-[100] px-4">
+                            <div className="absolute top-[max(6rem,calc(env(safe-area-inset-top,0px)+5rem))] left-0 right-0 flex justify-center gap-1.5 z-[100] px-4">
                                 {storyPreviewUrls.map((_, i) => (
                                     <div 
                                         key={i} 
@@ -587,14 +600,6 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                                     />
                                 ))}
                             </div>
-                            {/* Slideshow Logic */}
-                            <img src={storyPreviewUrls[0]} className="hidden" onLoad={() => {
-                                // Simple interval to cycle through images
-                                const interval = setInterval(() => {
-                                    setCurrentSlideIndex(prev => (prev + 1) % storyPreviewUrls.length);
-                                }, 3000);
-                                return () => clearInterval(interval);
-                            }} />
                         </div>
                     ) : storyFiles[0].type.startsWith('video') ? (
                         <div className="w-full h-full flex flex-col items-center justify-center relative bg-black overflow-hidden">
@@ -1147,7 +1152,7 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                                             setCurrentText('');
                                             setIsAddingText(false);
                                         }}
-                                        className="absolute top-6 right-6 text-white font-bold bg-white/20 px-5 py-2 rounded-full hover:bg-white/30 transition-all"
+                                        className="absolute top-[max(1.5rem,env(safe-area-inset-top,0px))] right-6 text-white font-bold bg-white/20 px-5 py-2 rounded-full hover:bg-white/30 transition-all"
                                     >
                                         Done
                                     </button>
@@ -1200,7 +1205,7 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, onClose, on
                 )}
 
                 {/* Filters & Actions Overlay */}
-                <div className="absolute bottom-0 left-0 right-0 p-5 bg-gradient-to-t from-black/90 via-black/60 to-transparent pt-20 z-10 pointer-events-none">
+                <div className="absolute bottom-0 left-0 right-0 px-5 pt-20 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-black/90 via-black/60 to-transparent z-10 pointer-events-none">
                     <div className="pointer-events-auto">
                         {!isSlideshow && !storyFiles[0]?.type.startsWith('video') && !isAddingText && (
                             <div className="mb-6 flex flex-col gap-4">

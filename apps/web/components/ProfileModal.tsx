@@ -495,7 +495,7 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                                 </div>
                             </div>
 
-                            <div className="relative z-10 max-w-xs">
+                            <div className="relative z-20 max-w-xs">
                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/35 text-amber-200 text-xs font-bold mb-2">
                                     {loadingLivePhotos && isConnected ? '⏳ Unlocking Photos...' : '📷 Photo on Request'}
                                 </span>
@@ -512,7 +512,10 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                                     <div className="mt-3.5 flex items-center justify-center gap-2">
                                         <button
                                             type="button"
-                                            onClick={handleRequestPhoto}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleRequestPhoto(e);
+                                            }}
                                             disabled={hasRequestedPhoto || requestingPhoto}
                                             className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold shadow-lg transition-all active:scale-95 ${hasRequestedPhoto
                                                 ? 'bg-emerald-500/25 border border-emerald-400/50 text-emerald-300'
@@ -530,7 +533,7 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                         <>
                             {/* Main Image */}
                             <img
-                                src={photos[currentPhotoIndex]}
+                                src={isPhotoBlurred ? '/avatar-fallback.svg' : photos[currentPhotoIndex]}
                                 alt={profile.name}
                                 onClick={() => {
                                     if (!isPhotoBlurred) setIsFullscreen(true);
@@ -649,7 +652,7 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                     </div>
 
                     {/* Photo Progress Bar (Instagram Story Style) */}
-                    {!isPhotoBlurred && photos.length > 1 && (
+                    {hasUploadedPhoto && !isPhotoBlurred && photos.length > 1 && (
                         <div className="absolute top-3 inset-x-4 flex gap-1 z-30">
                             {photos.map((_, idx) => (
                                 <div key={idx} className="h-1 flex-1 bg-white/30 rounded-full overflow-hidden">
@@ -662,7 +665,7 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                     )}
 
                     {/* Navigation Arrows for Visibility */}
-                    {!isPhotoBlurred && photos.length > 1 && (
+                    {hasUploadedPhoto && !isPhotoBlurred && photos.length > 1 && (
                         <>
                             <button
                                 onClick={(e) => {
@@ -687,8 +690,8 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                         </>
                     )}
 
-                    {/* Navigation Touch Areas — Strictly disabled when Privacy Shield is active */}
-                    {!isPhotoBlurred && (
+                    {/* Navigation Touch Areas — Strictly disabled when Privacy Shield is active or no uploaded photo */}
+                    {hasUploadedPhoto && !isPhotoBlurred && (
                         <div className="absolute inset-0 flex z-10">
                             <div className="w-[30%] h-full cursor-pointer" onClick={() => {
                                 setLastInteracted(Date.now());
@@ -807,10 +810,12 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                                         >
                                             <div className="w-14 h-14 rounded-full p-[2px] bg-gradient-to-tr from-amber-400 via-purple-500 to-pink-500 shadow-md group-hover:scale-105 transition-transform">
                                                 <div className="relative w-full h-full rounded-full p-[1px] bg-white dark:bg-gray-900 overflow-hidden">
-                                                    {hStory.type === 'video' ? (
-                                                        <video src={hStory.url} className={`w-full h-full object-cover ${isPhotoBlurred ? 'blur-md scale-110' : ''}`} muted />
+                                                    {isPhotoBlurred ? (
+                                                        <img src="/avatar-fallback.svg" className="w-full h-full object-cover blur-md scale-110" alt="Private Highlight" />
+                                                    ) : hStory.type === 'video' ? (
+                                                        <video src={hStory.url} className="w-full h-full object-cover" muted />
                                                     ) : (
-                                                        <img src={hStory.url} className={`w-full h-full object-cover ${isPhotoBlurred ? 'blur-md scale-110' : ''}`} alt="Highlight" />
+                                                        <img src={hStory.url} className="w-full h-full object-cover" alt="Highlight" />
                                                     )}
                                                     {isPhotoBlurred && (
                                                         <div className="absolute inset-0 bg-black/40 flex items-center justify-center text-white text-xs">🔒</div>
@@ -915,10 +920,12 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                                                     >
                                                         <div className="relative w-20 h-20 rounded-full p-[3px] bg-gradient-to-tr from-amber-400 via-rose-500 to-purple-600 shadow-lg group-hover:scale-105 transition-all">
                                                             <div className="relative w-full h-full rounded-full p-[2px] bg-white dark:bg-gray-900 overflow-hidden">
-                                                                {hStory.type === 'video' ? (
-                                                                    <video src={hStory.url} className={`w-full h-full object-cover ${isPhotoBlurred ? 'blur-md scale-110' : ''}`} muted />
+                                                                {isPhotoBlurred ? (
+                                                                    <img src="/avatar-fallback.svg" className="w-full h-full object-cover blur-md scale-110" alt="Private Highlight" />
+                                                                ) : hStory.type === 'video' ? (
+                                                                    <video src={hStory.url} className="w-full h-full object-cover" muted />
                                                                 ) : (
-                                                                    <img src={hStory.url} className={`w-full h-full object-cover ${isPhotoBlurred ? 'blur-md scale-110' : ''}`} alt="Highlight" />
+                                                                    <img src={hStory.url} className="w-full h-full object-cover" alt="Highlight" />
                                                                 )}
                                                                 {isPhotoBlurred && (
                                                                     <div className="absolute inset-0 bg-black/40 flex items-center justify-center text-white text-sm">🔒</div>
@@ -1168,7 +1175,7 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                                                     </div>
                                                 </div>
 
-                                                <Button onClick={onUpgrade} className="bg-gradient-to-r from-gray-900 to-black dark:from-white dark:to-gray-200 dark:text-black text-white hover:scale-105 transition-transform rounded-full px-8 py-6 shadow-xl font-bold text-lg">
+                                                <Button onClick={onUpgrade ?? (() => setShowCoinStore(true))} className="bg-gradient-to-r from-gray-900 to-black dark:from-white dark:to-gray-200 dark:text-black text-white hover:scale-105 transition-transform rounded-full px-8 py-6 shadow-xl font-bold text-lg">
                                                     Unlock All Features
                                                 </Button>
                                             </div>
@@ -1324,6 +1331,23 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                         onClose={() => setShowCosmicReport(false)}
                         targetUserId={profile.id}
                         targetName={profile.name}
+                        targetPhotoUrl={isPhotoBlurred ? '/avatar-fallback.svg' : getProfilePhotoUrl(profile)}
+                        onOpenChat={(conn) => {
+                            setShowCosmicReport(false);
+                            onClose();
+                            if (onChat) {
+                                onChat();
+                            } else if (typeof window !== 'undefined' && profile?.id) {
+                                window.dispatchEvent(new CustomEvent('openChat', {
+                                    detail: {
+                                        partnerId: conn?.partner?.id || profile.id,
+                                        partnerName: conn?.partner?.name || profile.name,
+                                        partnerPhoto: conn?.partner?.photoUrl || '',
+                                        initialMessage: conn?.initialMessage
+                                    }
+                                }));
+                            }
+                        }}
                     />
                 )
             }
@@ -1353,7 +1377,7 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                 >
                         {/* Close button */}
                         <button
-                            className="absolute top-4 right-4 z-50 text-white p-3 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full transition-all"
+                            className="absolute top-[max(1rem,env(safe-area-inset-top,0px))] right-4 z-50 text-white p-3 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full transition-all"
                             onClick={(e) => { e.stopPropagation(); setIsFullscreen(false); }}
                         >
                             <X size={24} />
@@ -1361,7 +1385,7 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
 
                         {/* Photo counter top-left */}
                         {photos.length > 1 && (
-                            <div className="absolute top-4 left-4 z-50 bg-black/50 backdrop-blur-md text-white text-xs font-bold px-3 py-1.5 rounded-full">
+                            <div className="absolute top-[max(1rem,env(safe-area-inset-top,0px))] left-4 z-50 bg-black/50 backdrop-blur-md text-white text-xs font-bold px-3 py-1.5 rounded-full">
                                 {currentPhotoIndex + 1} / {photos.length}
                             </div>
                         )}

@@ -214,14 +214,14 @@ export default function RequestVerificationButton({ className = '' }: RequestVer
 
     if (status === 'PENDING') {
         return (
-            <Button variant="outline" size="sm" disabled className={`gap-1.5 text-amber-600 border-amber-200 bg-amber-50 ${className}`}>
+            <Button variant="outline" size="sm" disabled className={`gap-1.5 text-amber-600 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/40 ${className}`}>
                 <Clock size={15} className="shrink-0" /> Selfie Pending
             </Button>
         );
     }
 
     const verificationModal = modalOpen && typeof document !== 'undefined' ? createPortal(
-        <div className="fixed inset-0 z-[99999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[99999] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
             <div className="bg-white dark:bg-gray-900 rounded-2xl max-w-md w-full max-h-[92dvh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-gray-200 dark:border-gray-800 space-y-4">
                 <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5">
@@ -346,11 +346,11 @@ export default function RequestVerificationButton({ className = '' }: RequestVer
     return (
         <>
             {status === 'REJECTED' ? (
-                <Button onClick={() => setModalOpen(true)} variant="outline" size="sm" className={`gap-1.5 text-rose-600 border-rose-200 hover:bg-rose-50 ${className}`}>
+                <Button onClick={() => setModalOpen(true)} variant="outline" size="sm" className={`gap-1.5 text-rose-600 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 ${className}`}>
                     <AlertCircle size={15} className="shrink-0" /> Retry Selfie Check
                 </Button>
             ) : (
-                <Button onClick={() => setModalOpen(true)} variant="outline" size="sm" className={`gap-1.5 border-blue-200 text-blue-600 hover:bg-blue-50 ${className}`}>
+                <Button onClick={() => setModalOpen(true)} variant="outline" size="sm" className={`gap-1.5 border-blue-200 dark:border-blue-800/60 text-blue-600 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 ${className}`}>
                     <BadgeCheck size={15} className="shrink-0" /> Get Selfie Verified
                 </Button>
             )}

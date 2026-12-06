@@ -579,30 +579,30 @@ export default function GameModal({ onClose, partnerName, partnerId, initialMode
     };
 
     return (
-        <div className="fixed inset-0 w-screen h-screen z-[3000] bg-slate-950 backdrop-blur-2xl flex flex-col justify-between text-white font-sans overflow-hidden animate-in fade-in duration-200">
+        <div className="fixed inset-0 h-[100dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] z-[99990] bg-slate-950 backdrop-blur-2xl flex flex-col justify-between text-white font-sans overflow-hidden animate-in fade-in duration-200">
             {/* Hidden Remote Audio Element for Live Audio Stream */}
             <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 
             {/* ─── HEADER BAR WITH DIRECT MIC TOGGLE & GAME SELECTOR ─── */}
-            <div className="px-3 sm:px-6 py-2.5 sm:py-3.5 bg-gradient-to-r from-slate-900 via-slate-950 to-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0 shadow-2xl z-20">
-                <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-indigo-600 flex items-center justify-center text-xl sm:text-2xl shadow-lg shadow-emerald-500/30 border border-emerald-400/30">
+            <div className="px-3 sm:px-6 py-2.5 sm:py-3.5 bg-gradient-to-r from-slate-900 via-slate-950 to-slate-900 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 shadow-2xl z-20">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+                    <div className="w-9 h-9 sm:w-11 sm:h-11 shrink-0 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-indigo-600 flex items-center justify-center text-xl sm:text-2xl shadow-lg shadow-emerald-500/30 border border-emerald-400/30">
                         {activeMode === 'snakes' ? '🐍' : activeMode === 'quiz' ? '❓' : '🔮'}
                     </div>
-                    <div>
-                        <h1 className="text-sm sm:text-lg font-black tracking-tight flex items-center gap-2 leading-tight text-white">
-                            {activeMode === 'snakes' ? 'Snakes & Ladders Arena' : activeMode === 'quiz' ? 'Couple Compatibility Quiz' : 'AI Romantic Scenario'}
-                            <span className="bg-emerald-500 text-white text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full uppercase tracking-wider font-extrabold shadow-sm">LIVE 2P</span>
+                    <div className="min-w-0 flex-1">
+                        <h1 className="text-xs sm:text-lg font-black tracking-tight flex items-center gap-1.5 leading-tight text-white">
+                            <span className="truncate">{activeMode === 'snakes' ? 'Snakes & Ladders Arena' : activeMode === 'quiz' ? 'Couple Compatibility Quiz' : 'AI Romantic Scenario'}</span>
+                            <span className="bg-emerald-500 text-white text-[9px] sm:text-[10px] px-1.5 sm:px-2 py-0.5 rounded-full uppercase tracking-wider font-extrabold shadow-sm shrink-0">LIVE 2P</span>
                         </h1>
-                        <div className="flex items-center gap-2 text-[10px] sm:text-xs text-slate-400">
-                            <span>Playing with <strong className="text-white font-bold">{partnerName}</strong></span>
-                            <span>•</span>
+                        <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-slate-400 truncate">
+                            <span className="truncate">Playing with <strong className="text-white font-bold">{partnerName}</strong></span>
+                            <span className="shrink-0">•</span>
                             {partnerStatus === 'connected' ? (
-                                <span className="text-emerald-400 font-bold flex items-center gap-1">
+                                <span className="text-emerald-400 font-bold flex items-center gap-1 shrink-0">
                                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Connected
                                 </span>
                             ) : (
-                                <span className="text-amber-400 font-bold flex items-center gap-1">
+                                <span className="text-amber-400 font-bold flex items-center gap-1 shrink-0">
                                     <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span> Connecting...
                                 </span>
                             )}
@@ -611,7 +611,7 @@ export default function GameModal({ onClose, partnerName, partnerId, initialMode
                 </div>
 
                 {/* Direct Microphone Toggle (No Phone Ringing) */}
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     <button
                         onClick={toggleMicrophone}
                         className={`px-3 sm:px-4 py-2 rounded-2xl transition-all flex items-center gap-2 text-xs font-bold ${
@@ -642,23 +642,23 @@ export default function GameModal({ onClose, partnerName, partnerId, initialMode
             </div>
 
             {/* In-Game Status Banner & Mode Tabs */}
-            <div className="bg-slate-900/80 px-3 sm:px-6 py-2 border-b border-slate-800 flex items-center justify-between text-[11px] text-slate-300 font-bold shrink-0">
-                <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-2xl border border-slate-800">
+            <div className="bg-slate-900/80 px-3 sm:px-6 py-2 border-b border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-300 font-bold shrink-0">
+                <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-2xl border border-slate-800 overflow-x-auto no-scrollbar max-w-full">
                     <button
                         onClick={() => setActiveMode('snakes')}
-                        className={`px-3 py-1 rounded-xl transition-all flex items-center gap-1.5 ${activeMode === 'snakes' ? 'bg-emerald-600 text-white shadow-md font-extrabold' : 'text-slate-400 hover:text-white'}`}
+                        className={`px-3 py-1 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${activeMode === 'snakes' ? 'bg-emerald-600 text-white shadow-md font-extrabold' : 'text-slate-400 hover:text-white'}`}
                     >
                         <Gamepad2 size={14} /> Snakes & Ladders
                     </button>
                     <button
                         onClick={() => setActiveMode('quiz')}
-                        className={`px-3 py-1 rounded-xl transition-all flex items-center gap-1.5 ${activeMode === 'quiz' ? 'bg-pink-600 text-white shadow-md font-extrabold' : 'text-slate-400 hover:text-white'}`}
+                        className={`px-3 py-1 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${activeMode === 'quiz' ? 'bg-pink-600 text-white shadow-md font-extrabold' : 'text-slate-400 hover:text-white'}`}
                     >
                         <HelpCircle size={14} /> Couple Quiz
                     </button>
                     <button
                         onClick={() => setActiveMode('scenario')}
-                        className={`px-3 py-1 rounded-xl transition-all flex items-center gap-1.5 ${activeMode === 'scenario' ? 'bg-amber-600 text-white shadow-md font-extrabold' : 'text-slate-400 hover:text-white'}`}
+                        className={`px-3 py-1 rounded-xl transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${activeMode === 'scenario' ? 'bg-amber-600 text-white shadow-md font-extrabold' : 'text-slate-400 hover:text-white'}`}
                     >
                         <Sparkles size={14} /> AI Scenario
                     </button>

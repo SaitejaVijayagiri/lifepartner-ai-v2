@@ -348,10 +348,10 @@ export default function AdminDashboard() {
     </div>;
 
     return (
-        <div className="min-h-screen bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 p-8 transition-colors duration-200">
+        <div className="min-h-screen bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 p-4 sm:p-8 transition-colors duration-200">
             <div className="max-w-7xl mx-auto space-y-8">
-                <div className="flex justify-between items-center">
-                    <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Admin Dashboard</h1>
+                <div className="flex flex-wrap justify-between items-center gap-3">
+                    <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">Admin Dashboard</h1>
                     <div className="space-x-4">
                         <Button variant="outline" className="border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800" onClick={() => router.push('/dashboard')}>Exit Admin</Button>
                     </div>
@@ -402,7 +402,7 @@ export default function AdminDashboard() {
                         </CardHeader>
                         <CardContent>
                             <div className="text-2xl font-bold">{stats?.pendingReports || 0}</div>
-                            <p className="text-xs text-red-650 dark:text-red-400 mt-1">Action Required</p>
+                            <p className="text-xs text-red-600 dark:text-red-400 mt-1">Action Required</p>
                         </CardContent>
                     </Card>
                     <Card className="bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-gray-100">
@@ -891,22 +891,22 @@ export default function AdminDashboard() {
                     <TabsContent value="users" className="space-y-4">
                         <Card>
                             <CardHeader>
-                                <div className="flex justify-between items-center">
+                                <div className="flex flex-wrap justify-between items-center gap-3">
                                     <CardTitle>All Users</CardTitle>
-                                    <form onSubmit={handleSearch} className="flex gap-2">
+                                    <form onSubmit={handleSearch} className="flex gap-2 w-full sm:w-auto">
                                         <Input
                                             placeholder="Search name, email, phone..."
                                             value={search}
                                             onChange={(e) => setSearch(e.target.value)}
-                                            className="w-64"
+                                            className="flex-1 sm:w-64"
                                         />
                                         <Button type="submit" size="icon"><Search size={16} /></Button>
                                     </form>
                                 </div>
                             </CardHeader>
                             <CardContent>
-                                <div className="rounded-md border border-gray-200 dark:border-gray-800">
-                                    <table className="w-full text-sm text-left">
+                                <div className="rounded-md border border-gray-200 dark:border-gray-800 overflow-x-auto">
+                                    <table className="w-full min-w-[640px] text-sm text-left">
                                         <thead className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300">
                                             <tr>
                                                 <th className="p-4 font-medium">User</th>
@@ -965,8 +965,8 @@ export default function AdminDashboard() {
                                 <CardTitle>Recent Transactions</CardTitle>
                             </CardHeader>
                             <CardContent>
-                                <div className="rounded-md border border-gray-200 dark:border-gray-800">
-                                    <table className="w-full text-sm text-left">
+                                <div className="rounded-md border border-gray-200 dark:border-gray-800 overflow-x-auto">
+                                    <table className="w-full min-w-[540px] text-sm text-left">
                                         <thead className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300">
                                             <tr>
                                                 <th className="p-4 font-medium">User</th>
@@ -1009,8 +1009,8 @@ export default function AdminDashboard() {
                                 <CardTitle>Top Referrers (Code Usage)</CardTitle>
                             </CardHeader>
                             <CardContent>
-                                <div className="rounded-md border border-gray-200 dark:border-gray-800">
-                                    <table className="w-full text-sm text-left">
+                                <div className="rounded-md border border-gray-200 dark:border-gray-800 overflow-x-auto">
+                                    <table className="w-full min-w-[540px] text-sm text-left">
                                         <thead className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300">
                                             <tr>
                                                 <th className="p-4 font-medium">User</th>
@@ -1044,7 +1044,7 @@ export default function AdminDashboard() {
                                 <CardContent className="pt-6">
                                     <div className="flex justify-between items-center">
                                         <div>
-                                            <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-450 uppercase tracking-wider">Push Campaigns Sent</p>
+                                            <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">Push Campaigns Sent</p>
                                             <h3 className="text-3xl font-extrabold text-indigo-950 dark:text-indigo-50 mt-1">{campaignStats?.totalSent || 0}</h3>
                                         </div>
                                         <div className="bg-indigo-600/10 dark:bg-indigo-400/10 p-3 rounded-xl text-indigo-700 dark:text-indigo-400">
@@ -1059,7 +1059,7 @@ export default function AdminDashboard() {
                                 <CardContent className="pt-6">
                                     <div className="flex justify-between items-center">
                                         <div>
-                                            <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-455 uppercase tracking-wider">Total Clicks</p>
+                                            <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Total Clicks</p>
                                             <h3 className="text-3xl font-extrabold text-emerald-950 dark:text-emerald-50 mt-1">{campaignStats?.totalClicked || 0}</h3>
                                         </div>
                                         <div className="bg-emerald-600/10 dark:bg-emerald-400/10 p-3 rounded-xl text-emerald-700 dark:text-emerald-400">
@@ -1074,7 +1074,7 @@ export default function AdminDashboard() {
                                 <CardContent className="pt-6">
                                     <div className="flex justify-between items-center">
                                         <div>
-                                            <p className="text-xs font-semibold text-purple-600 dark:text-purple-450 uppercase tracking-wider">Click-Through Rate (CTR)</p>
+                                            <p className="text-xs font-semibold text-purple-600 dark:text-purple-400 uppercase tracking-wider">Click-Through Rate (CTR)</p>
                                             <h3 className="text-3xl font-extrabold text-purple-950 dark:text-purple-50 mt-1">{campaignStats?.ctr || '0.00%'}</h3>
                                         </div>
                                         <div className="bg-purple-600/10 dark:bg-purple-400/10 p-3 rounded-xl text-purple-700 dark:text-purple-400">
@@ -1137,7 +1137,7 @@ export default function AdminDashboard() {
                             {/* Witty Push Re-engagement */}
                             <Card className="border-2 border-pink-100 dark:border-pink-900/40 hover:shadow-sm transition bg-gradient-to-br from-white to-pink-50/20 dark:from-gray-900 dark:to-pink-950/10">
                                 <CardHeader>
-                                    <CardTitle className="flex items-center gap-2 text-pink-700 dark:text-pink-450 text-base">
+                                    <CardTitle className="flex items-center gap-2 text-pink-700 dark:text-pink-400 text-base">
                                         <Activity className="w-5 h-5 animate-pulse" />
                                         Witty Push Campaign
                                     </CardTitle>
@@ -1157,7 +1157,7 @@ export default function AdminDashboard() {
                             {/* Invite */}
                             <Card className="border-2 border-rose-100 dark:border-rose-900/40 bg-white dark:bg-gray-900 hover:shadow-sm transition">
                                 <CardHeader>
-                                    <CardTitle className="flex items-center gap-2 text-rose-700 dark:text-rose-455 text-base">
+                                    <CardTitle className="flex items-center gap-2 text-rose-700 dark:text-rose-400 text-base">
                                         <Send className="w-5 h-5" />
                                         Invite External
                                     </CardTitle>
@@ -1193,8 +1193,8 @@ export default function AdminDashboard() {
                                 {(!campaignStats?.recentCampaigns || campaignStats.recentCampaigns.length === 0) ? (
                                     <div className="text-center p-8 text-gray-500 dark:text-gray-400 text-sm">No re-engagement campaigns sent yet.</div>
                                 ) : (
-                                    <div className="rounded-md border border-gray-200 dark:border-gray-800 overflow-hidden">
-                                        <table className="w-full text-xs text-left">
+                                    <div className="rounded-md border border-gray-200 dark:border-gray-800 overflow-x-auto">
+                                        <table className="w-full min-w-[640px] text-xs text-left">
                                             <thead className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300">
                                                 <tr>
                                                     <th className="p-3 font-semibold">Notification Title</th>

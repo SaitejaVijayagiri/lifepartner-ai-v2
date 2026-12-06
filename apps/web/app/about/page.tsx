@@ -93,7 +93,7 @@ export default function AboutPage() {
                                 <h4 className="font-bold text-indigo-900 dark:text-indigo-300 text-lg mb-4 flex items-center gap-2">
                                     <CheckCircle className="text-indigo-600 dark:text-indigo-400" size={20} /> My Direct Promises to You:
                                 </h4>
-                                <ul className="grid sm:grid-cols-2 gap-4 text-sm md:text-base text-gray-750 dark:text-gray-300">
+                                <ul className="grid sm:grid-cols-2 gap-4 text-sm md:text-base text-gray-800 dark:text-gray-300">
                                     <li className="flex items-center gap-3 p-2 rounded-xl bg-green-50/50 dark:bg-green-950/20 border border-green-100 dark:border-green-900/30">
                                         <ShieldCheck size={20} className="text-green-600 dark:text-green-400 shrink-0" />
                                         <span><b>Zero Fake Profiles:</b> Verified by human moderation & AI.</span>

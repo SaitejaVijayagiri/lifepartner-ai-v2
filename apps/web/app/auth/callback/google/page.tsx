@@ -2,6 +2,7 @@
 
 import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import axios from 'axios';
 import { Notifications, isNativePlatform, getNativeBridge, cacheSessionBackup } from '@/lib/notifications';
 
@@ -38,6 +39,7 @@ function GoogleCallbackContent() {
     const searchParams = useSearchParams();
     const router = useRouter();
     const [status, setStatus] = useState('Authenticating with Google...');
+    const [hasError, setHasError] = useState(false);
     const [nativeDeepLink, setNativeDeepLink] = useState<string | null>(null);
 
     useEffect(() => {
@@ -70,7 +72,8 @@ function GoogleCallbackContent() {
 
         const code = searchParams.get('code');
         if (!code) {
-            setStatus('No code received from Google.');
+            setHasError(true);
+            setStatus('No code received from Google. Please try signing in again.');
             return;
         }
 
@@ -176,6 +179,7 @@ function GoogleCallbackContent() {
                 }
             } catch (err: any) {
                 console.error("Google Auth Error", err);
+                setHasError(true);
                 setStatus(`Login Failed: ${err.response?.data?.error || err.message}`);
                 setTimeout(() => router.push('/login'), 3000);
             }
@@ -185,10 +189,20 @@ function GoogleCallbackContent() {
     }, [searchParams, router]);
 
     return (
-        <div className="h-screen flex flex-col items-center justify-center bg-white px-6 text-center">
-            <div className="flex flex-col items-center gap-4">
-                <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
-                <p className="text-xl font-semibold text-gray-700">{status}</p>
+        <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-white dark:bg-gray-950 px-6 text-center">
+            <div className="flex flex-col items-center gap-4 max-w-sm">
+                {!hasError && (
+                    <div className="w-12 h-12 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+                )}
+                <p className={`text-xl font-semibold ${hasError ? 'text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-200'}`}>{status}</p>
+                {hasError && (
+                    <Link
+                        href="/login"
+                        className="mt-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg transition-colors"
+                    >
+                        Back to Login
+                    </Link>
+                )}
                 {nativeDeepLink && (
                     <a
                         href={nativeDeepLink}

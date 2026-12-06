@@ -91,7 +91,7 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                             </div>
                         </div>
 
-                        <div className="relative z-10 max-w-xs">
+                        <div className="relative z-20 max-w-xs">
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/35 text-amber-200 text-xs font-bold mb-2">
                                 📷 Photo Not Uploaded
                             </span>
@@ -104,7 +104,10 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
 
                             <div className="mt-4 flex items-center justify-center gap-2">
                                 <Button
-                                    onClick={onEdit}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        onEdit();
+                                    }}
                                     className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold text-xs h-10 px-5 rounded-xl shadow-lg"
                                 >
                                     📷 Upload Photo Now ➔
@@ -133,9 +136,11 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                                     📸 {currentPhotoIndex + 1} / {photos.length}
                                 </div>
                             )}
-                            <span className="bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 text-white text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full shadow-lg border border-white/20 flex items-center gap-1">
-                                ⭐ Highlights
-                            </span>
+                            {localStories.length > 0 && (
+                                <span className="bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 text-white text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full shadow-lg border border-white/20 flex items-center gap-1">
+                                    ⭐ Highlights
+                                </span>
+                            )}
                         </div>
                     </>
                 )}
@@ -191,19 +196,21 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                     </div>
                 )}
 
-                {/* Prev/Next Touch Areas */}
-                <div className="absolute inset-0 flex z-10">
-                    <div className="w-[30%] h-full cursor-pointer" onClick={() => setCurrentPhotoIndex(prev => prev === 0 ? photos.length - 1 : prev - 1)} />
-                    <div className="w-[40%] h-full cursor-zoom-in" onClick={() => setIsFullscreen(true)} />
-                    <div className="w-[30%] h-full cursor-pointer" onClick={() => setCurrentPhotoIndex(prev => prev === photos.length - 1 ? 0 : prev + 1)} />
-                </div>
+                {/* Prev/Next Touch Areas (only when real photos exist) */}
+                {hasUploadedPhoto && (
+                    <div className="absolute inset-0 flex z-10">
+                        <div className="w-[30%] h-full cursor-pointer" onClick={() => setCurrentPhotoIndex(prev => prev === 0 ? photos.length - 1 : prev - 1)} />
+                        <div className="w-[40%] h-full cursor-zoom-in" onClick={() => setIsFullscreen(true)} />
+                        <div className="w-[30%] h-full cursor-pointer" onClick={() => setCurrentPhotoIndex(prev => prev === photos.length - 1 ? 0 : prev + 1)} />
+                    </div>
+                )}
             </div>
 
             {/* RIGHT: Content & Details */}
             <div className="w-full md:w-[60%] flex flex-col bg-white dark:bg-gray-900">
 
                 {/* Header with Edit Button */}
-                <div className="p-3.5 sm:p-4 border-b border-gray-100 dark:border-gray-800 flex flex-col sm:flex-row sm:flex-wrap sm:justify-between sm:items-center gap-3 sm:sticky sm:top-16 bg-white/95 dark:bg-gray-900/95 backdrop-blur z-20">
+                <div className="p-3.5 sm:p-4 border-b border-gray-100 dark:border-gray-800 flex flex-col sm:flex-row sm:flex-wrap sm:justify-between sm:items-center gap-3 sm:sticky sm:top-20 bg-white/95 dark:bg-gray-900/95 backdrop-blur z-20">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <h3 className="font-bold text-gray-800 dark:text-gray-100">My Profile</h3>
                         {displayProfileId && (
@@ -223,8 +230,8 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                             </span>
                         )}
                         {Boolean(profile.isIdVerified ?? profile.isVerified) && (
-                            <span className="bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1">
-                                <Shield size={10} className="fill-blue-600" /> Selfie Verified
+                            <span className="bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1">
+                                <Shield size={10} className="fill-blue-600 dark:fill-blue-400" /> Selfie Verified
                             </span>
                         )}
                     </div>
@@ -257,7 +264,7 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                                 }
                             }}
                             size="sm"
-                            className="flex-1 min-w-[140px] sm:flex-initial sm:min-w-0 justify-center whitespace-nowrap text-xs border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                            className="flex-1 min-w-[140px] sm:flex-initial sm:min-w-0 justify-center whitespace-nowrap text-xs border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
                             title="Share read-only biodata with parents or family"
                         >
                             👨‍👩‍👧 Family Link
@@ -678,7 +685,8 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                     onClick={() => setIsFullscreen(false)}
                 >
                     <button
-                        className="absolute top-4 right-4 z-50 text-white p-3 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full transition-all"
+                        aria-label="Close zoomed photo"
+                        className="absolute top-[max(1rem,calc(env(safe-area-inset-top,0px)+0.75rem))] right-4 z-50 text-white p-3 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full transition-all"
                         onClick={(e) => {
                             e.stopPropagation();
                             setIsFullscreen(false);

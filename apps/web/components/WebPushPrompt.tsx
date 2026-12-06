@@ -63,7 +63,7 @@ export default function WebPushPrompt({ onDismiss }: WebPushPromptProps) {
     if (!show) return null;
 
     return (
-        <div className="fixed bottom-20 md:bottom-6 left-4 right-4 md:left-auto md:right-6 md:w-[400px] bg-white dark:bg-gray-900 rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-800 p-6 z-[250] animate-in slide-in-from-bottom-5 duration-500 fade-in">
+        <div className="fixed bottom-20 lg:bottom-6 left-4 right-4 md:left-auto md:right-6 md:w-[400px] bg-white dark:bg-gray-900 rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-800 p-6 z-[1015] animate-in slide-in-from-bottom-5 duration-500 fade-in">
             <button 
                 onClick={handleDismiss} 
                 className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"

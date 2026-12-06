@@ -1240,9 +1240,9 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
     const [alsoReportUser, setAlsoReportUser] = useState(true);
     const [isBlocking, setIsBlocking] = useState(false);
 
-    // Automatically close menus, emoji picker, or message actions when scrolling the chat or clicking outside
+    // Automatically close menus, emoji picker, sticker picker, or message actions when scrolling the chat or clicking outside
     useEffect(() => {
-        if (!showHeaderMenu && !showAttachmentMenu && !emojiPickerMsgId && !activeMsgId) return;
+        if (!showHeaderMenu && !showAttachmentMenu && !emojiPickerMsgId && !activeMsgId && !showStickers) return;
 
         const handleClickOutside = (e: MouseEvent | TouchEvent) => {
             const target = e.target as Node;
@@ -1251,6 +1251,9 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
             }
             if (showAttachmentMenu && attachmentMenuRef.current && !attachmentMenuRef.current.contains(target)) {
                 setShowAttachmentMenu(false);
+            }
+            if (showStickers && !(target as HTMLElement)?.closest?.('.sticker-picker-container') && !(target as HTMLElement)?.closest?.('.sticker-picker-toggle')) {
+                setShowStickers(false);
             }
             if (emojiPickerMsgId && !(target as HTMLElement)?.closest?.('.emoji-picker-container')) {
                 setEmojiPickerMsgId(null);
@@ -1267,6 +1270,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
 
             if (showHeaderMenu) setShowHeaderMenu(false);
             if (showAttachmentMenu) setShowAttachmentMenu(false);
+            if (showStickers) setShowStickers(false);
             if (emojiPickerMsgId) setEmojiPickerMsgId(null);
             if (activeMsgId) setActiveMsgId(null);
         };
@@ -2359,7 +2363,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         </button>
                         <button
                             onClick={() => setShowJukebox(true)}
-                            className="p-1.5 sm:p-2 text-pink-500 dark:text-pink-300 hover:text-pink-600 dark:hover:text-white hover:bg-pink-100 dark:hover:bg-pink-500/20 rounded-xl transition-all relative group"
+                            className="p-1.5 sm:p-2 text-pink-200 dark:text-pink-300 hover:text-white hover:bg-pink-500/20 rounded-xl transition-all relative group"
                             title="Music & Video Vibe Jukebox"
                         >
                             <Headphones size={18} className="animate-pulse" />
@@ -2969,8 +2973,26 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                         ) : cleanMsgText.startsWith('[IMAGE]') ? (
                                             <img src={resolveMediaUrl(cleanMsgText.replace('[IMAGE]', ''))} className="max-w-[200px] sm:max-w-[250px] max-h-[300px] rounded-xl object-cover cursor-pointer hover:opacity-90 mt-1" alt="attachment" onClick={() => setFullscreenMedia({ url: resolveMediaUrl(cleanMsgText.replace('[IMAGE]', '')), type: 'image' })} />
                                         ) : cleanMsgText.startsWith('[VIDEO]') ? (
-                                            <div className="relative max-w-[220px] sm:max-w-[260px] rounded-xl overflow-hidden mt-1 cursor-pointer group bg-black" onClick={() => setFullscreenMedia({ url: resolveMediaUrl(cleanMsgText.replace('[VIDEO]', '')), type: 'video' })}>
-                                                <video src={resolveMediaUrl(cleanMsgText.replace('[VIDEO]', ''))} className="w-full max-h-[260px] object-cover rounded-xl" controls preload="metadata" />
+                                            <div className="relative max-w-[220px] sm:max-w-[260px] rounded-xl overflow-hidden mt-1 group bg-black">
+                                                <video
+                                                    src={resolveMediaUrl(cleanMsgText.replace('[VIDEO]', ''))}
+                                                    className="w-full max-h-[260px] object-cover rounded-xl"
+                                                    controls
+                                                    preload="metadata"
+                                                    onClick={(e) => e.stopPropagation()}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setFullscreenMedia({ url: resolveMediaUrl(cleanMsgText.replace('[VIDEO]', '')), type: 'video' });
+                                                    }}
+                                                    className="absolute top-2 right-2 p-1.5 rounded-full bg-black/65 hover:bg-black/85 text-white border border-white/20 shadow-md transition-opacity sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
+                                                    title="Expand Video"
+                                                    aria-label="Expand Video"
+                                                >
+                                                    <Maximize2 size={14} />
+                                                </button>
                                             </div>
                                         ) : cleanMsgText.startsWith('[AUDIO]') ? (
                                             <VoiceNoteWaveformPlayer audioUrl={resolveMediaUrl(cleanMsgText.replace('[AUDIO]', ''))} isMe={isMe} />
@@ -3220,10 +3242,10 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                             return (
                                                 <div className={`p-3 rounded-xl border flex items-center gap-3 ${
                                                     accepted 
-                                                        ? 'bg-green-50/10 border-green-200/50 text-green-700 dark:text-green-300' 
+                                                        ? 'bg-green-50 dark:bg-green-950/70 border-green-200 dark:border-green-800 text-green-800 dark:text-green-200' 
                                                         : cancelled
-                                                        ? 'bg-gray-500/10 border-gray-300/40 text-gray-500 dark:text-gray-400'
-                                                        : 'bg-red-50/10 border-red-200/50 text-red-700 dark:text-red-300'
+                                                        ? 'bg-gray-100 dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-800 dark:text-gray-200'
+                                                        : 'bg-red-50 dark:bg-red-950/70 border-red-200 dark:border-red-800 text-red-800 dark:text-red-200'
                                                 }`}>
                                                     <div className={`p-2 rounded-full ${
                                                         accepted 
@@ -3474,7 +3496,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
             {messages.length > 0 && aiSuggestions.length > 0 && (
                 <div className="p-3 bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-900/40 dark:to-purple-900/40 border-t border-indigo-100 dark:border-indigo-900 animate-in slide-in-from-bottom duration-300">
                     <div className="flex items-center justify-between mb-2">
-                        <p className="text-xs font-bold text-indigo-600 flex items-center gap-1.5">
+                        <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
                             <Sparkles size={14} className="text-purple-500" />
                             AI Suggestions
                         </p>
@@ -3719,11 +3741,12 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
 
                             <button
                                 type="button"
-                                onClick={() => {
+                                onClick={(e) => {
+                                    e.stopPropagation();
                                     setShowAttachmentMenu(false);
                                     setShowStickers(!showStickers);
                                 }}
-                                className="w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-emerald-50 dark:hover:bg-emerald-900/30 text-gray-700 dark:text-gray-200 transition-all font-semibold text-xs text-left"
+                                className="sticker-picker-toggle w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-emerald-50 dark:hover:bg-emerald-900/30 text-gray-700 dark:text-gray-200 transition-all font-semibold text-xs text-left"
                             >
                                 <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500">
                                     <SmilePlus size={18} />

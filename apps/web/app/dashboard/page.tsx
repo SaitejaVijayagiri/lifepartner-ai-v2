@@ -379,7 +379,7 @@ function DashboardContent() {
                 location: fallbackData.location || 'Member',
                 profession: fallbackData.profession || '',
                 age: fallbackData.age || '',
-                isVerified: true
+                isVerified: Boolean(fallbackData.isVerified)
             });
         }
 
@@ -420,6 +420,7 @@ function DashboardContent() {
 
                 openChat({
                     interactionId: pId,
+                    ...(e.detail.initialMessage ? { initialMessage: e.detail.initialMessage } : {}),
                     partner: {
                         id: pId,
                         name: pName,
@@ -456,7 +457,7 @@ function DashboardContent() {
             window.removeEventListener('changeTab', handleChangeTabEvent);
             window.removeEventListener('openProfile', handleOpenProfileEvent);
         };
-    }, [matches]);
+    }, [matches, connections]);
     const closeChat = () => {
         setSelectedConnection(null);
         // Restore scroll on next frame after DOM updates layout
@@ -1850,7 +1851,7 @@ function DashboardContent() {
                 {/* Main Feed Column */}
                 <div className={`flex-1 min-w-0 flex flex-col ${
                     activeTab === 'map' ? 'pb-0 h-full' :
-                    activeTab === 'community' ? 'pb-16 sm:pb-4 h-[calc(100dvh-80px)] sm:h-[calc(100vh-95px)]' :
+                    activeTab === 'community' ? 'pb-20 lg:pb-4 h-[calc(100dvh-80px)] lg:h-[calc(100vh-95px)]' :
                     'pb-20 sm:pb-20'
                 }`}>
                     <div className={activeTab === 'home' ? 'block' : 'hidden'}>
@@ -1863,6 +1864,7 @@ function DashboardContent() {
                                 connections={connections}
                                 openChat={openChat}
                                 setGiftData={setGiftData}
+                                loading={loading}
                                 onNavigateTab={(tab) => {
                                     if (tab === 'refer') {
                                         router.push('/dashboard/refer');
@@ -2063,7 +2065,7 @@ function DashboardContent() {
                                                 name: member.name,
                                                 photoUrl: member.photo,
                                                 photos: member.photo ? [member.photo] : [],
-                                                isVerified: true
+                                                isVerified: Boolean(member.isVerified)
                                             });
                                         }
                                     }}

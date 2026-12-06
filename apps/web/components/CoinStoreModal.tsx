@@ -255,7 +255,7 @@ export default function CoinStoreModal({
                             </div>
 
                             {/* Action 2: Virtual Gifts */}
-                            <div className="p-4 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-850 flex items-start gap-3 shadow-sm">
+                            <div className="p-4 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex items-start gap-3 shadow-sm">
                                 <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-pink-400 to-rose-500 text-white flex items-center justify-center text-xl shadow-md shrink-0">
                                     🎁
                                 </div>
@@ -271,7 +271,7 @@ export default function CoinStoreModal({
                             </div>
 
                             {/* Action 3: Direct Messages */}
-                            <div className="p-4 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-850 flex items-start gap-3 shadow-sm">
+                            <div className="p-4 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex items-start gap-3 shadow-sm">
                                 <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center text-xl shadow-md shrink-0">
                                     ⚡
                                 </div>

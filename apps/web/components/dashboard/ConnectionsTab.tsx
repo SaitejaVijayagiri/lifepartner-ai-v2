@@ -5,7 +5,7 @@ import { MessageCircle, Trash2, Bell, BellOff, Gamepad2, Search, X, Heart, Eye, 
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
-import { filterActive24hStories, formatChatMessagePreview } from '@/lib/utils';
+import { filterActive24hStories, formatChatMessagePreview, isProfilePhotoBlurred } from '@/lib/utils';
 
 interface ConnectionsTabProps {
     currentUser: any;
@@ -177,34 +177,34 @@ export default function ConnectionsTab({
         <div className="w-full max-w-2xl mx-auto py-2 sm:py-6 space-y-4">
             {/* Unified Communication Hub Switcher */}
             {onNavigateTab && (
-                <div className="flex items-center gap-2 p-1.5 bg-gray-100/90 dark:bg-gray-800/90 backdrop-blur-md rounded-2xl border border-gray-200/60 dark:border-gray-700/60">
+                <div className="flex items-center gap-1 sm:gap-2 p-1.5 bg-gray-100/90 dark:bg-gray-800/90 backdrop-blur-md rounded-2xl border border-gray-200/60 dark:border-gray-700/60">
                     <button
                         onClick={() => onNavigateTab('connections')}
-                        className="flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-400 shadow-sm border border-gray-200/50 dark:border-gray-700 transition-all"
+                        className="flex-1 min-w-0 flex items-center justify-center gap-1 sm:gap-2 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold whitespace-nowrap bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-400 shadow-sm border border-gray-200/50 dark:border-gray-700 transition-all"
                     >
-                        <MessageCircle size={16} className="fill-indigo-600/10" />
+                        <MessageCircle size={15} className="fill-indigo-600/10 shrink-0" />
                         <span>Active Chats</span>
-                        <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
+                        <span className="px-1.5 py-0.5 text-[10px] sm:text-[11px] rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 shrink-0">
                             {sortedConnections.length}
                         </span>
                     </button>
                     <button
                         onClick={() => onNavigateTab('requests')}
-                        className="flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-gray-700/50 transition-all relative"
+                        className="flex-1 min-w-0 flex items-center justify-center gap-1 sm:gap-2 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-gray-700/50 transition-all relative"
                     >
-                        <Heart size={16} className={requestsCount > 0 ? 'text-rose-500 fill-rose-500 animate-pulse' : ''} />
+                        <Heart size={15} className={`shrink-0 ${requestsCount > 0 ? 'text-rose-500 fill-rose-500 animate-pulse' : ''}`} />
                         <span>Requests</span>
-                        <span className={`px-1.5 py-0.5 text-[11px] rounded-full ${requestsCount > 0 ? 'bg-rose-500 text-white font-extrabold' : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300'}`}>
+                        <span className={`px-1.5 py-0.5 text-[10px] sm:text-[11px] rounded-full shrink-0 ${requestsCount > 0 ? 'bg-rose-500 text-white font-extrabold' : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300'}`}>
                             {requestsCount}
                         </span>
                     </button>
                     {onOpenCallHistory && (
                         <button
                             onClick={onOpenCallHistory}
-                            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-gray-700/50 transition-all"
+                            className="flex items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-gray-700/50 transition-all shrink-0"
                             title="Call History"
                         >
-                            <Phone size={15} />
+                            <Phone size={15} className="shrink-0" />
                             <span className="hidden sm:inline">Calls</span>
                         </button>
                     )}
@@ -289,8 +289,10 @@ export default function ConnectionsTab({
 
             {filteredConnections.map((conn: any) => {
                 if (!conn || !conn.partner) return null;
+                const isDirectPending = conn?.matchStatus === 'direct_pending';
+                const isPhotoLocked = isProfilePhotoBlurred(conn.partner, currentUserId, !isDirectPending);
                 const stories: any[] = Array.isArray(conn.partner?.stories) ? conn.partner.stories : [];
-                const activeStories = filterActive24hStories(stories);
+                const activeStories = isPhotoLocked ? [] : filterActive24hStories(stories);
                 const hasStories = activeStories.length > 0;
                 const isAllViewed = Boolean(hasStories && activeStories.every((s: any) => (Array.isArray(s.views) ? s.views : []).some((v: any) => (v.userId || v.user_id) === currentUserId)));
 
@@ -319,10 +321,10 @@ export default function ConnectionsTab({
                                             : 'w-14 h-14 rounded-full p-[2.5px] bg-gradient-to-tr from-amber-400 via-orange-500 to-rose-500 shadow-md shadow-orange-500/30 transition-all cursor-pointer hover:scale-105'
                                         : 'w-14 h-14 rounded-full'
                                 }>
-                                    <div className="w-full h-full rounded-full p-[1.5px] bg-white dark:bg-gray-800">
+                                    <div className="w-full h-full rounded-full p-[1.5px] bg-white dark:bg-gray-800 overflow-hidden">
                                         <img 
-                                            src={conn.partner.photoUrl || '/avatar-fallback.svg'} 
-                                            className="w-full h-full rounded-full object-cover shrink-0" 
+                                            src={isPhotoLocked ? '/avatar-fallback.svg' : (conn.partner.photoUrl || '/avatar-fallback.svg')} 
+                                            className={`w-full h-full rounded-full object-cover shrink-0 ${isPhotoLocked ? 'blur-md scale-110' : ''}`} 
                                             alt={conn.partner.name || 'User'}
                                             onError={(e) => { 
                                                 const t = e.target as HTMLImageElement; 

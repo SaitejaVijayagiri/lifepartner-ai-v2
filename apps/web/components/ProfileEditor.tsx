@@ -332,7 +332,7 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
 
     return (
         <div className="fixed inset-0 w-full h-[100dvh] md:relative md:max-h-[85vh] flex flex-col bg-white dark:bg-gray-800 md:rounded-2xl shadow-xl border-x-0 border-y md:border border-gray-100 dark:border-gray-800 overflow-hidden z-[2000] md:z-auto animate-in slide-in-from-bottom md:slide-in-from-bottom-0 duration-300">
-            <div className="bg-indigo-600 px-4 py-3 md:px-6 md:py-4 flex justify-between items-center text-white flex-shrink-0">
+            <div className="bg-indigo-600 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] md:px-6 md:py-4 flex justify-between items-center text-white flex-shrink-0">
                 <h3 className="text-base md:text-lg font-bold">Edit Profile</h3>
                 <button onClick={onCancel} className="bg-white/20 hover:bg-white/30 p-2 rounded-full text-white transition-colors">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
@@ -1237,7 +1237,7 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
                     <div className="bg-gray-900 border-0 sm:border border-gray-800 w-full h-full sm:h-auto sm:max-h-[90vh] sm:rounded-3xl max-w-none sm:max-w-md overflow-hidden flex flex-col relative shadow-2xl">
                         
                         {/* Header */}
-                        <div className="flex justify-between items-center px-6 py-4 border-b border-gray-800 text-white flex-shrink-0">
+                        <div className="flex justify-between items-center px-6 py-4 pt-[max(1rem,env(safe-area-inset-top,0px))] sm:pt-4 border-b border-gray-800 text-white flex-shrink-0">
                             <h4 className="font-bold text-base">Edit Photo</h4>
                             <button 
                                 onClick={() => setEditingPhoto(null)}

@@ -214,8 +214,11 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
                     <span className="font-heading font-bold text-lg text-gray-900 dark:text-gray-100">Profile Details</span>
                 </div>
                 {!user && (
-                    <Link href="/login">
-                        <Button size="sm" variant="outline" className="text-primary hover:text-primary-dark dark:border-gray-700 dark:text-indigo-400">Login</Button>
+                    <Link
+                        href="/login"
+                        className="inline-flex items-center justify-center h-9 px-3 rounded-md text-sm font-medium border border-input dark:border-gray-700 text-primary hover:text-primary-dark dark:text-indigo-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                    >
+                        Login
                     </Link>
                 )}
             </div>
@@ -245,7 +248,7 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
                             {/* Safer Image Access */}
                             {(profile.photos?.[0] || profile.photoUrl) ? (
                                 <img
-                                    src={profile.photos?.[0] || profile.photoUrl}
+                                    src={isPhotoBlurred ? '/avatar-fallback.svg' : (profile.photos?.[0] || profile.photoUrl)}
                                     className={`w-full h-full object-cover ${isPhotoBlurred ? 'blur-2xl scale-110 filter select-none' : ''}`}
                                     alt={profile.name}
                                 />
@@ -438,7 +441,7 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
                     if (highlightedStories.length === 0) return null;
 
                     return (
-                        <div className="bg-white dark:bg-gray-800 rounded-3xl p-6 shadow-xl border border-white/60 space-y-3">
+                        <div className="bg-white dark:bg-gray-800 rounded-3xl p-6 shadow-xl border border-gray-100 dark:border-gray-700 space-y-3">
                             <div className="flex items-center gap-2 text-xs font-black text-amber-500 uppercase tracking-widest">
                                 <Star size={16} fill="currentColor" />
                                 <span>Profile Highlights</span>
@@ -467,10 +470,12 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
                                     >
                                         <div className="w-16 h-16 rounded-full p-[2.5px] bg-gradient-to-tr from-amber-400 via-rose-500 to-purple-600 shadow-md group-hover:scale-105 transition-transform">
                                             <div className="relative w-full h-full rounded-full p-[1px] bg-white dark:bg-gray-900 overflow-hidden">
-                                                {hStory.type === 'video' ? (
-                                                    <video src={hStory.url} className={`w-full h-full object-cover ${isPhotoBlurred ? 'blur-md scale-110' : ''}`} muted />
+                                                {isPhotoBlurred ? (
+                                                    <img src="/avatar-fallback.svg" className="w-full h-full object-cover blur-md scale-110" alt="Private Highlight" />
+                                                ) : hStory.type === 'video' ? (
+                                                    <video src={hStory.url} className="w-full h-full object-cover" muted />
                                                 ) : (
-                                                    <img src={hStory.url} className={`w-full h-full object-cover ${isPhotoBlurred ? 'blur-md scale-110' : ''}`} alt="Highlight" />
+                                                    <img src={hStory.url} className="w-full h-full object-cover" alt="Highlight" />
                                                 )}
                                                 {isPhotoBlurred && (
                                                     <div className="absolute inset-0 bg-black/40 flex items-center justify-center text-white text-xs">🔒</div>
@@ -489,13 +494,15 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
 
                 {/* 2. Tabbed Content Area */}
                 <Tabs defaultValue="about" className="w-full">
-                    <TabsList className="grid w-full grid-cols-4 mb-8 h-14 p-1 bg-gray-100/90 dark:bg-gray-800/90 backdrop-blur-md rounded-2xl border border-gray-200/50 dark:border-gray-700/50">
-                        <TabsTrigger value="about" className="rounded-xl text-xs sm:text-sm md:text-base font-medium data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700 data-[state=active]:text-indigo-600 dark:data-[state=active]:text-indigo-400 text-gray-600 dark:text-gray-300 data-[state=active]:shadow-sm">About</TabsTrigger>
-                        <TabsTrigger value="highlights" className="rounded-xl text-xs sm:text-sm md:text-base font-medium data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700 data-[state=active]:text-amber-500 dark:data-[state=active]:text-amber-400 text-gray-600 dark:text-gray-300 data-[state=active]:shadow-sm">⭐ Highlights</TabsTrigger>
-                        <TabsTrigger value="details" className="rounded-xl text-xs sm:text-sm md:text-base font-medium data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700 data-[state=active]:text-indigo-600 dark:data-[state=active]:text-indigo-400 text-gray-600 dark:text-gray-300 data-[state=active]:shadow-sm">Details</TabsTrigger>
-                        <TabsTrigger value="ai" className="rounded-xl text-xs sm:text-sm md:text-base font-medium data-[state=active]:bg-gradient-to-r data-[state=active]:from-indigo-600 data-[state=active]:to-purple-600 data-[state=active]:text-white data-[state=active]:shadow-md">
-                            ✨ AI
-                        </TabsTrigger>
+                    <TabsList className="flex w-full overflow-x-auto no-scrollbar mb-8 min-h-14 h-auto p-1 bg-gray-100/90 dark:bg-gray-800/90 backdrop-blur-md rounded-2xl border border-gray-200/50 dark:border-gray-700/50">
+                        <TabsTrigger value="about" className="flex-1 whitespace-nowrap px-3 py-2.5 rounded-xl text-xs sm:text-sm md:text-base font-medium data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700 data-[state=active]:text-indigo-600 dark:data-[state=active]:text-indigo-400 text-gray-600 dark:text-gray-300 data-[state=active]:shadow-sm">About</TabsTrigger>
+                        <TabsTrigger value="highlights" className="flex-1 whitespace-nowrap px-3 py-2.5 rounded-xl text-xs sm:text-sm md:text-base font-medium data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700 data-[state=active]:text-amber-500 dark:data-[state=active]:text-amber-400 text-gray-600 dark:text-gray-300 data-[state=active]:shadow-sm">⭐ Highlights</TabsTrigger>
+                        <TabsTrigger value="details" className="flex-1 whitespace-nowrap px-3 py-2.5 rounded-xl text-xs sm:text-sm md:text-base font-medium data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700 data-[state=active]:text-indigo-600 dark:data-[state=active]:text-indigo-400 text-gray-600 dark:text-gray-300 data-[state=active]:shadow-sm">Details</TabsTrigger>
+                        {profile.summary && (
+                            <TabsTrigger value="ai" className="flex-1 whitespace-nowrap px-3 py-2.5 rounded-xl text-xs sm:text-sm md:text-base font-medium data-[state=active]:bg-gradient-to-r data-[state=active]:from-indigo-600 data-[state=active]:to-purple-600 data-[state=active]:text-white data-[state=active]:shadow-md">
+                                ✨ AI
+                            </TabsTrigger>
+                        )}
                     </TabsList>
 
                     {/* Tab: Highlights */}
@@ -809,11 +816,12 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
 
                 {/* Sticky Mobile CTA for Guests */}
                 {!user && (
-                    <div className="fixed bottom-0 left-0 right-0 p-4 bg-white/90 backdrop-blur-lg border-t border-gray-200 z-50 md:hidden animate-in slide-in-from-bottom-full duration-500">
-                        <Link href="/register">
-                            <Button className="w-full h-12 bg-black text-white rounded-xl font-bold text-lg shadow-xl">
-                                Join to View Full Profile
-                            </Button>
+                    <div className="fixed bottom-0 left-0 right-0 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] bg-white/90 dark:bg-gray-900/90 backdrop-blur-lg border-t border-gray-200 dark:border-gray-800 z-50 md:hidden animate-in slide-in-from-bottom-full duration-500">
+                        <Link
+                            href="/register"
+                            className="flex w-full h-12 items-center justify-center bg-black dark:bg-white text-white dark:text-black rounded-xl font-bold text-lg shadow-xl hover:opacity-90 transition-opacity"
+                        >
+                            Join to View Full Profile
                         </Link>
                     </div>
                 )}

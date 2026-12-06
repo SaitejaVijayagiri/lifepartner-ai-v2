@@ -233,10 +233,10 @@ export default function CommunityChat({
 
     return (
         <div 
-            style={(isFullscreen || isMobile) && viewportHeight > 0 ? {
+            style={isFullscreen && viewportHeight > 0 ? {
                 height: `${viewportHeight}px`,
                 maxHeight: `${viewportHeight}px`,
-                ...(isFullscreen ? { top: `${viewportTop}px` } : {})
+                top: `${viewportTop}px`
             } : undefined}
             className={`transition-all duration-300 flex flex-col ${
             isFullscreen

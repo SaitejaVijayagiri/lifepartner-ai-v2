@@ -76,10 +76,17 @@ export default function ChatMusicJukebox({
     const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
     const [savedTracks, setSavedTracks] = useState<(Omit<StoryMusicData, 'startOffset'> & { videoUrl?: string })[]>([]);
+    const pushedHistoryRef = useRef(false);
+    const closingViaPopRef = useRef(false);
 
     const handleCloseModal = () => {
         stopAudioPlayback();
-        onClose();
+        if (pushedHistoryRef.current && !closingViaPopRef.current && typeof window !== 'undefined' && window.history.state?.inJukebox) {
+            pushedHistoryRef.current = false;
+            window.history.back();
+        } else {
+            onClose();
+        }
     };
 
     useEffect(() => {
@@ -93,15 +100,19 @@ export default function ChatMusicJukebox({
 
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
-                stopAudioPlayback();
-                onClose();
+                handleCloseModal();
             }
         };
         window.addEventListener('keydown', handleKeyDown);
 
         // Push temporary state so device/browser back button closes Jukebox first
-        window.history.pushState({ inJukebox: true }, '', window.location.href);
+        if (!window.history.state?.inJukebox) {
+            window.history.pushState({ inJukebox: true }, '', window.location.href);
+            pushedHistoryRef.current = true;
+        }
         const handlePop = () => {
+            closingViaPopRef.current = true;
+            pushedHistoryRef.current = false;
             stopAudioPlayback();
             onClose();
         };
@@ -508,24 +519,24 @@ export default function ChatMusicJukebox({
     };
 
     const modalMarkup = (
-        <div className="fixed inset-0 z-[999999] w-screen h-screen w-full h-full min-h-[100vh] bg-slate-900/60 dark:bg-black/80 backdrop-blur-xl flex flex-col justify-between overflow-hidden select-none animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[99990] h-[100dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] bg-slate-900/60 dark:bg-black/80 backdrop-blur-xl flex flex-col justify-between overflow-hidden select-none animate-in fade-in duration-200">
             <div className="w-full h-full flex flex-col justify-between bg-gradient-to-b from-white via-slate-50 to-pink-50/20 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 text-gray-900 dark:text-white overflow-hidden">
                 {/* Header */}
-                <div className="flex items-center justify-between p-3.5 sm:p-4 bg-white/95 dark:bg-slate-900/90 border-b border-gray-200/80 dark:border-slate-800 shadow-sm backdrop-blur-md">
-                    <div className="flex items-center space-x-3">
-                        <span className="flex items-center justify-center w-10 h-10 rounded-2xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-500 text-white shadow-lg shadow-pink-500/25">
+                <div className="flex items-center justify-between gap-2 p-3.5 sm:p-4 bg-white/95 dark:bg-slate-900/90 border-b border-gray-200/80 dark:border-slate-800 shadow-sm backdrop-blur-md">
+                    <div className="flex items-center space-x-3 min-w-0 flex-1">
+                        <span className="flex items-center justify-center w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-500 text-white shadow-lg shadow-pink-500/25">
                             {activeTab === 'audio' ? <Headphones className="w-5 h-5 text-white" /> : <Tv className="w-5 h-5" />}
                         </span>
-                        <div>
-                            <h3 className="font-extrabold text-sm sm:text-base text-gray-900 dark:text-white flex items-center gap-2">
-                                <span>Chat Vibe Music & Video Player</span>
-                                <Sparkles className="w-4 h-4 text-amber-500 fill-amber-500" />
+                        <div className="min-w-0">
+                            <h3 className="font-extrabold text-sm sm:text-base text-gray-900 dark:text-white flex items-center gap-1.5 truncate">
+                                <span className="truncate">Chat Vibe Music & Video Player</span>
+                                <Sparkles className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
                             </h3>
-                            <p className="text-xs text-gray-500 dark:text-slate-400 font-medium">Preview songs, watch HD music videos & vibe together in chat</p>
+                            <p className="text-xs text-gray-500 dark:text-slate-400 font-medium truncate">Preview songs, watch HD music videos & vibe together in chat</p>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                         {isUserVip ? (
                             <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 px-2.5 py-1 rounded-full shadow-sm">
                                 👑 VIP Unlimited

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Play, Crown, X, Volume2, VolumeX, CheckCircle2, ShieldCheck, Heart } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Sparkles, Play, Crown, X, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { grantMediaUnlockReward } from '@/lib/adRewards';
 import { useToast } from '@/components/ui/Toast';
 import { isNativePlatform } from '@/lib/notifications';
@@ -24,7 +25,6 @@ export default function RewardedAdModal({
 }: RewardedAdModalProps) {
     const [isPlayingAd, setIsPlayingAd] = useState(false);
     const [secondsLeft, setSecondsLeft] = useState(12);
-    const [isMuted, setIsMuted] = useState(false);
     const toast = useToast();
     const isNativeApp = typeof window !== 'undefined' && isNativePlatform();
 
@@ -78,7 +78,7 @@ export default function RewardedAdModal({
         };
     }, [isPlayingAd, secondsLeft, onUnlocked, onClose, toast]);
 
-    if (!isOpen) return null;
+    if (!isOpen || typeof document === 'undefined') return null;
 
     const handleStartAd = () => {
         // 1. Try Native Android AdMob Rewarded Video first
@@ -94,8 +94,8 @@ export default function RewardedAdModal({
         setSecondsLeft(12);
     };
 
-    return (
-        <div className="fixed inset-0 z-[3000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    return createPortal(
+        <div className="fixed inset-0 z-[10060] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
             <div className="relative w-full max-w-md bg-gradient-to-b from-slate-900 via-gray-900 to-slate-950 text-white rounded-3xl border border-indigo-500/30 shadow-2xl overflow-hidden p-6 space-y-5">
                 
                 {/* Close Button */}
@@ -147,7 +147,7 @@ export default function RewardedAdModal({
                                 className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-pink-500 via-rose-500 to-indigo-600 hover:from-pink-600 hover:to-indigo-700 text-white font-extrabold text-sm shadow-xl shadow-pink-500/25 transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
                             >
                                 <Play size={18} fill="currentColor" />
-                                <span>Watch 15s Sponsor Video (Free)</span>
+                                <span>Watch 12s Sponsor Video (Free)</span>
                             </button>
 
                             {!isNativeApp && (
@@ -182,14 +182,6 @@ export default function RewardedAdModal({
                                     Connecting hearts through verified biodatas, Kundli matching & interactive live dates.
                                 </p>
                             </div>
-
-                            {/* Sound Toggle */}
-                            <button
-                                onClick={() => setIsMuted(prev => !prev)}
-                                className="absolute bottom-3 right-3 p-1.5 rounded-full bg-black/60 text-white hover:bg-black/80 text-xs flex items-center gap-1 z-20"
-                            >
-                                {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
-                            </button>
                         </div>
 
                         {/* Progress Bar & Countdown */}
@@ -220,6 +212,7 @@ export default function RewardedAdModal({
                     </div>
                 )}
             </div>
-        </div>
+        </div>,
+        document.body
     );
 }

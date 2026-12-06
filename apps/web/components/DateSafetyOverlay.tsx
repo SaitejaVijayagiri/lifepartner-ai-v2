@@ -151,6 +151,10 @@ export default function DateSafetyOverlay() {
     };
 
     const handleWhatsAppSOS = () => {
+        if (!getWhatsAppLink()) {
+            toast.error("Add an Emergency Contact phone number in your Safety Profile first.");
+            return;
+        }
         if (!navigator.geolocation) {
             const link = getWhatsAppLink();
             if (link) window.open(link, '_blank');
@@ -171,10 +175,10 @@ export default function DateSafetyOverlay() {
 
     return (
         <>
-            {/* Minimal persistent bubble (stacked cleanly above mobile Guru button and below fullscreen Chat) */}
+            {/* Minimal persistent bubble (stacked cleanly above mobile/tablet Guru button and below fullscreen overlays) */}
             <button 
                 onClick={() => setShowSOS(true)}
-                className="fixed bottom-40 right-4 md:bottom-24 md:left-6 md:right-auto z-[1950] w-14 h-14 bg-rose-600 rounded-full shadow-[0_0_20px_rgba(225,29,72,0.5)] flex items-center justify-center animate-pulse hover:scale-105 transition-transform"
+                className="fixed bottom-40 right-4 lg:bottom-24 lg:left-6 lg:right-auto z-[1950] w-14 h-14 bg-rose-600 rounded-full shadow-[0_0_20px_rgba(225,29,72,0.5)] flex items-center justify-center animate-pulse hover:scale-105 transition-transform"
             >
                 <ShieldAlert className="text-white w-7 h-7" />
             </button>

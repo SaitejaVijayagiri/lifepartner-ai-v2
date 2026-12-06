@@ -8,6 +8,7 @@ import { useSocket } from '@/context/SocketContext';
 import StoryMusicSticker from './StoryMusicSticker';
 import { MUSIC_CATALOG } from './StoryMusicStudio';
 import { useToast } from '@/components/ui/Toast';
+import { useVisualViewport } from '@/lib/useVisualViewport';
 
 interface Story {
     id: string;
@@ -47,6 +48,7 @@ interface StoryModalProps {
 const StoryModal = ({ stories = [], initialIndex = 0, user, onClose, currentUser, onDelete, onViewProfile, onStoryViewed, onHighlightToggle }: StoryModalProps) => {
     const router = useRouter();
     const toast = useToast();
+    const { isMobile: isViewportMobile, isKeyboardOpen, viewportHeight, viewportTop } = useVisualViewport();
     const { socket, onlineUsers } = useSocket() as any;
     const [currentIndex, setCurrentIndex] = useState(initialIndex);
     const [progress, setProgress] = useState(0);
@@ -411,7 +413,8 @@ const StoryModal = ({ stories = [], initialIndex = 0, user, onClose, currentUser
 
     const modalMarkup = (
         <div
-            className="fixed inset-0 z-[99999] bg-black w-full h-[100dvh] max-h-[100dvh] flex flex-col justify-between overflow-hidden select-none animate-in fade-in duration-200"
+            style={isViewportMobile && isKeyboardOpen && viewportHeight > 0 ? { height: viewportHeight, top: viewportTop, bottom: 'auto', maxHeight: `${viewportHeight}px` } : undefined}
+            className="fixed inset-0 z-[99990] bg-black w-full h-[100dvh] max-h-[100dvh] flex flex-col justify-between overflow-hidden select-none animate-in fade-in duration-200"
             onClick={() => {
                 if (audioRef.current && audioRef.current.paused) {
                     audioRef.current.play().catch(() => {});
@@ -564,7 +567,7 @@ const StoryModal = ({ stories = [], initialIndex = 0, user, onClose, currentUser
 
                 {/* Floating Music Badge */}
                 {parsedMusic && !parsedMusic.hideSticker && (
-                    <div className="absolute top-20 left-4 z-30 pointer-events-none">
+                    <div className="absolute top-[max(5.5rem,calc(env(safe-area-inset-top,0px)+5rem))] left-4 z-30 pointer-events-none">
                         <StoryMusicSticker music={parsedMusic} isPlaying={!isPaused && !isAudioMuted} />
                     </div>
                 )}
@@ -836,7 +839,7 @@ const StoryModal = ({ stories = [], initialIndex = 0, user, onClose, currentUser
                 {/* Bottom Actions (for other users' stories) */}
                 {!isOwner && (
                     <div 
-                        className="absolute bottom-[max(1.5rem,calc(env(safe-area-inset-bottom,0px)+0.75rem))] left-4 right-4 z-30"
+                        className={`absolute ${isKeyboardOpen ? 'bottom-3' : 'bottom-[max(1.5rem,calc(env(safe-area-inset-bottom,0px)+0.75rem))]'} left-4 right-4 z-30`}
                         onPointerDown={(e) => e.stopPropagation()}
                         onPointerUp={(e) => e.stopPropagation()}
                         onTouchStart={(e) => e.stopPropagation()}

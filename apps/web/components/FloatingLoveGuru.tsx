@@ -1,11 +1,13 @@
 'use client';
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '@/lib/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePathname } from 'next/navigation';
 import { Sparkles, Heart, User, Flag, Lock } from 'lucide-react';
 import ProfileModal from './ProfileModal';
 import { useToast } from '@/components/ui/Toast';
+import { useVisualViewport } from '@/lib/useVisualViewport';
 
 interface MatchCandidate {
     id: string;
@@ -30,6 +32,7 @@ interface MessageItem {
 export default function FloatingLoveGuru() {
     const pathname = usePathname();
     const toast = useToast();
+    const { isMobile: isViewportMobile, isKeyboardOpen, viewportHeight, viewportTop } = useVisualViewport();
     const [isOpen, setIsOpen] = useState(false);
     const [messages, setMessages] = useState<MessageItem[]>([
         { 
@@ -233,7 +236,7 @@ export default function FloatingLoveGuru() {
     const chatPanel = (extraClass: string) => (
         <div className={`bg-white dark:bg-gray-900 flex flex-col overflow-hidden ${extraClass}`}>
             {/* Header */}
-            <div className="bg-gradient-to-r from-pink-500 via-purple-600 to-rose-500 p-4 text-white flex justify-between items-center shadow-md flex-shrink-0">
+            <div className="bg-gradient-to-r from-pink-500 via-purple-600 to-rose-500 px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top,0px))] lg:pt-4 text-white flex justify-between items-center shadow-md flex-shrink-0">
                 <div className="flex items-center gap-2.5">
                     <div className="w-9 h-9 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center text-xl shadow-inner">
                         🔮
@@ -294,7 +297,7 @@ export default function FloatingLoveGuru() {
                                 </div>
 
                                 {(Array.isArray(msg?.matches) ? msg.matches : []).map((m) => (
-                                    <div key={m.id} className="bg-gradient-to-br from-white via-rose-50/40 to-purple-50/30 dark:from-gray-800 dark:via-gray-850 dark:to-gray-900 border border-rose-200/80 dark:border-rose-900/50 rounded-2xl p-3 shadow-md hover:shadow-lg transition-all">
+                                    <div key={m.id} className="bg-gradient-to-br from-white via-rose-50/40 to-purple-50/30 dark:from-gray-800 dark:via-gray-900 dark:to-gray-900 border border-rose-200/80 dark:border-rose-900/50 rounded-2xl p-3 shadow-md hover:shadow-lg transition-all">
                                         <div className="flex items-center gap-3">
                                             <img 
                                                 src={((m as any).isBlurred || (m as any).photo_privacy === 'blurred_until_accept' || !m.photoUrl) ? '/avatar-fallback.svg' : m.photoUrl} 
@@ -358,7 +361,7 @@ export default function FloatingLoveGuru() {
             </div>
 
             {/* Quick Action Suggestion Chips */}
-            <div className="px-3 py-2 bg-gray-100/80 dark:bg-gray-850 border-t border-gray-200/50 dark:border-gray-800 flex gap-1.5 overflow-x-auto scrollbar-none shrink-0">
+            <div className="px-3 py-2 bg-gray-100/80 dark:bg-gray-900 border-t border-gray-200/50 dark:border-gray-800 flex gap-1.5 overflow-x-auto scrollbar-none shrink-0">
                 <button
                     onClick={() => handleSend("🎯 Find my most compatible matches based on my bio-data")}
                     disabled={loading}
@@ -383,7 +386,7 @@ export default function FloatingLoveGuru() {
             </div>
 
             {/* Input Form */}
-            <form onSubmit={(e) => { e.preventDefault(); handleSend(); }} className="p-3 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex gap-2 flex-shrink-0">
+            <form onSubmit={(e) => { e.preventDefault(); handleSend(); }} className="px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] lg:pb-3 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex gap-2 flex-shrink-0">
                 <input
                     type="text"
                     value={input}
@@ -404,7 +407,7 @@ export default function FloatingLoveGuru() {
             </form>
 
             {/* Profile Modal when user clicks "View Profile" */}
-            {selectedProfile && (
+            {selectedProfile && typeof document !== 'undefined' && createPortal(
                 <ProfileModal
                     profile={selectedProfile}
                     currentUser={userBio}
@@ -412,7 +415,20 @@ export default function FloatingLoveGuru() {
                     onConnect={() => {
                         handleConnect(selectedProfile.user?.id || selectedProfile.id);
                     }}
-                />
+                    onChat={() => {
+                        const targetId = selectedProfile.user?.id || selectedProfile.id;
+                        const targetName = selectedProfile.name || selectedProfile.full_name || 'Member';
+                        const targetPhoto = selectedProfile.photoUrl;
+                        setSelectedProfile(null);
+                        setIsOpen(false);
+                        if (targetId) {
+                            window.dispatchEvent(new CustomEvent('openChat', {
+                                detail: { partnerId: targetId, partnerName: targetName, partnerPhoto: targetPhoto }
+                            }));
+                        }
+                    }}
+                />,
+                document.body
             )}
         </div>
     );
@@ -428,7 +444,8 @@ export default function FloatingLoveGuru() {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: '100%' }}
                         transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-                        className="md:hidden fixed inset-0 z-[1010]"
+                        style={isViewportMobile && isKeyboardOpen && viewportHeight ? { top: viewportTop, height: viewportHeight, bottom: 'auto' } : undefined}
+                        className="lg:hidden fixed inset-0 h-[100dvh] z-[2100]"
                     >
                         {chatPanel('h-full')}
                     </motion.div>
@@ -436,7 +453,7 @@ export default function FloatingLoveGuru() {
             </AnimatePresence>
 
             {/* ── DESKTOP: Floating bottom-right panel ─────────────────────── */}
-            <div className="hidden md:block fixed bottom-6 right-6 z-[1005]">
+            <div className="hidden lg:block fixed bottom-6 right-6 z-[1005]">
                 <AnimatePresence>
                     {isOpen && (
                         <motion.div
@@ -479,7 +496,7 @@ export default function FloatingLoveGuru() {
             {/* ── MOBILE: FAB button (shown when closed) ───────────────────── */}
             {!isOpen && (
                 <motion.div
-                    className="md:hidden fixed bottom-24 right-4 z-[1005] group"
+                    className="lg:hidden fixed bottom-24 right-4 z-[1005] group"
                     animate={{ y: [0, -6, 0] }}
                     transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
                 >

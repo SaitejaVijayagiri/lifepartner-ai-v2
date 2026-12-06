@@ -57,7 +57,7 @@ export default function NativeAppGate() {
   }
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-gradient-to-b from-slate-950 via-purple-950/40 to-slate-950 text-white flex flex-col justify-between overflow-y-auto px-5 py-6 sm:py-8 safe-area-inset">
+    <div className="fixed inset-0 z-[9999] bg-gradient-to-b from-slate-950 via-purple-950/40 to-slate-950 text-white flex flex-col justify-between overflow-y-auto px-5 pt-[max(1.5rem,env(safe-area-inset-top,0px))] pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]">
       {/* Top Header / App Brand */}
       <div className="flex items-center justify-between pt-2">
         <div className="flex items-center gap-2.5">

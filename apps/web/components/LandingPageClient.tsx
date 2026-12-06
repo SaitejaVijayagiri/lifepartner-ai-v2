@@ -372,7 +372,7 @@ export default function LandingPageClient() {
       } catch (e) {}
     } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(shareData.url);
-      alert('Matrimony share link copied to clipboard!');
+      toast.success('Matrimony share link copied to clipboard!');
     }
   };
 
@@ -391,10 +391,17 @@ export default function LandingPageClient() {
           box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
           transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1);
         }
+        :global(.dark) .glass-card {
+          background: rgba(15, 23, 42, 0.85);
+          border-color: rgba(51, 65, 85, 0.65);
+        }
         .glass-card:hover {
           background: rgba(255, 255, 255, 0.92);
           transform: translate3d(0, -4px, 0);
           box-shadow: 0 12px 30px rgba(99, 102, 241, 0.12);
+        }
+        :global(.dark) .glass-card:hover {
+          background: rgba(30, 41, 59, 0.95);
         }
         .animate-pulse-slow {
           animation: pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
@@ -655,7 +662,7 @@ export default function LandingPageClient() {
                             localStorage.setItem('pendingUserGender', 'Female');
                             growthTracker.trackRegistrationStarted('Female');
                           }}
-                          className={`h-11 px-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
+                          className={`min-h-[44px] py-1.5 px-2 sm:px-3 rounded-xl font-extrabold text-[11px] sm:text-xs flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 border transition-all cursor-pointer ${
                             signupForm.gender === 'Female'
                               ? 'bg-gradient-to-r from-rose-600 to-pink-600 text-white border-rose-500 shadow-md ring-2 ring-rose-300 dark:ring-rose-800'
                               : 'bg-pink-50/70 dark:bg-pink-950/30 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-800/70 hover:border-pink-400'
@@ -663,7 +670,7 @@ export default function LandingPageClient() {
                         >
                           <span>👩</span>
                           <span>Woman</span>
-                          <span className="bg-amber-300 text-amber-950 text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase">👑 Free VIP</span>
+                          <span className="bg-amber-300 text-amber-950 text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase whitespace-nowrap">👑 Free VIP</span>
                         </button>
                         <button
                           type="button"
@@ -768,12 +775,13 @@ export default function LandingPageClient() {
                             value={signupForm.password}
                             onChange={(e) => setSignupForm({ ...signupForm, password: e.target.value })}
                             placeholder="Min 6 chars"
-                            className="w-full h-11 pl-3.5 pr-8 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                            className="w-full h-11 pl-3.5 pr-10 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:border-indigo-500"
                           />
                           <button
                             type="button"
+                            aria-label={showPassword ? 'Hide password' : 'Show password'}
                             onClick={() => setShowPassword(!showPassword)}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                           >
                             {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
                           </button>
@@ -971,7 +979,7 @@ export default function LandingPageClient() {
                 />
 
                 <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-max">
-                  <div className="bg-white/90 backdrop-blur-md border border-white/50 text-gray-800 dark:text-gray-200 px-6 py-2 rounded-full font-bold shadow-lg flex items-center gap-2">
+                  <div className="bg-white/90 dark:bg-gray-900/90 backdrop-blur-md border border-white/50 dark:border-gray-700 text-gray-800 dark:text-gray-100 px-6 py-2 rounded-full font-bold shadow-lg flex items-center gap-2">
                     <span className="text-pink-500 animate-pulse">❤️</span> 98% Compatible
                   </div>
                 </div>
@@ -1441,10 +1449,11 @@ export default function LandingPageClient() {
             <h2 className="text-4xl sm:text-5xl md:text-7xl font-bold text-white mb-8 tracking-tight">Ready for <br />Privacy-First Matrimony?</h2>
             <p className="text-indigo-200 text-xl mb-12 max-w-2xl mx-auto">Join for free, control who sees your photos, get selfie-verified, and chat without telemarketer spam.</p>
 
-            <Link href="/register?new=true">
-              <button className="group relative px-12 py-6 rounded-full bg-white dark:bg-gray-950 text-indigo-900 font-bold text-xl overflow-hidden transition-all hover:scale-105 hover:shadow-[0_0_50px_rgba(255,255,255,0.3)]">
-                <span className="relative z-10">Create Free Account</span>
-              </button>
+            <Link
+              href="/register?new=true"
+              className="group relative inline-flex items-center justify-center px-12 py-6 rounded-full bg-white dark:bg-gray-900 border border-transparent dark:border-indigo-400/40 text-indigo-900 dark:text-white font-bold text-xl overflow-hidden transition-all hover:scale-105 hover:shadow-[0_0_50px_rgba(255,255,255,0.3)]"
+            >
+              <span className="relative z-10">Create Free Account</span>
             </Link>
             <p className="mt-8 text-sm text-indigo-300 font-medium tracking-wide uppercase">Zero telemarketer calls • Free mutual-match chat</p>
           </div>
@@ -1464,11 +1473,11 @@ function FeatureCard({ icon, title, desc }: { icon: any, title: string, desc: st
   return (
     <div className="glass-card p-10 rounded-[2rem] transition-all duration-500 group cursor-pointer bg-white dark:bg-gray-950 relative overflow-hidden hover:shadow-xl border border-gray-100 dark:border-gray-800">
       <div className="absolute top-0 left-0 w-1.5 h-0 bg-gradient-to-b from-indigo-500 to-purple-500 group-hover:h-full transition-all duration-500"></div>
-      <div className="mb-8 p-5 rounded-2xl bg-indigo-50 w-fit group-hover:bg-white dark:bg-gray-950 group-hover:shadow-md transition-all duration-300">
+      <div className="mb-8 p-5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 w-fit group-hover:bg-white dark:group-hover:bg-gray-900 group-hover:shadow-md transition-all duration-300">
         {icon}
       </div>
-      <h3 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-4 group-hover:text-indigo-600 transition-colors">{title}</h3>
-      <p className="text-gray-500 dark:text-gray-400 dark:text-gray-500 leading-relaxed font-medium">
+      <h3 className="text-2xl font-bold text-gray-900 dark:text-gray-100 mb-4 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">{title}</h3>
+      <p className="text-gray-500 dark:text-gray-400 leading-relaxed font-medium">
         {desc}
       </p>
     </div>

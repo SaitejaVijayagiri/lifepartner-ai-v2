@@ -11,14 +11,14 @@ export default function ContactPage() {
     return (
         <StaticPageLayout>
             <div className="max-w-4xl mx-auto px-4 py-16">
-                <h1 className="text-4xl font-extrabold text-gray-900 mb-12 text-center">Get in Touch</h1>
+                <h1 className="text-4xl font-extrabold text-gray-900 dark:text-white mb-12 text-center">Get in Touch</h1>
 
                 <div className="grid md:grid-cols-2 gap-12">
                     {/* Contact Info */}
                     <div className="space-y-8">
                         <div>
-                            <h3 className="text-xl font-bold mb-4">We'd love to hear from you</h3>
-                            <p className="text-gray-600">
+                            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-4">We'd love to hear from you</h3>
+                            <p className="text-gray-600 dark:text-gray-300">
                                 Whether you have a question about features, pricing, or need support, our team is ready to answer all your questions.
                             </p>
                         </div>
@@ -65,19 +65,19 @@ function ContactForm() {
     };
 
     return (
-        <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100">
+        <div className="bg-white dark:bg-gray-950 p-8 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800">
             <form className="space-y-4" onSubmit={handleSubmit}>
                 <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Name</label>
-                    <input name="name" required type="text" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Your Name" />
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Name</label>
+                    <input name="name" required type="text" className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="Your Name" />
                 </div>
                 <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-                    <input name="email" required type="email" className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="you@example.com" />
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Email</label>
+                    <input name="email" required type="email" className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="you@example.com" />
                 </div>
                 <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Message</label>
-                    <textarea name="message" required className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none h-32" placeholder="How can we help?"></textarea>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Message</label>
+                    <textarea name="message" required className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none h-32" placeholder="How can we help?"></textarea>
                 </div>
                 <Button type="submit" disabled={loading} className="w-full">
                     {loading ? 'Sending...' : 'Send Message'}
@@ -90,7 +90,7 @@ function ContactForm() {
 function ContactItem({ icon, title, desc }: any) {
     return (
         <div className="flex items-start gap-4">
-            <div className="bg-indigo-50 p-3 rounded-lg text-indigo-600">
+            <div className="bg-indigo-50 dark:bg-indigo-950/60 p-3 rounded-lg text-indigo-600 dark:text-indigo-400">
                 {icon}
             </div>
             <div>

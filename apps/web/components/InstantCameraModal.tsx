@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { Camera, RefreshCw, X, Sparkles, Send, Upload, Image as ImageIcon, Zap, Check, Music } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
+import { useVisualViewport } from '@/lib/useVisualViewport';
 
 interface InstantCameraModalProps {
     onClose: () => void;
@@ -44,7 +45,9 @@ export default function InstantCameraModal({
     const [isUploading, setIsUploading] = useState(false);
     const isSubmittingRef = useRef(false);
     const [cameraError, setCameraError] = useState<string | null>(null);
+    const [cameraReady, setCameraReady] = useState(false);
     const [zoom, setZoom] = useState<number>(1);
+    const { isMobile: isViewportMobile, isKeyboardOpen, viewportHeight, viewportTop } = useVisualViewport();
 
     const touchStartDistRef = useRef<number | null>(null);
     const touchStartZoomRef = useRef<number>(1);
@@ -101,6 +104,7 @@ export default function InstantCameraModal({
 
             try {
                 setCameraError(null);
+                setCameraReady(false);
                 if (stream) {
                     stream.getTracks().forEach(track => track.stop());
                 }
@@ -119,9 +123,11 @@ export default function InstantCameraModal({
 
                 if (videoRef.current) {
                     videoRef.current.srcObject = newStream;
+                    setCameraReady(true);
                 }
             } catch (err: any) {
                 console.warn('[InstantCamera] Camera access failed:', err);
+                setCameraReady(false);
                 setCameraError('Unable to access camera. You can upload a photo from your gallery instead.');
             }
         }
@@ -142,7 +148,7 @@ export default function InstantCameraModal({
 
     // Take snapshot from video stream
     const takeSnap = () => {
-        if (!videoRef.current) return;
+        if (!videoRef.current || !stream || !cameraReady || cameraError) return;
 
         const video = videoRef.current;
         const canvas = canvasRef.current || document.createElement('canvas');
@@ -308,10 +314,13 @@ export default function InstantCameraModal({
     useEffect(() => { setMounted(true); }, []);
 
     const content = (
-        <div className="fixed inset-0 z-[99999] w-full h-[100dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] flex flex-col justify-between bg-black overflow-hidden select-none animate-in fade-in duration-200">
+        <div
+            style={isViewportMobile && isKeyboardOpen && viewportHeight > 0 ? { height: viewportHeight, top: viewportTop, bottom: 'auto' } : undefined}
+            className="fixed inset-0 z-[99990] w-full h-[100dvh] flex flex-col justify-between bg-black overflow-hidden select-none animate-in fade-in duration-200"
+        >
             <div className="relative w-full h-full flex-1 bg-slate-950 overflow-hidden flex flex-col">
                 {/* Header */}
-                <div className="absolute top-0 inset-x-0 z-20 flex items-center justify-between p-4 bg-gradient-to-b from-black/80 via-black/40 to-transparent text-white">
+                <div className="absolute top-0 inset-x-0 z-20 flex items-center justify-between px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top,0px))] bg-gradient-to-b from-black/80 via-black/40 to-transparent text-white">
                     <div className="flex items-center space-x-2">
                         <span className="flex items-center justify-center w-8 h-8 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40">
                             <Zap className="w-4 h-4 fill-amber-400" />
@@ -333,7 +342,7 @@ export default function InstantCameraModal({
                 </div>
 
                 {selectedMusicTrack && (
-                    <div className="absolute top-16 left-4 z-30 flex items-center gap-2 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-amber-500/40 text-amber-300 text-xs font-bold shadow-lg animate-pulse">
+                    <div className={`absolute ${capturedImage ? 'top-28' : 'top-[max(4rem,calc(env(safe-area-inset-top,0px)+3rem))]'} left-4 z-30 flex items-center gap-2 bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-amber-500/40 text-amber-300 text-xs font-bold shadow-lg animate-pulse`}>
                         <Music size={14} className="text-amber-400" />
                         <span className="truncate max-w-[180px]">{selectedMusicTrack.title} • {selectedMusicTrack.artist}</span>
                         <button
@@ -388,6 +397,7 @@ export default function InstantCameraModal({
                                         autoPlay
                                         playsInline
                                         muted
+                                        onLoadedMetadata={() => setCameraReady(true)}
                                         style={{
                                             filter: selectedFilter,
                                             transform: `${facingMode === 'user' ? 'scaleX(-1)' : ''} scale(${zoom})`,
@@ -454,7 +464,7 @@ export default function InstantCameraModal({
                 />
 
                 {/* Footer Controls */}
-                <div className="relative z-20 p-4 bg-slate-950 border-t border-slate-900 flex flex-col space-y-3">
+                <div className={`relative z-20 px-4 pt-4 ${isKeyboardOpen ? 'pb-4' : 'pb-[max(1rem,env(safe-area-inset-bottom,0px))]'} bg-slate-950 border-t border-slate-900 flex flex-col space-y-3`}>
                     {capturedImage ? (
                         <>
                             {/* Caption Input */}
@@ -507,7 +517,8 @@ export default function InstantCameraModal({
                             {/* Shutter Capture Button */}
                             <button
                                 onClick={takeSnap}
-                                className="relative group p-1.5 rounded-full border-4 border-amber-500 hover:border-amber-400 transition-all active:scale-90"
+                                disabled={!stream || !cameraReady || Boolean(cameraError)}
+                                className="relative group p-1.5 rounded-full border-4 border-amber-500 hover:border-amber-400 transition-all active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
                             >
                                 <span className="block w-14 h-14 rounded-full bg-gradient-to-tr from-amber-400 to-rose-500 group-hover:scale-95 transition-transform" />
                             </button>

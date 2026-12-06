@@ -194,6 +194,8 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
     const ringtonePlayerRef = useRef<RingtonePlayer | null>(null);
     const audioRef = useRef<HTMLAudioElement | null>(null); // dedicated audio element for audio-only calls
     const [isPartnerTyping, setIsPartnerTyping] = useState(false);
+    const [mediaError, setMediaError] = useState<string | null>(null);
+    const initMediaRef = useRef<(() => void) | null>(null);
 
     // Determine Call Type and Partner
     const isSpeedDate = mode === 'speed_date';
@@ -235,6 +237,19 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
 
     const handleLeaveVoiceNote = () => {
         leaveCall();
+        if (partner?.id && typeof window !== 'undefined') {
+            if (window.location.pathname.startsWith('/dashboard')) {
+                window.dispatchEvent(new CustomEvent('openChat', {
+                    detail: {
+                        partnerId: partner.id,
+                        partnerName: partner.name,
+                        partnerPhoto: partner.photoUrl || ''
+                    }
+                }));
+            } else {
+                window.location.href = `/chat/${partner.id}`;
+            }
+        }
         toast.info(`Opening conversation with ${partner.name} to send a voice note.`);
     };
 
@@ -373,27 +388,36 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
             autoGainControl: true
         };
 
-        navigator.mediaDevices.getUserMedia({ 
-            video: isVideo ? { facingMode: 'user' } : false, 
-            audio: audioConstraints 
-        })
-            .then((currentStream) => {
-                setStream(currentStream);
-                streamRef.current = currentStream; // Keep ref in sync
-                if (myVideo.current && isVideo) {
-                    myVideo.current.srcObject = currentStream;
-                }
-
-                const shouldCall = isHostRoom ? false : (isSpeedDate ? isSpeedDateInitiator : !incomingCall);
-                if (shouldCall) {
-                    callUser(currentStream);
-                }
+        const initMedia = () => {
+            setMediaError(null);
+            navigator.mediaDevices.getUserMedia({ 
+                video: isVideo ? { facingMode: 'user' } : false, 
+                audio: audioConstraints 
             })
-            .catch(err => {
-                console.error("Failed to get media", err);
-                setStatus("Microphone/Camera Error: " + err.message);
-                toast.error("Camera/Mic access required");
-            });
+                .then((currentStream) => {
+                    setMediaError(null);
+                    setStream(currentStream);
+                    streamRef.current = currentStream; // Keep ref in sync
+                    if (myVideo.current && isVideo) {
+                        myVideo.current.srcObject = currentStream;
+                    }
+
+                    const shouldCall = isHostRoom ? false : (isSpeedDate ? isSpeedDateInitiator : !incomingCall);
+                    if (shouldCall) {
+                        callUser(currentStream);
+                    }
+                })
+                .catch(err => {
+                    console.error("Failed to get media", err);
+                    const msg = err?.message || 'Permission denied';
+                    setMediaError(msg);
+                    setStatus("Microphone/Camera Error: " + msg);
+                    toast.error("Camera/Mic access required");
+                });
+        };
+
+        initMediaRef.current = initMedia;
+        initMedia();
     }, [isVideo]);
 
     useEffect(() => {
@@ -932,7 +956,7 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
 
     return createPortal(
         <div className={`fixed z-[30000] bg-slate-950 flex overflow-hidden animate-in fade-in duration-300 shadow-2xl transition-all border border-white/5
-            ${isMaximized ? 'inset-0' : 'bottom-4 right-4 w-80 h-[500px] rounded-3xl border border-white/10 shadow-[0_15px_40px_rgba(0,0,0,0.5)]'}
+            ${isMaximized ? 'inset-0' : 'bottom-20 lg:bottom-4 right-3 sm:right-4 w-[min(18rem,calc(100vw-1.5rem))] h-[min(420px,65dvh)] sm:w-80 sm:h-[500px] rounded-3xl border border-white/10 shadow-[0_15px_40px_rgba(0,0,0,0.5)]'}
         `}>
             {/* Custom Animation Keyframes and CSS Classes */}
             <style>{`
@@ -986,7 +1010,7 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
                 </div>
 
                 {/* 2. FLOATING PREMIUM HEADER */}
-                <div className="absolute top-0 left-0 right-0 z-30 p-6 bg-gradient-to-b from-black/80 via-black/30 to-transparent flex justify-between items-start">
+                <div className={`absolute top-0 left-0 right-0 z-30 p-6 ${isMaximized ? 'pt-[max(1.5rem,env(safe-area-inset-top,0px))]' : ''} bg-gradient-to-b from-black/80 via-black/30 to-transparent flex justify-between items-start`}>
                     <div className="flex items-center gap-3">
                         {!isMaximized && (
                             <img src={((partner as any).isBlurred || (partner as any).photo_privacy === 'blurred_until_accept' || !partner.photoUrl) ? '/avatar-fallback.svg' : partner.photoUrl} className={`w-10 h-10 rounded-full border-2 border-white/20 shadow-md object-cover ${((partner as any).isBlurred || (partner as any).photo_privacy === 'blurred_until_accept') ? 'blur-md' : ''}`} />
@@ -1200,6 +1224,18 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
                                         <h2 className="text-xl font-bold tracking-tight text-white mt-4">
                                             {isOutboundNormalCall && !isPartnerOnline ? `${partner.name} is Offline` : status}
                                         </h2>
+                                        {mediaError && (
+                                            <div className="mt-3 p-3 rounded-xl bg-rose-500/15 border border-rose-400/30 text-xs text-rose-200 space-y-2">
+                                                <p className="font-semibold">Camera/Mic access required: {mediaError}</p>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => initMediaRef.current?.()}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold transition-colors cursor-pointer"
+                                                >
+                                                    <RefreshCw size={12} /> Retry Camera &amp; Mic
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
 
                                     {/* Partner Offline or Alert Helper Card */}
@@ -1261,7 +1297,12 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
                                         if (!isDragging) return;
                                         const dx = e.clientX - dragRef.current.startX;
                                         const dy = e.clientY - dragRef.current.startY;
-                                        setLocalPos({ x: Math.max(0, dragRef.current.initialX + dx), y: Math.max(0, dragRef.current.initialY + dy) });
+                                        const maxX = typeof window !== 'undefined' ? Math.max(8, window.innerWidth - 136) : 300;
+                                        const maxY = typeof window !== 'undefined' ? Math.max(8, window.innerHeight - 184) : 500;
+                                        setLocalPos({
+                                            x: Math.min(maxX, Math.max(8, dragRef.current.initialX + dx)),
+                                            y: Math.min(maxY, Math.max(8, dragRef.current.initialY + dy))
+                                        });
                                     }}
                                     onPointerUp={(e) => {
                                         setIsDragging(false);

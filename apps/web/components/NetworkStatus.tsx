@@ -41,9 +41,9 @@ export default function NetworkStatus() {
 
     return (
         <div className={`
-            fixed top-0 left-0 right-0 z-[100] 
+            fixed top-0 left-0 right-0 z-[99990] 
             bg-rose-500 text-white text-xs font-bold 
-            h-6 flex items-center justify-center gap-2
+            pt-[env(safe-area-inset-top,0px)] min-h-6 py-1 flex items-center justify-center gap-2
             animate-in slide-in-from-top duration-300
             ${isConnected ? 'bg-emerald-500' : ''}
         `}>

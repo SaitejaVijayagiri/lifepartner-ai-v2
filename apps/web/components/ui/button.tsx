@@ -10,9 +10,9 @@ export const Button = ({ className = '', variant = 'primary', size = 'md', ...pr
 
     const variants = {
         primary: "bg-indigo-600 text-white hover:bg-indigo-700",
-        secondary: "bg-gray-100 text-gray-900 hover:bg-gray-200",
-        outline: "border border-gray-300 bg-transparent hover:bg-gray-100",
-        ghost: "hover:bg-gray-100 hover:text-gray-900",
+        secondary: "bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-100 hover:bg-gray-200 dark:hover:bg-gray-700",
+        outline: "border border-gray-300 dark:border-gray-700 bg-transparent text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800",
+        ghost: "hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white",
         destructive: "bg-red-600 text-white hover:bg-red-700",
     };
 

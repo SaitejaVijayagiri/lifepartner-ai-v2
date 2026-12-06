@@ -9,7 +9,8 @@ import { useToast } from '@/components/ui/Toast';
 
 function ResetPasswordContent() {
     const searchParams = useSearchParams();
-    const email = searchParams.get('email') || '';
+    const initialEmail = searchParams.get('email') || '';
+    const [email, setEmail] = useState(initialEmail);
     const toast = useToast();
 
     const [otp, setOtp] = useState('');
@@ -81,9 +82,13 @@ function ResetPasswordContent() {
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Email</label>
                         <input
                             type="email"
+                            required
+                            autoComplete="email"
                             value={email}
-                            disabled
-                            className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 dark:text-gray-500 cursor-not-allowed"
+                            onChange={(e) => setEmail(e.target.value)}
+                            disabled={Boolean(initialEmail)}
+                            placeholder="you@example.com"
+                            className={`w-full px-4 py-3 rounded-lg border ${initialEmail ? 'border-gray-200 dark:border-gray-800 bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 cursor-not-allowed' : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:ring-2 focus:ring-indigo-500 outline-none'}`}
                         />
                     </div>
 
@@ -94,11 +99,11 @@ function ResetPasswordContent() {
                             name="otp"
                             required
                             value={otp}
-                            onChange={(e) => setOtp(e.target.value)}
+                            onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
                             autoComplete="one-time-code"
                             inputMode="numeric"
                             pattern="[0-9]*"
-                            className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-indigo-500 outline-none text-center tracking-[0.5em] font-bold text-xl"
+                            className="w-full px-4 py-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:ring-2 focus:ring-indigo-500 outline-none text-center tracking-[0.4em] font-bold text-xl"
                             placeholder="123456"
                             maxLength={6}
                         />
@@ -111,11 +116,12 @@ function ResetPasswordContent() {
                             <input
                                 type="password"
                                 required
+                                autoComplete="new-password"
                                 value={newPassword}
                                 onChange={(e) => setNewPassword(e.target.value)}
-                                className="w-full pl-10 pr-4 py-3 rounded-lg border border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                                className="w-full pl-10 pr-4 py-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
                                 placeholder="Min 8 characters"
-                                minLength={6}
+                                minLength={8}
                             />
                         </div>
                     </div>
@@ -127,10 +133,12 @@ function ResetPasswordContent() {
                             <input
                                 type="password"
                                 required
+                                autoComplete="new-password"
                                 value={confirmPassword}
                                 onChange={(e) => setConfirmPassword(e.target.value)}
-                                className="w-full pl-10 pr-4 py-3 rounded-lg border border-gray-300 dark:border-gray-700 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                                className="w-full pl-10 pr-4 py-3 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
                                 placeholder="Re-enter password"
+                                minLength={8}
                             />
                         </div>
                     </div>

@@ -22,6 +22,8 @@ export default function SpeedDatingLobby({ onClose, onMatchFound }: SpeedDatingL
     const isSearchingRef = useRef(true);
     const mediaModeRef = useRef(mediaMode);
     const onMatchFoundRef = useRef(onMatchFound);
+    const onCloseRef = useRef(onClose);
+    const toastRef = useRef(toast);
 
     useEffect(() => {
         mediaModeRef.current = mediaMode;
@@ -30,6 +32,14 @@ export default function SpeedDatingLobby({ onClose, onMatchFound }: SpeedDatingL
     useEffect(() => {
         onMatchFoundRef.current = onMatchFound;
     }, [onMatchFound]);
+
+    useEffect(() => {
+        onCloseRef.current = onClose;
+    }, [onClose]);
+
+    useEffect(() => {
+        toastRef.current = toast;
+    }, [toast]);
 
     // Auto-detect user's gender on mount and default to opposite gender
     useEffect(() => {
@@ -67,7 +77,7 @@ export default function SpeedDatingLobby({ onClose, onMatchFound }: SpeedDatingL
                 isSearchingRef.current = false;
                 setIsSearching(false);
                 const partnerId = `speed_partner_${Date.now()}`;
-                toast.success("⚡ Speed Match Found!");
+                toastRef.current.success("⚡ Speed Match Found!");
                 onMatchFoundRef.current({
                     id: partnerId,
                     name: "Verified Mystery Date",
@@ -92,7 +102,7 @@ export default function SpeedDatingLobby({ onClose, onMatchFound }: SpeedDatingL
                 const audio = new Audio('/sounds/ringtone.wav');
                 audio.play().catch(() => {});
                 
-                toast.success("⚡ Speed Match Found!");
+                toastRef.current.success("⚡ Speed Match Found!");
                 onMatchFoundRef.current(data.partner, data.initiator, mediaModeRef.current);
             };
 
@@ -106,8 +116,8 @@ export default function SpeedDatingLobby({ onClose, onMatchFound }: SpeedDatingL
                 clearTimeout(fallbackTimer);
                 isSearchingRef.current = false;
                 setIsSearching(false);
-                toast.error(data.message);
-                onClose();
+                toastRef.current.error(data.message);
+                onCloseRef.current();
             };
 
             socket.on('speed_date_joined', handleJoined);
@@ -130,13 +140,13 @@ export default function SpeedDatingLobby({ onClose, onMatchFound }: SpeedDatingL
                 clearTimeout(fallbackTimer);
             };
         }
-    }, [socket, targetGender, onClose, toast]);
+    }, [socket, targetGender]);
 
     return (
-        <div className="fixed inset-0 z-[999999] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-4 animate-in fade-in duration-300">
+        <div className="fixed inset-0 z-[99990] h-[100dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-4 animate-in fade-in duration-300">
             <button
                 onClick={onClose}
-                className="absolute top-6 right-6 p-3 bg-white/10 hover:bg-white/20 rounded-full text-white transition-all hover:scale-105 active:scale-95 shadow-md z-20 cursor-pointer"
+                className="absolute top-[max(1.5rem,env(safe-area-inset-top,0px))] right-6 p-3 bg-white/10 hover:bg-white/20 rounded-full text-white transition-all hover:scale-105 active:scale-95 shadow-md z-20 cursor-pointer"
                 title="Close Lobby"
             >
                 <X size={24} />

@@ -6,6 +6,7 @@ import { X, Zap, Lock, AlertCircle, ShieldAlert, Eye, Users, Clock, Trash2, Hear
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
 import { useSocket } from '@/context/SocketContext';
+import { useVisualViewport } from '@/lib/useVisualViewport';
 
 interface InstantViewerModalProps {
     instantId: string;
@@ -38,6 +39,7 @@ export default function InstantViewerModal({
     const [viewerZoom, setViewerZoom] = useState<number>(1);
     const [showViewers, setShowViewers] = useState(false);
     const [viewersList, setViewersList] = useState<any[]>([]);
+    const { isMobile: isViewportMobile, isKeyboardOpen, viewportHeight, viewportTop } = useVisualViewport();
     const [loadingViewers, setLoadingViewers] = useState(false);
     const [viewsCount, setViewsCount] = useState<number>(0);
     const [hasLiked, setHasLiked] = useState<boolean>(false);
@@ -275,10 +277,13 @@ export default function InstantViewerModal({
     useEffect(() => { setMounted(true); }, []);
 
     const content = (
-        <div className="fixed inset-0 z-[99999] w-full h-[100dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] flex flex-col justify-between bg-black overflow-hidden select-none animate-in fade-in duration-200">
+        <div
+            style={isViewportMobile && isKeyboardOpen && viewportHeight > 0 ? { height: viewportHeight, top: viewportTop, bottom: 'auto' } : undefined}
+            className="fixed inset-0 z-[99990] w-full h-[100dvh] flex flex-col justify-between bg-black overflow-hidden select-none animate-in fade-in duration-200"
+        >
             <div className="relative w-full h-full flex-1 flex flex-col justify-between bg-black overflow-hidden">
                 {/* Top Progress Bar */}
-                <div className="absolute top-0 inset-x-0 z-30 p-3 bg-gradient-to-b from-black/80 via-black/40 to-transparent">
+                <div className="absolute top-0 inset-x-0 z-30 px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] bg-gradient-to-b from-black/80 via-black/40 to-transparent">
                     {!isCreator && (
                         <div className="w-full bg-white/20 h-1 rounded-full overflow-hidden mb-3">
                             <div
@@ -429,7 +434,7 @@ export default function InstantViewerModal({
 
                 {/* Interactive Action Bar (Like & Reply) */}
                 {!loading && !error && mediaUrl && (
-                    <div className="relative z-30 px-4 py-3 bg-slate-950/90 border-t border-slate-900 flex flex-col space-y-2">
+                    <div className={`relative z-30 px-4 pt-3 ${isKeyboardOpen ? 'pb-3' : 'pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]'} bg-slate-950/90 border-t border-slate-900 flex flex-col space-y-2`}>
                         {/* Interactive Text Reply Row (for viewers) */}
                         {!isCreator && senderId && (
                             <form onSubmit={handleSendReply} className="flex items-center space-x-2">

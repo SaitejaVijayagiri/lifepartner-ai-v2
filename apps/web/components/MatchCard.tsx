@@ -367,7 +367,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
     }, []);
 
     const fallbackAvatarUrl = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(match.name || match.id || 'Member')}`;
-    const activePhotoSrc = resolvedPhotos[currentPhotoIndex] || resolvedPhotos[0] || fallbackAvatarUrl;
+    const activePhotoSrc = isPhotoBlurred ? '/avatar-fallback.svg' : (resolvedPhotos[currentPhotoIndex] || resolvedPhotos[0] || fallbackAvatarUrl);
 
     const preloadAndDecodePhoto = (src: string, onReady?: () => void) => {
         if (!src) return () => {};
@@ -412,7 +412,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
     };
 
     const goToPhotoIndex = (targetIdx: number) => {
-        if (resolvedPhotos.length <= 1) return;
+        if (isPhotoBlurred || resolvedPhotos.length <= 1) return;
         const normalizedIdx = ((targetIdx % resolvedPhotos.length) + resolvedPhotos.length) % resolvedPhotos.length;
         if (normalizedIdx === currentPhotoIndex) return;
         const previousVisible = lastLoadedSrcRef.current || activePhotoSrc;
@@ -713,8 +713,8 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                                     </span>
                                 </div>
                             </div>
-                            <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-pink-600 border border-white/40 flex items-center justify-center text-[10px] shadow-md" title="Photo Not Uploaded">
-                                📷
+                            <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-pink-600 border border-white/40 flex items-center justify-center text-[10px] shadow-md" title={isPhotoBlurred ? 'Photo Private' : 'Photo Not Uploaded'}>
+                                {isPhotoBlurred ? '🔒' : '📷'}
                             </div>
                         </div>
 
@@ -733,12 +733,12 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                                 {locationStr && <span className="truncate">📍 {locationStr}</span>}
                             </div>
 
-                            {/* Photo on Request Badge & Quick Request Action */}
+                            {/* Photo on Request / Privacy Badge & Quick Request Action */}
                             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-200 bg-amber-500/15 border border-amber-400/30 px-2 py-0.5 rounded-full">
-                                    {hydratingPhotos && isConnected ? '⏳ Unlocking Photo...' : '📷 Photo on Request'}
+                                    {hydratingPhotos && isConnected ? '⏳ Unlocking Photo...' : isPhotoBlurred ? '🔒 Photo Private' : '📷 Photo on Request'}
                                 </span>
-                                {!(hydratingPhotos && isConnected) && (
+                                {!isPhotoBlurred && !(hydratingPhotos && isConnected) && (
                                     <button
                                         onClick={handleRequestPhoto}
                                         disabled={hasRequestedPhoto || requestingPhoto}
@@ -1064,13 +1064,6 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         >
                             <ChevronRight className="w-5 h-5" />
                         </button>
-
-                        {/* Photo Index Counter Pill */}
-                        <div className="absolute bottom-28 left-4 z-30 pointer-events-none">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/70 text-white text-[10px] font-bold border border-white/20 shadow-md">
-                                📷 {currentPhotoIndex + 1} / {resolvedPhotos.length}
-                            </span>
-                        </div>
                     </>
                 )}
 
@@ -1110,6 +1103,11 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         <span>{kundliScore}/36</span>
                     </button>
                 )}
+                {!isPhotoBlurred && effectiveHasUploadedPhoto && resolvedPhotos.length > 1 && (
+                    <span className="pointer-events-none inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/70 text-white text-[10px] font-bold border border-white/20 shadow-md">
+                        📷 {currentPhotoIndex + 1} / {resolvedPhotos.length}
+                    </span>
+                )}
             </div>
 
             {/* Connected Badge (Top Left) */}
@@ -1147,7 +1145,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                                             user: {
                                                 id: match.id,
                                                 name: match.name,
-                                                photoUrl: getProfilePhotoUrl(match)
+                                                photoUrl: isPhotoBlurred ? '/avatar-fallback.svg' : getProfilePhotoUrl(match)
                                             }
                                         });
                                     }}
@@ -1174,7 +1172,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                                                 user: {
                                                     id: match.id,
                                                     name: match.name,
-                                                    photoUrl: getProfilePhotoUrl(match)
+                                                    photoUrl: isPhotoBlurred ? '/avatar-fallback.svg' : getProfilePhotoUrl(match)
                                                 }
                                             });
                                         }
@@ -1535,6 +1533,22 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                     onClose={() => setShowCosmicReport(false)}
                     targetUserId={match.id}
                     targetName={match.name}
+                    targetPhotoUrl={isPhotoBlurred ? '/avatar-fallback.svg' : activePhotoSrc}
+                    onOpenChat={(conn) => {
+                        setShowCosmicReport(false);
+                        if (onChat) {
+                            onChat();
+                        } else if (typeof window !== 'undefined' && match?.id) {
+                            window.dispatchEvent(new CustomEvent('openChat', {
+                                detail: {
+                                    partnerId: conn?.partner?.id || match.id,
+                                    partnerName: conn?.partner?.name || match.name,
+                                    partnerPhoto: isPhotoBlurred ? '' : (conn?.partner?.photoUrl || activePhotoSrc || ''),
+                                    initialMessage: conn?.initialMessage
+                                }
+                            }));
+                        }
+                    }}
                 />
             )}
             {activeHighlightSet && (

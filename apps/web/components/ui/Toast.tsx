@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 
 export type ToastType = 'success' | 'error' | 'info';
 
@@ -15,11 +15,11 @@ const ToastContext = {
 };
 
 export const useToast = () => {
-    return {
+    return useMemo(() => ({
         success: (msg: string) => ToastContext.add(msg, 'success'),
         error: (msg: string) => ToastContext.add(msg, 'error'),
         info: (msg: string) => ToastContext.add(msg, 'info'),
-    };
+    }), []);
 };
 
 export function Toaster() {
@@ -38,12 +38,12 @@ export function Toaster() {
     if (toasts.length === 0) return null;
 
     return (
-        <div className="fixed top-4 right-4 z-[999999] flex flex-col gap-2 pointer-events-none">
+        <div className="fixed top-[calc(env(safe-area-inset-top,0px)+1rem)] right-4 left-4 sm:left-auto z-[1000000] flex flex-col gap-2 pointer-events-none items-end">
             {toasts.map((toast) => (
                 <div
                     key={toast.id}
                     className={`
-                        min-w-[280px] sm:min-w-[300px] bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-lg rounded-xl p-4 flex items-center gap-3 transform animate-in slide-in-from-right duration-300 pointer-events-auto
+                        w-full sm:w-auto sm:min-w-[300px] max-w-[calc(100vw-2rem)] sm:max-w-sm bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 shadow-lg rounded-xl p-4 flex items-center gap-3 transform animate-in slide-in-from-right duration-300 pointer-events-auto
                         ${toast.type === 'success' ? 'border-l-4 border-l-green-500' : ''}
                         ${toast.type === 'error' ? 'border-l-4 border-l-red-500' : ''}
                         ${toast.type === 'info' ? 'border-l-4 border-l-blue-500' : ''}

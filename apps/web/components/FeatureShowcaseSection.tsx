@@ -9,6 +9,8 @@ export default function FeatureShowcaseSection() {
   const [activeTab, setActiveTab] = useState<'snaps' | 'stories' | 'music'>('snaps');
   const [playingSong, setPlayingSong] = useState(false);
   const [likedStory, setLikedStory] = useState(false);
+  const [snapReplyDraft, setSnapReplyDraft] = useState('');
+  const [snapReplySent, setSnapReplySent] = useState(false);
 
   return (
     <section id="stories-snaps-music" className="landing-section-deferred py-24 lg:py-28 bg-slate-900 text-white relative overflow-hidden border-y border-slate-800">
@@ -32,7 +34,7 @@ export default function FeatureShowcaseSection() {
         </div>
 
         {/* Interactive Feature Selector Tabs */}
-        <div className="flex justify-center gap-3 mb-12">
+        <div className="flex flex-wrap justify-center gap-2.5 sm:gap-3 mb-12">
           <button
             onClick={() => setActiveTab('snaps')}
             className={`flex items-center gap-2 px-6 py-3 rounded-2xl text-sm font-bold transition-all ${
@@ -217,17 +219,31 @@ export default function FeatureShowcaseSection() {
                       <p className="text-[11px] text-amber-200/90 mt-3 font-medium">⚡ Disappears in 10s • Screenshot Protected</p>
                     </div>
 
-                    <div className="bg-slate-950/80 backdrop-blur-md rounded-2xl p-3 border border-slate-800 flex items-center gap-2">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!snapReplyDraft.trim()) return;
+                        setSnapReplySent(true);
+                        setSnapReplyDraft('');
+                        setTimeout(() => setSnapReplySent(false), 2000);
+                      }}
+                      className="bg-slate-950/80 backdrop-blur-md rounded-2xl p-3 border border-slate-800 flex items-center gap-2"
+                    >
                       <input
                         type="text"
-                        placeholder="Reply to Anya's Snap..."
+                        value={snapReplyDraft}
+                        onChange={(e) => setSnapReplyDraft(e.target.value)}
+                        placeholder={snapReplySent ? "Reply sent privately ✓" : "Reply to Anya's Snap..."}
                         className="bg-slate-900 border border-slate-800 text-xs text-white px-3 py-2 rounded-xl flex-1 focus:outline-none focus:border-amber-400 placeholder:text-slate-500"
-                        readOnly
                       />
-                      <button className="w-9 h-9 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-white flex items-center justify-center shrink-0 hover:opacity-95 transition-all shadow-md">
+                      <button
+                        type="submit"
+                        aria-label="Send demo snap reply"
+                        className="w-9 h-9 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-white flex items-center justify-center shrink-0 hover:opacity-95 transition-all shadow-md"
+                      >
                         <Send size={14} />
                       </button>
-                    </div>
+                    </form>
                   </div>
                 )}
 
@@ -261,7 +277,7 @@ export default function FeatureShowcaseSection() {
                           <button
                             key={i}
                             onClick={() => setLikedStory(true)}
-                            className="w-8 h-8 rounded-xl bg-slate-900 hover:bg-pink-500/20 border border-slate-800 text-sm flex items-center justify-center transition-all"
+                            className="w-9 h-9 rounded-xl bg-slate-900 hover:bg-pink-500/20 border border-slate-800 text-sm flex items-center justify-center transition-all"
                           >
                             {emoji}
                           </button>

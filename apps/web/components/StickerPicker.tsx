@@ -241,7 +241,7 @@ export default function StickerPicker({ onSelect, onClose }: { onSelect: (url: s
     });
 
     return (
-        <div className="absolute bottom-20 right-4 left-4 md:left-auto md:w-80 bg-white dark:bg-gray-900 shadow-2xl rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden z-[110] animate-in slide-in-from-bottom-5">
+        <div className="sticker-picker-container absolute bottom-20 right-4 left-4 md:left-auto md:w-80 max-h-[min(360px,48dvh)] flex flex-col bg-white dark:bg-gray-900 shadow-2xl rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden z-[110] animate-in slide-in-from-bottom-5">
             {/* Header / Tabs */}
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 p-2 bg-gray-50 dark:bg-gray-800/50">
                 <div className="flex gap-1">
@@ -314,7 +314,7 @@ export default function StickerPicker({ onSelect, onClose }: { onSelect: (url: s
             ) : null}
 
             {/* Grid Area */}
-            <div className="h-64 overflow-y-auto p-3 bg-gray-50 dark:bg-gray-800/30">
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 bg-gray-50 dark:bg-gray-800/30">
                 {isLoading ? (
                     <div className="flex justify-center items-center h-full">
                         <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
@@ -390,7 +390,7 @@ export default function StickerPicker({ onSelect, onClose }: { onSelect: (url: s
                                                 <button
                                                     type="button"
                                                     onClick={(e) => handleDownloadWebp(url, e)}
-                                                    className="absolute top-1 left-1 p-1 bg-indigo-600/90 hover:bg-indigo-750 text-white rounded-full opacity-0 group-hover:opacity-100 transition-all hover:scale-110 active:scale-95 shadow-md z-10 cursor-pointer flex items-center justify-center"
+                                                    className="absolute top-1 left-1 p-1 bg-indigo-600/90 hover:bg-indigo-700 text-white rounded-full opacity-0 group-hover:opacity-100 transition-all hover:scale-110 active:scale-95 shadow-md z-10 cursor-pointer flex items-center justify-center"
                                                     title="Download WebP File"
                                                 >
                                                     <Download size={10} />
@@ -398,7 +398,7 @@ export default function StickerPicker({ onSelect, onClose }: { onSelect: (url: s
                                                 <button
                                                     type="button"
                                                     onClick={(e) => deleteSticker(url, e)}
-                                                    className="absolute top-1 right-1 p-1 bg-red-500/90 hover:bg-red-650 text-white rounded-full opacity-0 group-hover:opacity-100 transition-all hover:scale-110 active:scale-95 shadow-md z-10 cursor-pointer flex items-center justify-center"
+                                                    className="absolute top-1 right-1 p-1 bg-red-500/90 hover:bg-red-600 text-white rounded-full opacity-0 group-hover:opacity-100 transition-all hover:scale-110 active:scale-95 shadow-md z-10 cursor-pointer flex items-center justify-center"
                                                     title="Remove Sticker"
                                                 >
                                                     <Trash2 size={10} />

@@ -153,7 +153,7 @@ function ChatContent() {
 
 export default function ChatPage() {
     return (
-        <Suspense fallback={<div className="h-screen flex items-center justify-center">Loading Chat...</div>}>
+        <Suspense fallback={<div className="min-h-[100dvh] flex items-center justify-center bg-slate-100 dark:bg-gray-950 text-gray-700 dark:text-gray-200">Loading Chat...</div>}>
             <ChatContent />
         </Suspense>
     );

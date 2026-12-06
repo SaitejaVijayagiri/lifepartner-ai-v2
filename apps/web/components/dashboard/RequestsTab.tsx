@@ -137,34 +137,34 @@ export default function RequestsTab({
         <div className="w-full max-w-2xl mx-auto py-2 sm:py-6 space-y-4">
             {/* Unified Communication Hub Switcher */}
             {onNavigateTab && (
-                <div className="flex items-center gap-2 p-1.5 bg-gray-100/90 dark:bg-gray-800/90 backdrop-blur-md rounded-2xl border border-gray-200/60 dark:border-gray-700/60">
+                <div className="flex items-center gap-1 sm:gap-2 p-1.5 bg-gray-100/90 dark:bg-gray-800/90 backdrop-blur-md rounded-2xl border border-gray-200/60 dark:border-gray-700/60">
                     <button
                         onClick={() => onNavigateTab('connections')}
-                        className="flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-gray-700/50 transition-all"
+                        className="flex-1 min-w-0 flex items-center justify-center gap-1 sm:gap-2 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-gray-700/50 transition-all"
                     >
-                        <MessageCircle size={16} />
+                        <MessageCircle size={15} className="shrink-0" />
                         <span>Active Chats</span>
-                        <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
+                        <span className="px-1.5 py-0.5 text-[10px] sm:text-[11px] rounded-full bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 shrink-0">
                             {connectionsCount}
                         </span>
                     </button>
                     <button
                         onClick={() => onNavigateTab('requests')}
-                        className="flex-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-400 shadow-sm border border-gray-200/50 dark:border-gray-700 transition-all"
+                        className="flex-1 min-w-0 flex items-center justify-center gap-1 sm:gap-2 py-2 sm:py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold whitespace-nowrap bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-400 shadow-sm border border-gray-200/50 dark:border-gray-700 transition-all"
                     >
-                        <Heart size={16} className="fill-indigo-600 dark:fill-indigo-400" />
+                        <Heart size={15} className="fill-indigo-600 dark:fill-indigo-400 shrink-0" />
                         <span>Requests</span>
-                        <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
+                        <span className="px-1.5 py-0.5 text-[10px] sm:text-[11px] rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 shrink-0">
                             {requests.length}
                         </span>
                     </button>
                     {onOpenCallHistory && (
                         <button
                             onClick={onOpenCallHistory}
-                            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-gray-700/50 transition-all"
+                            className="flex items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-sm font-bold whitespace-nowrap text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-gray-700/50 transition-all shrink-0"
                             title="Call History"
                         >
-                            <Phone size={15} />
+                            <Phone size={15} className="shrink-0" />
                             <span className="hidden sm:inline">Calls</span>
                         </button>
                     )}

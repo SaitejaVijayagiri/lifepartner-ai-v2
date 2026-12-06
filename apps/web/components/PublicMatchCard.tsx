@@ -98,9 +98,9 @@ export default function PublicMatchCard({
         return '';
     }, [match?.religion]);
 
-    // Auto-Slide Effect (3s interval, pause on hover)
+    // Auto-Slide Effect (3s interval, pause on hover or when blurred)
     useEffect(() => {
-        if (!hasUploadedPhoto || photos.length <= 1 || isHovered) return;
+        if (!hasUploadedPhoto || photos.length <= 1 || isHovered || isPhotoBlurred) return;
 
         const interval = setInterval(() => {
             setCurrentPhotoIndex((prev: number) => (prev + 1) % photos.length);
@@ -230,10 +230,11 @@ export default function PublicMatchCard({
 
                     {/* Bottom CTA */}
                     <div className="relative z-10 pt-1 pointer-events-auto">
-                        <Link href="/register" className="block w-full">
-                            <button className="w-full h-10 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-pink-600 text-white font-black text-xs uppercase tracking-wider shadow-xl hover:opacity-95 transition-all active:scale-95 border border-white/20 flex items-center justify-center cursor-pointer">
-                                Connect Now ✨
-                            </button>
+                        <Link
+                            href="/register"
+                            className="w-full h-10 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-pink-600 text-white font-black text-xs uppercase tracking-wider shadow-xl hover:opacity-95 transition-all active:scale-95 border border-white/20 flex items-center justify-center cursor-pointer"
+                        >
+                            Connect Now ✨
                         </Link>
                     </div>
                 </div>
@@ -241,7 +242,7 @@ export default function PublicMatchCard({
                 /* Background Image (Immersive with smooth progressive load & GPU hover) */
                 <div className="absolute inset-0 bg-gray-950">
                     <img
-                        src={photos[currentPhotoIndex] || photos[0] || fallbackAvatar}
+                        src={isPhotoBlurred ? '/avatar-fallback.svg' : (photos[currentPhotoIndex] || photos[0] || fallbackAvatar)}
                         alt={match.name || 'Member'}
                         onLoad={() => setImageLoaded(true)}
                         className={`w-full h-full object-cover transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 will-change-transform transform-gpu ${imageLoaded ? 'opacity-100' : 'opacity-0'} ${isPhotoBlurred ? 'blur-2xl scale-110 filter' : ''}`}

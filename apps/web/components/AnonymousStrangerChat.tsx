@@ -271,7 +271,7 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
     };
 
     return (
-        <div className="fixed inset-0 z-[999999] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-2 sm:p-4 animate-in fade-in duration-300">
+        <div className="fixed inset-0 z-[99990] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-2 sm:p-4 animate-in fade-in duration-300">
             <div 
                 style={isMobile && viewportHeight > 0 ? {
                     height: `${viewportHeight}px`,
@@ -283,7 +283,7 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                     bottom: 'auto',
                     borderRadius: 0,
                 } : undefined}
-                className="w-full max-w-xl bg-slate-900 border border-indigo-500/30 rounded-3xl overflow-hidden shadow-2xl flex flex-col h-[90vh] sm:h-[85vh] relative"
+                className="w-full max-w-xl bg-slate-900 border border-indigo-500/30 rounded-3xl overflow-hidden shadow-2xl flex flex-col h-[90dvh] sm:h-[85dvh] relative"
             >
 
                 {/* HEADER BAR */}
@@ -352,7 +352,27 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                 </div>
 
                 {/* SEARCHING RADAR SCREEN */}
-                {isSearching ? (
+                {!socket ? (
+                    <div className="flex-1 flex flex-col items-center justify-center p-8 text-center relative overflow-hidden space-y-4">
+                        <div className="w-20 h-20 rounded-full bg-rose-500/15 border border-rose-500/30 flex items-center justify-center">
+                            <Sparkles className="w-9 h-9 text-rose-400" />
+                        </div>
+                        <div>
+                            <h4 className="text-xl font-bold text-white mb-1">Connection Unavailable</h4>
+                            <p className="text-xs text-slate-300 max-w-sm leading-relaxed">
+                                Live chat server is currently reconnecting. Please wait a moment or try again.
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-2 pt-2">
+                            <button
+                                onClick={onClose}
+                                className="px-5 py-2.5 bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl text-xs font-semibold text-white transition-all cursor-pointer"
+                            >
+                                Close
+                            </button>
+                        </div>
+                    </div>
+                ) : isSearching ? (
                     <div className="flex-1 flex flex-col items-center justify-center p-8 text-center relative overflow-hidden space-y-4">
                         <div className="w-24 h-24 rounded-full border-4 border-indigo-500/30 flex items-center justify-center animate-ping" style={{ animationDuration: '2s' }}>
                             <Sparkles className="w-10 h-10 text-indigo-400 animate-pulse" />
@@ -411,7 +431,7 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
 
                 {/* BOTTOM ACTION & INPUT BAR */}
                 {!isSearching && partner && (
-                    <div className="p-3 bg-slate-900 border-t border-indigo-500/20 space-y-3 shrink-0">
+                    <div className={`p-3 bg-slate-900 border-t border-indigo-500/20 space-y-3 shrink-0 ${isKeyboardOpen ? 'pb-3' : 'pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]'}`}>
 
                         {/* Interactive Mutual Consent Request Card */}
                         {revealRequestedByPartner && !isRevealed && (

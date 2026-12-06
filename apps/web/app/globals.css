@@ -53,6 +53,7 @@ html, body {
   }
  
   .dark {
+    color-scheme: dark;
     /* Deep Navy Background for Dark Mode Premium */
     --background: 224 71.4% 4.1%; 
     --foreground: 210 20% 98%;

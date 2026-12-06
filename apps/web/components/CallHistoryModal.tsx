@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Phone, Video, X, ArrowDownLeft, ArrowUpRight, PhoneCall, PhoneMissed, History, Clock, Lock } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Phone, Video, X, ArrowDownLeft, ArrowUpRight, PhoneCall, PhoneMissed, History, Clock, Lock, RefreshCw } from 'lucide-react';
 import { api } from '@/lib/api';
 
 interface CallHistoryModalProps {
@@ -9,13 +9,27 @@ interface CallHistoryModalProps {
 export default function CallHistoryModal({ onClose }: CallHistoryModalProps) {
     const [logs, setLogs] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
-    useEffect(() => {
-        api.calls?.getHistory().then((data: any) => {
-            setLogs(data);
-        }).catch((err: any) => console.error(err))
+    const fetchHistory = useCallback(() => {
+        setLoading(true);
+        setError(null);
+        api.calls?.getHistory()
+            .then((data: any) => {
+                const list = Array.isArray(data) ? data : (Array.isArray(data?.logs) ? data.logs : []);
+                setLogs(list);
+            })
+            .catch((err: any) => {
+                console.error(err);
+                setError(err?.message || 'Could not load call history');
+                setLogs([]);
+            })
             .finally(() => setLoading(false));
     }, []);
+
+    useEffect(() => {
+        fetchHistory();
+    }, [fetchHistory]);
 
     const formatDuration = (seconds: number) => {
         if (!seconds) return '—';
@@ -39,7 +53,7 @@ export default function CallHistoryModal({ onClose }: CallHistoryModalProps) {
 
     return (
         <div
-            className="fixed inset-0 z-[1100] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center animate-in fade-in duration-200"
+            className="fixed inset-0 z-[1100] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center animate-in fade-in duration-200"
             onClick={onClose}
         >
             {/* Full-screen sheet — slides up on mobile, centered on desktop */}
@@ -83,6 +97,21 @@ export default function CallHistoryModal({ onClose }: CallHistoryModalProps) {
                         <div className="flex flex-col items-center justify-center h-full gap-4">
                             <div className="w-14 h-14 border-4 border-indigo-100 border-t-indigo-600 rounded-full animate-spin" />
                             <p className="text-gray-400 text-sm font-medium">Loading history…</p>
+                        </div>
+                    ) : error ? (
+                        <div className="flex flex-col items-center justify-center h-full gap-3 px-6 text-center">
+                            <div className="w-16 h-16 bg-rose-50 dark:bg-rose-950/40 rounded-full flex items-center justify-center text-rose-500">
+                                <PhoneMissed size={28} />
+                            </div>
+                            <p className="text-sm font-bold text-gray-800 dark:text-gray-200">Unable to load call history</p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400">{error}</p>
+                            <button
+                                type="button"
+                                onClick={fetchHistory}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                            >
+                                <RefreshCw size={14} /> Retry
+                            </button>
                         </div>
                     ) : logs.length === 0 ? (
                         <div className="flex flex-col items-center justify-center h-full gap-4">

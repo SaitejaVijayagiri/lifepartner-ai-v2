@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { X, Coins, Sparkles, Gift } from 'lucide-react';
@@ -29,9 +30,10 @@ export default function GiftModal({
     toUserName: string;
 }) {
     const [balance, setBalance] = useState<number | null>(null);
+    const [loadingBalance, setLoadingBalance] = useState(false);
+    const [balanceError, setBalanceError] = useState(false);
     const [sending, setSending] = useState<string | null>(null);
     const [showCoinStore, setShowCoinStore] = useState(false);
-    const [selectedGift, setSelectedGift] = useState<string | null>(null);
     const toast = useToast();
 
     useEffect(() => {
@@ -41,16 +43,26 @@ export default function GiftModal({
     }, [isOpen]);
 
     const fetchBalance = async () => {
+        setLoadingBalance(true);
+        setBalanceError(false);
         try {
             const res = await api.wallet.getBalance();
-            setBalance(res.balance);
+            setBalance(typeof res?.balance === 'number' ? res.balance : Number(res?.balance || 0));
         } catch (e) {
             console.error(e);
+            setBalanceError(true);
+        } finally {
+            setLoadingBalance(false);
         }
     };
 
     const handleSend = async (gift: typeof GIFTS[0]) => {
-        if ((balance || 0) < gift.cost) {
+        if (loadingBalance && balance === null) return;
+        if (balance === null) {
+            toast.error("Could not load your coin balance. Tap Retry.");
+            return;
+        }
+        if (balance < gift.cost) {
             toast.error(`Insufficient coins! You need ${gift.cost} coins.`);
             setShowCoinStore(true);
             return;
@@ -69,11 +81,11 @@ export default function GiftModal({
         }
     };
 
-    if (!isOpen) return null;
+    if (!isOpen || typeof document === 'undefined') return null;
 
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in duration-300">
-            <div className="bg-white rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl animate-in zoom-in-95 slide-in-from-bottom-4 duration-300">
+    return createPortal(
+        <div className="fixed inset-0 z-[10050] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in duration-300">
+            <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl animate-in zoom-in-95 slide-in-from-bottom-4 duration-300">
 
                 {/* Premium Header */}
                 <div className="relative bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 p-5 text-white flex justify-between items-center overflow-hidden">
@@ -92,6 +104,7 @@ export default function GiftModal({
                     </div>
                     <button
                         onClick={onClose}
+                        aria-label="Close gifts"
                         className="relative z-10 p-2 hover:bg-white/20 rounded-xl transition-colors"
                     >
                         <X size={20} />
@@ -100,29 +113,36 @@ export default function GiftModal({
 
                 {/* Balance Card */}
                 <div className="mx-4 -mt-3 relative z-20">
-                    <div className="bg-gradient-to-r from-amber-50 to-yellow-50 px-4 py-3 rounded-2xl flex justify-between items-center border border-amber-200 shadow-lg">
-                        <span className="text-sm text-amber-900 font-semibold flex items-center gap-2">
+                    <div className="bg-gradient-to-r from-amber-50 to-yellow-50 dark:from-amber-950/60 dark:to-yellow-950/40 px-4 py-3 rounded-2xl flex justify-between items-center border border-amber-200 dark:border-amber-800/60 shadow-lg">
+                        <span className="text-sm text-amber-900 dark:text-amber-200 font-semibold flex items-center gap-2">
                             <Sparkles size={14} className="text-amber-500" />
                             Your Balance
                         </span>
-                        <div className="flex items-center gap-1.5 font-bold text-amber-600 bg-white px-3 py-1 rounded-full shadow-sm">
-                            <Coins size={16} className="fill-yellow-500 text-yellow-600" />
-                            <span>{balance !== null ? balance : '...'}</span>
+                        <div className="flex items-center gap-1.5 font-bold text-amber-600 dark:text-amber-300 bg-white dark:bg-gray-800 px-3 py-1 rounded-full shadow-sm">
+                            <Coins size={16} className="fill-yellow-500 text-yellow-600 dark:text-yellow-400" />
+                            <span>{loadingBalance ? '...' : balanceError ? 'Err' : (balance ?? 0)}</span>
+                            {balanceError && (
+                                <button type="button" onClick={fetchBalance} className="text-[10px] underline text-indigo-600 dark:text-indigo-400 ml-1">
+                                    Retry
+                                </button>
+                            )}
                         </div>
                     </div>
                 </div>
 
                 {/* Gift Grid */}
                 <div className="p-4 pt-5 grid grid-cols-3 gap-3">
-                    {GIFTS.map((gift, idx) => (
+                    {GIFTS.map((gift, idx) => {
+                        const isInsufficient = balance !== null && balance < gift.cost;
+                        return (
                         <button
                             key={gift.id}
                             onClick={() => handleSend(gift)}
-                            disabled={!!sending}
+                            disabled={!!sending || loadingBalance}
                             className={`
                                 relative flex flex-col items-center p-4 rounded-2xl border-2 transition-all duration-300 text-center
-                                bg-gradient-to-br ${gift.color}
-                                ${(balance || 0) < gift.cost
+                                bg-gradient-to-br ${gift.color} dark:from-gray-800 dark:to-gray-800 dark:border-gray-700
+                                ${isInsufficient
                                     ? 'opacity-50 grayscale cursor-not-allowed'
                                     : 'hover:scale-105 hover:shadow-lg active:scale-95 cursor-pointer'}
                                 ${sending === gift.id ? 'ring-2 ring-indigo-500 ring-offset-2' : ''}
@@ -130,23 +150,24 @@ export default function GiftModal({
                             style={{ animationDelay: `${idx * 50}ms` }}
                         >
                             {sending === gift.id && (
-                                <div className="absolute inset-0 bg-white/80 rounded-2xl flex items-center justify-center">
+                                <div className="absolute inset-0 bg-white/80 dark:bg-gray-900/80 rounded-2xl flex items-center justify-center">
                                     <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
                                 </div>
                             )}
                             <span className="text-4xl mb-2 filter drop-shadow-md transform group-hover:scale-110 transition-transform">{gift.icon}</span>
-                            <span className="text-xs font-bold text-gray-800">{gift.name}</span>
-                            <span className="text-[10px] text-gray-600 bg-white/80 px-2.5 py-1 rounded-full mt-1.5 flex items-center gap-1 font-semibold shadow-sm">
+                            <span className="text-xs font-bold text-gray-800 dark:text-gray-100">{gift.name}</span>
+                            <span className="text-[10px] text-gray-600 dark:text-gray-300 bg-white/80 dark:bg-gray-900/90 px-2.5 py-1 rounded-full mt-1.5 flex items-center gap-1 font-semibold shadow-sm">
                                 <Coins size={10} className="text-amber-500" /> {gift.cost}
                             </span>
                         </button>
-                    ))}
+                        );
+                    })}
                 </div>
 
                 {/* Footer */}
-                <div className="p-4 bg-gray-50 text-center border-t border-gray-100">
+                <div className="p-4 bg-gray-50 dark:bg-gray-950/60 text-center border-t border-gray-100 dark:border-gray-800">
                     <button
-                        className="inline-flex items-center gap-2 text-sm text-indigo-600 font-bold hover:text-indigo-700 transition-colors px-4 py-2 rounded-xl hover:bg-indigo-50"
+                        className="inline-flex items-center gap-2 text-sm text-indigo-600 dark:text-indigo-400 font-bold hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors px-4 py-2 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950/50"
                         onClick={() => setShowCoinStore(true)}
                     >
                         <Coins size={16} />
@@ -160,7 +181,8 @@ export default function GiftModal({
                 onClose={() => setShowCoinStore(false)}
                 onSuccess={fetchBalance}
             />
-        </div>
+        </div>,
+        document.body
     );
 }
 

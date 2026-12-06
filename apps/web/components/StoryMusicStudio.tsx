@@ -299,25 +299,25 @@ export default function StoryMusicStudio({ currentMusic, onSelectMusic, onClose 
     const currentDisplayTracks = selectedMood === '🔖 Saved Songs' ? savedMusicList : onlineTracks;
 
     const modalMarkup = (
-        <div className="fixed inset-0 z-[999999] w-screen h-screen w-full h-full min-h-[100vh] bg-slate-950 flex flex-col justify-between overflow-hidden select-none animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[99990] h-[100dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] bg-slate-950 flex flex-col justify-between overflow-hidden select-none animate-in fade-in duration-200">
             {/* Header */}
-            <div className="flex items-center justify-between p-4 bg-slate-900/80 border-b border-slate-800 backdrop-blur-md">
-                <div className="flex items-center space-x-3">
-                    <span className="flex items-center justify-center w-10 h-10 rounded-2xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-500 text-white shadow-lg">
+            <div className="flex items-center justify-between gap-2 p-4 bg-slate-900/80 border-b border-slate-800 backdrop-blur-md">
+                <div className="flex items-center space-x-3 min-w-0 flex-1">
+                    <span className="flex items-center justify-center w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-500 text-white shadow-lg">
                         <Music className="w-5 h-5 fill-white" />
                     </span>
-                    <div>
-                        <h3 className="font-bold text-base text-white flex items-center gap-2">
-                            <span>Spotify & Instagram Music Studio</span>
-                            <Sparkles className="w-4 h-4 text-amber-400 fill-amber-400" />
+                    <div className="min-w-0">
+                        <h3 className="font-bold text-sm sm:text-base text-white flex items-center gap-2 truncate">
+                            <span className="truncate">Spotify & Instagram Music Studio</span>
+                            <Sparkles className="w-4 h-4 text-amber-400 fill-amber-400 shrink-0" />
                         </h3>
-                        <p className="text-xs text-slate-400">Search millions of songs, save playlists & scrub full track</p>
+                        <p className="text-xs text-slate-400 truncate">Search millions of songs, save playlists & scrub full track</p>
                     </div>
                 </div>
 
                 <button
                     onClick={onClose}
-                    className="p-2.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+                    className="p-2.5 shrink-0 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
                 >
                     <X className="w-5 h-5" />
                 </button>

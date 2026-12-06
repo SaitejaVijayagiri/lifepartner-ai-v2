@@ -1,11 +1,13 @@
 'use client';
 
 import * as React from 'react';
+import { usePathname } from 'next/navigation';
 import { Moon, Sun, X, Maximize2 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { motion, useDragControls, AnimatePresence } from 'framer-motion';
 
 export function ThemeToggle() {
+    const pathname = usePathname();
     const { theme, resolvedTheme, setTheme } = useTheme();
     const [mounted, setMounted] = React.useState(false);
     const [isDragging, setIsDragging] = React.useState(false);
@@ -29,7 +31,8 @@ export function ThemeToggle() {
         localStorage.setItem('theme-toggle-minimized', String(newState));
     };
 
-    if (!mounted) {
+    // Dashboard and chat screens already expose built-in theme toggles / full-height composers
+    if (!mounted || pathname?.startsWith('/dashboard') || pathname?.startsWith('/chat') || pathname?.startsWith('/admin')) {
         return null;
     }
 
@@ -49,7 +52,7 @@ export function ThemeToggle() {
             whileDrag={{ scale: 1.1, cursor: "grabbing" }}
             initial={false}
             animate={isMinimized ? "minimized" : "expanded"}
-            className="fixed z-[9999] hidden md:block bottom-[88px] right-6 group touch-none"
+            className="fixed z-[9990] hidden lg:block bottom-[88px] right-6 group touch-none"
             style={{ touchAction: 'none' }}
         >
             <div className="relative flex items-center justify-center">
@@ -66,7 +69,8 @@ export function ThemeToggle() {
                             {/* Minimize Button (Shows on Hover/Active) */}
                             <button
                                 onClick={toggleMinimize}
-                                className={`absolute -top-2 -right-2 p-1.5 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 shadow-sm opacity-0 group-hover:opacity-100 transition-opacity z-10 hover:bg-gray-300 dark:hover:bg-gray-600 scale-75 cursor-pointer border border-gray-300 dark:border-gray-600`}
+                                aria-label="Minimize theme toggle"
+                                className="absolute -top-2 -right-2 p-1.5 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 shadow-sm opacity-0 group-hover:opacity-100 transition-opacity z-10 hover:bg-gray-300 dark:hover:bg-gray-600 cursor-pointer border border-gray-300 dark:border-gray-600"
                                 title="Minimize theme toggle"
                             >
                                 <X size={14} strokeWidth={3} />
@@ -101,7 +105,7 @@ export function ThemeToggle() {
                             onClick={toggleMinimize}
                             title="Restore Theme Toggle"
                             className={`
-                                w-8 h-8 rounded-full shadow-md border flex items-center justify-center cursor-pointer transition-colors
+                                w-9 h-9 rounded-full shadow-md border flex items-center justify-center cursor-pointer transition-colors
                                 ${isDark 
                                     ? 'bg-gray-800 border-gray-700 text-gray-400 hover:text-white hover:bg-gray-700' 
                                     : 'bg-white border-gray-300 text-gray-400 hover:text-black hover:bg-gray-100'

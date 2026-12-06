@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Sparkles, X, CheckCircle2, AlertTriangle, Star, Brain, HeartHandshake, Utensils, Compass, MessageCircle, Send } from 'lucide-react';
 import { api } from '@/lib/api';
+import { useToast } from '@/components/ui/Toast';
 
 interface CompatibilityModalProps {
     isOpen: boolean;
@@ -35,6 +36,7 @@ export default function CompatibilityModal({
     targetPhotoUrl,
     onOpenChat
 }: CompatibilityModalProps) {
+    const toast = useToast();
     const [loading, setLoading] = useState(true);
     const [report, setReport] = useState<ReportData | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -129,7 +131,7 @@ export default function CompatibilityModal({
                 <div className="absolute top-0 inset-x-0 h-40 bg-gradient-to-b from-indigo-50/50 to-transparent dark:from-indigo-950/20 pointer-events-none" />
 
                 {/* Header */}
-                <div className="p-6 pb-4 flex justify-between items-center relative z-10 shrink-0 border-b border-gray-100 dark:border-gray-800/50 backdrop-blur-sm bg-white/80 dark:bg-gray-950/80">
+                <div className="px-6 pb-4 pt-[max(1.5rem,env(safe-area-inset-top,0px))] md:pt-6 flex justify-between items-center relative z-10 shrink-0 border-b border-gray-100 dark:border-gray-800/50 backdrop-blur-sm bg-white/80 dark:bg-gray-950/80">
                     <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center text-indigo-600 shadow-sm">
                             <Sparkles size={20} />
@@ -147,7 +149,7 @@ export default function CompatibilityModal({
                     </button>
                 </div>
 
-                <div className="p-6 overflow-y-auto flex-1 relative z-10 pb-28 md:pb-8 space-y-8">
+                <div className="p-6 overflow-y-auto flex-1 relative z-10 pb-[max(7rem,calc(env(safe-area-inset-bottom,0px)+2rem))] md:pb-8 space-y-8">
                     {loading ? (
                         <div className="flex flex-col items-center justify-center py-24">
                             <div className="relative w-32 h-32 flex items-center justify-center mb-8">
@@ -310,6 +312,15 @@ export default function CompatibilityModal({
                                                         photoUrl: targetPhotoUrl || ''
                                                     }
                                                 });
+                                            } else if (typeof window !== 'undefined') {
+                                                window.dispatchEvent(new CustomEvent('openChat', {
+                                                    detail: {
+                                                        partnerId: targetUserId,
+                                                        partnerName: targetName,
+                                                        partnerPhoto: targetPhotoUrl || '',
+                                                        initialMessage: report.icebreaker
+                                                    }
+                                                }));
                                             }
                                         }}
                                         className="w-full py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white text-xs font-black shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
@@ -329,13 +340,23 @@ export default function CompatibilityModal({
                                     Close Report
                                 </button>
                                 <button 
-                                    onClick={() => {
+                                    onClick={async () => {
+                                        const shareText = `I just discovered a ${report.score}% AI match with ${targetName.split(' ')[0]} on LifePartner AI! ✨`;
                                         if (navigator.share) {
-                                            navigator.share({
-                                                title: 'AI Compatibility on LifePartner AI',
-                                                text: `I just discovered an ${report.score}% AI match with ${targetName.split(' ')[0]} on LifePartner AI! ✨`,
-                                                url: window.location.href,
-                                            }).catch(console.error);
+                                            try {
+                                                await navigator.share({
+                                                    title: 'AI Compatibility on LifePartner AI',
+                                                    text: shareText,
+                                                    url: window.location.href,
+                                                });
+                                            } catch {}
+                                        } else if (navigator.clipboard) {
+                                            try {
+                                                await navigator.clipboard.writeText(`${shareText} ${window.location.href}`);
+                                                toast.success('Compatibility result copied to clipboard!');
+                                            } catch {
+                                                toast.error('Could not copy compatibility result');
+                                            }
                                         }
                                     }}
                                     className="px-6 py-3.5 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-bold text-xs sm:text-sm rounded-2xl hover:bg-indigo-200 dark:hover:bg-indigo-900/50 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"

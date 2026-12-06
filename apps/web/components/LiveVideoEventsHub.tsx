@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Video, Users, Sparkles, PlusCircle, Radio, ArrowRight, Eye, Play, Volume2, ShieldCheck, Heart, Crown, Calendar, Bell, Clock, Edit3, Trash2, Lock } from 'lucide-react';
 import { fetchAPI } from '@/lib/api';
 import HostSpeedDateModal from './HostSpeedDateModal';
@@ -37,6 +37,8 @@ export default function LiveVideoEventsHub({ onJoinLive }: LiveVideoEventsHubPro
     const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
     const toast = useToast();
+    const toastRef = useRef(toast);
+    useEffect(() => { toastRef.current = toast; }, [toast]);
     const { socket } = useSocket();
 
     const handleDeleteEvent = async (eventId: string) => {
@@ -107,7 +109,7 @@ export default function LiveVideoEventsHub({ onJoinLive }: LiveVideoEventsHubPro
 
         const handleLiveEventCreated = (newEvent: any) => {
             setEvents(prev => [newEvent, ...prev.filter(e => e.id !== newEvent.id)]);
-            toast.info(`🔴 New Live Stream: "${newEvent.title}" by ${newEvent.host_name}`);
+            toastRef.current.info(`🔴 New Live Stream: "${newEvent.title}" by ${newEvent.host_name}`);
         };
 
         const handleLiveEventUpdated = (updatedEvent: any) => {
@@ -126,7 +128,7 @@ export default function LiveVideoEventsHub({ onJoinLive }: LiveVideoEventsHubPro
             socket.off('live_event_updated', handleLiveEventUpdated);
             socket.off('live_event_ended', handleLiveEventEnded);
         };
-    }, [socket, toast]);
+    }, [socket]);
 
     return (
         <div className="w-full space-y-6 animate-in fade-in duration-300">
@@ -157,7 +159,16 @@ export default function LiveVideoEventsHub({ onJoinLive }: LiveVideoEventsHubPro
             </div>
 
             {/* Active Live Video Rooms Grid or Authentic Empty State */}
-            {events.length > 0 ? (
+            {loading ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {[1, 2, 3].map((i) => (
+                        <div
+                            key={i}
+                            className="h-72 rounded-3xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 animate-pulse shadow-sm"
+                        />
+                    ))}
+                </div>
+            ) : events.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {events.map((event) => (
                         <div

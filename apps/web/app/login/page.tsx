@@ -21,16 +21,15 @@ export default function LoginPage() {
         let cancelled = false;
         const userId = localStorage.getItem('userId');
         const token = localStorage.getItem('token');
-        if (!userId || !token || token === 'null') {
-            restorePersistentAuthSession().then((restored) => {
-                if (!cancelled && (restored?.token || restored?.userId)) {
-                    router.replace('/dashboard');
-                }
-            }).catch(() => {});
-        }
-        if (userId) {
+        if (userId && token && token !== 'null') {
             router.replace('/dashboard');
+            return;
         }
+        restorePersistentAuthSession().then((restored) => {
+            if (!cancelled && (restored?.token || restored?.userId)) {
+                router.replace('/dashboard');
+            }
+        }).catch(() => {});
         return () => { cancelled = true; };
     }, [router]);
 
@@ -143,7 +142,7 @@ export default function LoginPage() {
             </div>
 
             {/* Right Panel: Form */}
-            <div className="w-full lg:w-7/12 flex items-center justify-center p-4 relative z-10 bg-slate-50 dark:bg-gray-900">
+            <div className="w-full lg:w-7/12 lg:h-full lg:overflow-y-auto flex items-center justify-center p-4 py-8 relative z-10 bg-slate-50 dark:bg-gray-900">
                 {/* Background Blobs for specific interest */}
                 <div className="absolute top-[-10%] right-[-10%] w-96 h-96 bg-purple-200/50 rounded-full mix-blend-multiply filter blur-[80px] opacity-70 animate-pulse"></div>
                 <div className="absolute bottom-[-10%] left-[-10%] w-96 h-96 bg-indigo-200/50 rounded-full mix-blend-multiply filter blur-[80px] opacity-70 animate-pulse delay-1000"></div>
@@ -157,23 +156,29 @@ export default function LoginPage() {
                             >
                                 Sign In
                             </button>
-                            <Link href="/register?new=true" className="flex-1">
-                                <button
-                                    type="button"
-                                    className="w-full py-2.5 rounded-xl text-xs font-bold text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-all"
-                                >
-                                    Create New Account
-                                </button>
+                            <Link
+                                href="/register?new=true"
+                                className="flex-1 py-2.5 rounded-xl text-xs font-bold text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-all flex items-center justify-center"
+                            >
+                                Create New Account
                             </Link>
                         </div>
                         <h2 className="text-3xl font-extrabold text-gray-900 dark:text-gray-100 tracking-tight">Welcome Back</h2>
                         <p className="text-gray-500 dark:text-gray-400 mt-1 text-sm font-medium">Please enter your details to sign in.</p>
                     </div>
 
-                    <div className="space-y-5">
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!loading) handleLogin();
+                        }}
+                        className="space-y-5"
+                    >
                         <div className="space-y-1">
                             <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide ml-1">Email</label>
                             <Input
+                                type="email"
+                                autoComplete="email"
                                 placeholder="name@example.com"
                                 className="h-12 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:bg-white dark:focus:bg-gray-950 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all rounded-xl font-medium"
                                 value={form.email}
@@ -186,18 +191,17 @@ export default function LoginPage() {
                             <div className="relative">
                                 <Input
                                     type={showPassword ? "text" : "password"}
+                                    autoComplete="current-password"
                                     placeholder="••••••••"
-                                    className="h-12 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:bg-white dark:focus:bg-gray-950 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all pr-10 rounded-xl font-medium"
+                                    className="h-12 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:bg-white dark:focus:bg-gray-950 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all pr-11 rounded-xl font-medium"
                                     value={form.password}
                                     onChange={e => setForm({ ...form, password: e.target.value })}
-                                    onKeyDown={e => {
-                                        if (e.key === 'Enter' && !loading) handleLogin();
-                                    }}
                                 />
                                 <button
                                     type="button"
+                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                                     onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500 hover:text-indigo-600 focus:outline-none transition-colors"
+                                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded-lg text-gray-400 dark:text-gray-500 hover:text-indigo-600 focus:outline-none transition-colors"
                                 >
                                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                                 </button>
@@ -208,27 +212,27 @@ export default function LoginPage() {
                                 </Link>
                             </div>
                         </div>
-                    </div>
 
-                    {error && (
-                        <div className="p-3 rounded-xl bg-red-50 border border-red-100 flex items-center gap-3 text-red-600 text-sm font-medium animate-in fade-in zoom-in duration-300">
-                            <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                            {error}
-                        </div>
-                    )}
-
-                    <Button
-                        className="w-full h-12 bg-indigo-600 text-white hover:bg-indigo-700 text-lg font-bold tracking-wide shadow-lg shadow-indigo-200 transition-all hover:scale-[1.02] active:scale-[0.98] rounded-xl"
-                        onClick={handleLogin}
-                        disabled={loading}
-                    >
-                        {loading ? (
-                            <div className="flex items-center justify-center gap-2">
-                                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                                <span>Signing In...</span>
+                        {error && (
+                            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/50 border border-red-100 dark:border-red-900 flex items-center gap-3 text-red-600 dark:text-red-400 text-sm font-medium animate-in fade-in zoom-in duration-300">
+                                <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                                {error}
                             </div>
-                        ) : 'Sign In'}
-                    </Button>
+                        )}
+
+                        <Button
+                            type="submit"
+                            className="w-full h-12 bg-indigo-600 text-white hover:bg-indigo-700 text-lg font-bold tracking-wide shadow-lg shadow-indigo-200 dark:shadow-indigo-950 transition-all hover:scale-[1.02] active:scale-[0.98] rounded-xl"
+                            disabled={loading}
+                        >
+                            {loading ? (
+                                <div className="flex items-center justify-center gap-2">
+                                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+                                    <span>Signing In...</span>
+                                </div>
+                            ) : 'Sign In'}
+                        </Button>
+                    </form>
 
                     <div className="relative flex py-2 items-center">
                         <div className="flex-grow border-t border-gray-200 dark:border-gray-800"></div>
@@ -238,13 +242,14 @@ export default function LoginPage() {
 
                     <div>
                         <button
+                            type="button"
                             onClick={() => {
                                 startGoogleOAuthFlow();
                             }}
-                            className="w-full flex items-center justify-center h-12 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl hover:bg-gray-50 dark:bg-gray-900 transition-all group shadow-sm hover:shadow-md hover:border-gray-300 dark:border-gray-700"
+                            className="w-full flex items-center justify-center h-12 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800 transition-all group shadow-sm hover:shadow-md hover:border-gray-300 dark:hover:border-gray-600"
                         >
                             <img src="/icons/google.svg" className="w-5 h-5 mr-3 group-hover:scale-110 transition-transform" alt="Google" />
-                            <span className="text-sm font-bold text-gray-600 dark:text-gray-300 group-hover:text-gray-900 dark:text-gray-100">Continue with Google</span>
+                            <span className="text-sm font-bold text-gray-600 dark:text-gray-200 group-hover:text-gray-900 dark:group-hover:text-white">Continue with Google</span>
                         </button>
                     </div>
 

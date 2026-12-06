@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useToast } from '@/components/ui/Toast';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
@@ -10,6 +11,7 @@ import { isNativePlatform } from '@/lib/notifications';
 import { Smartphone, Download, ShieldCheck, Zap, Sparkles, RefreshCw, CheckCircle, BellRing, Heart, Lock, Star, ArrowRight } from 'lucide-react';
 
 export default function DownloadPage() {
+  const toast = useToast();
   const [downloading, setDownloading] = useState(false);
   const [downloadingAab, setDownloadingAab] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -83,7 +85,7 @@ export default function DownloadPage() {
       }
       setDeferredPrompt(null);
     } else {
-      alert("To install the web app, open your browser menu (⋮ or share icon) and select 'Add to Home Screen'.");
+      toast.info("To install the web app, open your browser menu and select 'Add to Home Screen'.");
     }
   };
 
@@ -257,7 +259,7 @@ export default function DownloadPage() {
               <div>
                 <h4 className="text-sm font-bold text-gray-900 dark:text-white mb-1">Download APK</h4>
                 <p className="text-xs text-gray-500 dark:text-gray-400">
-                  Tap the 'Download Android APK' button to get `LifePartner.apk` directly onto your device.
+                  Tap the &apos;Download Android APK&apos; button to get <strong>LifePartner.apk</strong> directly onto your device.
                 </p>
               </div>
             </div>

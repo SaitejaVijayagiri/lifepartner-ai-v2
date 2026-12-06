@@ -77,7 +77,7 @@ export default function ProfileStrengthCard({
                     </div>
 
                     <div>
-                        <div className="flex items-center gap-2 mb-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
                             <h3 className="text-lg font-bold text-white tracking-tight">Profile Strength</h3>
                             {isGold ? (
                                 <span className="inline-flex items-center gap-1 text-xs font-black bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-0.5 rounded-full">

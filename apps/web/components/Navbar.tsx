@@ -164,7 +164,14 @@ export default function Navbar() {
                         <Link href="/dashboard" className="flex items-center gap-1.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-1.5 pr-2.5 rounded-full text-xs font-bold">
                             <div className="w-7 h-7 rounded-full bg-indigo-100 overflow-hidden flex items-center justify-center">
                                 {user.avatar_url ? (
-                                    <img src={user.avatar_url} alt={user.full_name || user.name || 'Profile'} className="w-full h-full object-cover" />
+                                    <img
+                                        src={user.avatar_url}
+                                        alt={user.full_name || user.name || 'Profile'}
+                                        className="w-full h-full object-cover"
+                                        onError={(e) => {
+                                            (e.target as HTMLImageElement).src = '/avatar-fallback.svg';
+                                        }}
+                                    />
                                 ) : (
                                     <User size={14} />
                                 )}
@@ -199,19 +206,24 @@ export default function Navbar() {
 
             {/* Mobile Menu Drawer (Scrollable & Complete Links) */}
             {isMobileMenuOpen && (
-                <div className="lg:hidden absolute top-20 left-0 w-full max-h-[calc(100vh-5rem)] overflow-y-auto bg-white dark:bg-gray-950 border-b border-gray-100 dark:border-gray-800 shadow-2xl animate-in slide-in-from-top-5 duration-200 z-50">
-                    <div className="px-5 py-6 flex flex-col gap-4">
+                <div className="lg:hidden absolute top-full left-0 w-full max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white dark:bg-gray-950 border-b border-gray-100 dark:border-gray-800 shadow-2xl animate-in slide-in-from-top-5 duration-200 z-50 pb-[env(safe-area-inset-bottom,0px)]">
+                    <div className="px-5 py-5 flex flex-col gap-3">
                         {/* Theme Toggle & Language Selector in Drawer */}
-                        <div className="flex items-center justify-between gap-3 bg-gray-50 dark:bg-gray-900 p-2.5 rounded-2xl border border-gray-100 dark:border-gray-800">
-                            <LanguageSelector isMobile={true} />
-                            <button
-                                onClick={() => setTheme(isDark ? 'light' : 'dark')}
-                                className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 text-xs font-bold text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 flex items-center gap-1.5 shrink-0"
-                                aria-label="Toggle theme"
-                            >
-                                {isDark ? <Sun size={14} /> : <Moon size={14} />}
-                                <span>{isDark ? 'Light' : 'Dark'}</span>
-                            </button>
+                        <div className="flex flex-col gap-3 bg-gray-50 dark:bg-gray-900 p-3 rounded-2xl border border-gray-100 dark:border-gray-800">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Appearance</span>
+                                <button
+                                    onClick={() => setTheme(isDark ? 'light' : 'dark')}
+                                    className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 text-xs font-bold text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-700 flex items-center gap-1.5 shrink-0"
+                                    aria-label="Toggle theme"
+                                >
+                                    {isDark ? <Sun size={14} /> : <Moon size={14} />}
+                                    <span>{isDark ? 'Light' : 'Dark'}</span>
+                                </button>
+                            </div>
+                            <div className="w-full overflow-hidden">
+                                <LanguageSelector isMobile={true} />
+                            </div>
                         </div>
                         <hr className="border-gray-100 dark:border-gray-800 my-1" />
 

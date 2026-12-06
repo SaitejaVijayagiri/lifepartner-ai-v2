@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { isNativePlatform } from '@/lib/notifications';
+import { useToast } from '@/components/ui/Toast';
 import { Download, Smartphone, Sparkles, X, ShieldCheck, RefreshCw } from 'lucide-react';
 
 interface DownloadAppModalProps {
@@ -10,6 +11,7 @@ interface DownloadAppModalProps {
 }
 
 export default function DownloadAppModal({ isOpen, onClose }: DownloadAppModalProps) {
+  const toast = useToast();
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isPwaInstalled, setIsPwaInstalled] = useState(false);
   const [downloadingApk, setDownloadingApk] = useState(false);
@@ -43,11 +45,12 @@ export default function DownloadAppModal({ isOpen, onClose }: DownloadAppModalPr
       }
       setDeferredPrompt(null);
     } else {
-      alert("To add LifePartner to your Home Screen: Tap your browser menu (⋮ or Share icon) and select 'Add to Home Screen'.");
+      toast.info("To add LifePartner to your Home Screen: tap your browser menu and select 'Add to Home Screen'.");
     }
   };
 
-  const handleDownloadApk = () => {
+  const handleDownloadApk = (e?: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e) e.preventDefault();
     setDownloadingApk(true);
     try {
       const link = document.createElement('a');
@@ -57,12 +60,10 @@ export default function DownloadAppModal({ isOpen, onClose }: DownloadAppModalPr
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-    } catch (e) {
-      console.error("Link download failed, falling back to direct navigation", e);
-    }
-    setTimeout(() => {
+    } catch (err) {
+      console.error("Link download failed, falling back to direct navigation", err);
       window.location.href = '/LifePartner.apk';
-    }, 100);
+    }
     setTimeout(() => setDownloadingApk(false), 2500);
   };
 
@@ -146,7 +147,7 @@ export default function DownloadAppModal({ isOpen, onClose }: DownloadAppModalPr
             <a
               href="/LifePartner.apk"
               download="LifePartner.apk"
-              onClick={() => handleDownloadApk()}
+              onClick={handleDownloadApk}
               className={`w-full py-3.5 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-pink-600 text-white font-black text-xs sm:text-sm hover:opacity-95 active:scale-95 transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer ${downloadingApk ? 'opacity-50 pointer-events-none' : ''}`}
             >
               {downloadingApk ? (

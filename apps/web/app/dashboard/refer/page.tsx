@@ -10,19 +10,24 @@ export default function ReferralPage() {
     const toast = useToast();
     const [referralData, setReferralData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
+
+    const fetchReferrals = async () => {
+        setLoading(true);
+        setLoadError(false);
+        try {
+            const data = await api.get('/profile/referrals');
+            setReferralData(data);
+        } catch (error) {
+            console.error("Failed to load referrals", error);
+            setLoadError(true);
+            toast.error("Could not load referral details. Please try again.");
+        } finally {
+            setLoading(false);
+        }
+    };
 
     useEffect(() => {
-        const fetchReferrals = async () => {
-            try {
-                const data = await api.get('/profile/referrals');
-                setReferralData(data);
-            } catch (error) {
-                console.error("Failed to load referrals", error);
-            } finally {
-                setLoading(false);
-            }
-        };
-
         fetchReferrals();
     }, []);
 
@@ -86,6 +91,19 @@ export default function ReferralPage() {
                 <Link href="/dashboard" className="flex items-center gap-2 text-gray-500 hover:text-indigo-600 mb-8 transition-colors">
                     <ArrowLeft size={18} /> Back to Dashboard
                 </Link>
+
+                {loadError && (
+                    <div className="mb-6 p-4 rounded-2xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900 flex flex-wrap items-center justify-between gap-3 text-sm text-red-700 dark:text-red-300">
+                        <span>Could not load your latest referral data.</span>
+                        <button
+                            type="button"
+                            onClick={fetchReferrals}
+                            className="px-4 py-1.5 rounded-lg bg-red-600 text-white font-bold text-xs hover:bg-red-700 transition-colors"
+                        >
+                            Retry
+                        </button>
+                    </div>
+                )}
 
                 {/* Hero Banner */}
                 <div className="bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-500 rounded-3xl p-8 sm:p-12 text-white shadow-xl relative overflow-hidden mb-8">

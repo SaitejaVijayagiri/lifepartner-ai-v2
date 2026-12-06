@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
-import { Share2, Copy, Gift } from 'lucide-react';
+import { Share2, Copy, Gift, ArrowLeft, Users } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
 
 export default function ReferPage() {
@@ -29,8 +30,12 @@ export default function ReferPage() {
                     text: inviteText,
                     url: link
                 });
-            } catch (err) {
-                // console.log('Share canceled');
+            } catch (err: any) {
+                if (err?.name !== 'AbortError') {
+                    const text = `${inviteText} ${link}`;
+                    navigator.clipboard.writeText(text);
+                    toast.success("Invite link copied to clipboard!");
+                }
             }
         } else {
             // Fallback for desktop copy
@@ -51,6 +56,11 @@ export default function ReferPage() {
                     <Gift size={200} />
                 </div>
                 <div className="max-w-md mx-auto text-center relative z-10">
+                    <div className="flex justify-start mb-4">
+                        <Link href="/dashboard" className="inline-flex items-center gap-1.5 text-sm text-indigo-100 hover:text-white font-semibold">
+                            <ArrowLeft size={16} /> Back to Dashboard
+                        </Link>
+                    </div>
                     <h1 className="text-3xl font-bold mb-2">Invite Friends</h1>
                     <p className="text-indigo-100 text-lg">Earn Free Coins together!</p>
                 </div>
@@ -67,8 +77,8 @@ export default function ReferPage() {
                         <h2 className="text-2xl font-bold text-gray-800">Give 20, Get 50</h2>
                         <p className="text-gray-500 mt-2 text-sm leading-relaxed">
                             Invite trusted friends &amp; women to LifePartner AI.<br />Women unlock Free Queen VIP + Blurred-Photo Privacy,<br />
-                            They get <span className="font-bold text-indigo-600">20 Coins</span> instantly.<br />
-                            You get <span className="font-bold text-green-600">50 Coins</span> when they join.
+                            They get <span className="font-bold text-indigo-600">20 Coins</span> once they finish onboarding &amp; add a photo.<br />
+                            You earn <span className="font-bold text-green-600">50 Coins</span> for every verified onboarding.
                         </p>
                     </div>
 
@@ -93,8 +103,15 @@ export default function ReferPage() {
                         Invite Friends
                     </Button>
 
+                    <Link
+                        href="/dashboard/refer"
+                        className="inline-flex items-center justify-center gap-2 text-sm font-bold text-indigo-600 hover:text-indigo-700"
+                    >
+                        <Users size={16} /> View Referral Stats &amp; Invited Friends
+                    </Link>
+
                     <p className="text-xs text-gray-400">
-                        * Referral bonuses are credited instantly to your wallet. Max 10 invites/day.
+                        * Referral coins are credited after your friend completes onboarding &amp; uploads a photo. Max 10 paid invites/day.
                     </p>
                 </div>
             </div>

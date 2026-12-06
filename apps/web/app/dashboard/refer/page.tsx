@@ -26,15 +26,27 @@ export default function ReferralPage() {
         fetchReferrals();
     }, []);
 
+    const getInviteUrl = (code: string) => {
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.lifepartnerai.in';
+        return `${origin}/register?ref=${encodeURIComponent(code)}&utm_source=referral&utm_medium=social&utm_campaign=invite_friend`;
+    };
+
     const handleCopy = () => {
         if (!referralData?.referralCode) {
             toast.error("Your referral code is still loading. Please try again.");
             return;
         }
-        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.lifepartnerai.in';
-        const link = `${origin}/register?ref=${referralData.referralCode}&utm_source=referral&utm_medium=social&utm_campaign=invite_friend`;
-        navigator.clipboard.writeText(link);
+        navigator.clipboard.writeText(getInviteUrl(referralData.referralCode));
         toast.success("Referral link copied!");
+    };
+
+    const handleCopyCode = () => {
+        if (!referralData?.referralCode) {
+            toast.error("Your referral code is still loading. Please try again.");
+            return;
+        }
+        navigator.clipboard.writeText(referralData.referralCode);
+        toast.success(`Code ${referralData.referralCode} copied!`);
     };
 
     const handleShare = async () => {
@@ -42,17 +54,18 @@ export default function ReferralPage() {
             toast.error("Your referral code is still loading. Please try again.");
             return;
         }
-        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.lifepartnerai.in';
-        const link = `${origin}/register?ref=${referralData.referralCode}&utm_source=referral&utm_medium=social&utm_campaign=invite_friend`;
+        const link = getInviteUrl(referralData.referralCode);
         if (navigator.share) {
             try {
                 await navigator.share({
                     title: 'Join LifePartner AI — Safe Matchmaking for Women & Families',
-                    text: 'Join me on LifePartner AI! Women get complimentary Queen VIP, Blurred-Photo Privacy, and verified matches without telemarketer spam.',
+                    text: `Join me on LifePartner AI! Complete your profile & photo using code ${referralData.referralCode} to get 20 bonus coins (Women get Free Lifetime Queen VIP & Blurred-Photo Privacy):`,
                     url: link,
                 });
-            } catch (err) {
-                console.log("Share failed", err);
+            } catch (err: any) {
+                if (err?.name !== 'AbortError') {
+                    handleCopy();
+                }
             }
         } else {
             handleCopy();
@@ -79,13 +92,24 @@ export default function ReferralPage() {
                     <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl transform translate-x-1/2 -translate-y-1/2"></div>
                     <Gift size={48} className="mb-6 opacity-90" />
                     <h1 className="text-3xl sm:text-5xl font-black mb-4">Invite Trusted Friends. Grow Safely.</h1>
-                    <p className="text-indigo-100 text-lg mb-8 max-w-lg">
-                        Invite singles and families to LifePartner AI. Women receive <span className="font-bold text-white">Free Lifetime Queen VIP</span> &amp; Blurred-Photo Privacy, they get <span className="font-bold text-white">20 Coins</span>, and you earn <span className="font-bold text-white">50 Coins</span> per verified signup!
+                    <p className="text-indigo-100 text-lg mb-6 max-w-lg">
+                        Invite singles and families to LifePartner AI. When they sign up with your link or code and complete onboarding with a photo, they receive <span className="font-bold text-white">20 Coins</span> and you earn <span className="font-bold text-white">50 Coins</span> (up to {referralData?.dailyLimit || 10} rewards/day). Women also receive <span className="font-bold text-white">Free Lifetime Queen VIP</span> &amp; Blurred-Photo Privacy!
                     </p>
                     
                     <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 border border-white/20">
-                        <div className="flex-1 font-mono text-sm sm:text-lg font-bold tracking-wider text-center sm:text-left break-all">
-                            www.lifepartnerai.in/register?ref={referralData?.referralCode || '...'}
+                        <div className="flex-1 text-center sm:text-left break-all">
+                            <div className="font-mono text-sm sm:text-base font-bold tracking-wider">
+                                www.lifepartnerai.in/register?ref={referralData?.referralCode || '...'}
+                            </div>
+                            {referralData?.referralCode && (
+                                <button
+                                    type="button"
+                                    onClick={handleCopyCode}
+                                    className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-bold text-indigo-100 hover:text-white underline underline-offset-2"
+                                >
+                                    Code: <span className="font-mono tracking-widest">{referralData.referralCode}</span> (Copy code)
+                                </button>
+                            )}
                         </div>
                         <div className="flex gap-2 w-full sm:w-auto">
                             <button onClick={handleCopy} className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-white/20 hover:bg-white/30 rounded-xl transition-all font-bold">
@@ -107,6 +131,11 @@ export default function ReferralPage() {
                         <div>
                             <p className="text-sm text-gray-500 font-bold uppercase tracking-widest">Friends Joined</p>
                             <h3 className="text-4xl font-black text-gray-900 dark:text-gray-100">{referralData?.totalReferrals || 0}</h3>
+                            {(referralData?.totalReferrals || 0) > 0 && (
+                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                    {referralData?.creditedReferrals ?? 0} rewarded · {referralData?.pendingReferrals ?? 0} pending onboarding &amp; photo
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -116,7 +145,12 @@ export default function ReferralPage() {
                         </div>
                         <div>
                             <p className="text-sm text-gray-500 font-bold uppercase tracking-widest">Bonus Coins Earned</p>
-                            <h3 className="text-4xl font-black text-gray-900 dark:text-gray-100">{(referralData?.totalReferrals || 0) * 50}</h3>
+                            <h3 className="text-4xl font-black text-gray-900 dark:text-gray-100">
+                                {typeof referralData?.totalCoinsEarned === 'number'
+                                    ? referralData.totalCoinsEarned
+                                    : (referralData?.creditedReferrals ?? 0) * 50}
+                            </h3>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Credited upon profile + photo completion</p>
                         </div>
                     </div>
                 </div>
@@ -139,10 +173,18 @@ export default function ReferralPage() {
                                         </div>
                                     </div>
                                     <div>
-                                        {ref.is_verified ? (
-                                            <span className="px-3 py-1 rounded-full bg-green-100 text-green-700 text-xs font-bold uppercase tracking-wide">Verified</span>
+                                        {ref.rewarded ? (
+                                            <span className="px-3 py-1 rounded-full bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300 text-xs font-bold uppercase tracking-wide">
+                                                +{ref.coinsEarned || 50} Coins Credited
+                                            </span>
+                                        ) : ref.onboardingCompleted ? (
+                                            <span className="px-3 py-1 rounded-full bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300 text-xs font-bold uppercase tracking-wide">
+                                                Daily Limit Reached
+                                            </span>
                                         ) : (
-                                            <span className="px-3 py-1 rounded-full bg-yellow-100 text-yellow-700 text-xs font-bold uppercase tracking-wide">Pending</span>
+                                            <span className="px-3 py-1 rounded-full bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300 text-xs font-bold uppercase tracking-wide">
+                                                Pending Onboarding &amp; Photo
+                                            </span>
                                         )}
                                     </div>
                                 </div>

@@ -51,12 +51,17 @@ function RegisterForm() {
         }
 
         if (referralCodeParam) {
-            setForm(prev => ({ ...prev, referralCode: referralCodeParam }));
-            localStorage.setItem('referralCode', referralCodeParam);
+            const cleanRef = referralCodeParam.trim().toUpperCase();
+            setForm(prev => ({ ...prev, referralCode: cleanRef }));
+            if (cleanRef) {
+                localStorage.setItem('referralCode', cleanRef);
+            }
         } else {
             // Check stored code
             const saved = localStorage.getItem('referralCode');
-            if (saved) setForm(prev => ({ ...prev, referralCode: saved }));
+            if (saved && saved.trim()) {
+                setForm(prev => ({ ...prev, referralCode: saved.trim().toUpperCase() }));
+            }
         }
 
         const countryParam = searchParams.get('country');
@@ -598,17 +603,23 @@ function RegisterForm() {
                         </div>
 
                         <div className="space-y-1">
-                            <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide ml-1">Referral Code (Optional)</label>
+                            <label className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide ml-1">Referral Code or LP-ID (Optional)</label>
                             <Input
-                                placeholder="Have a code?"
+                                placeholder="e.g. SAIT1234 or LP-SAIT1234"
                                 className="h-12 bg-indigo-50 dark:bg-indigo-950/30 border-indigo-100 dark:border-indigo-900 text-indigo-700 dark:text-indigo-200 placeholder:text-indigo-300 dark:placeholder:text-indigo-500 focus:bg-white dark:focus:bg-gray-950 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all rounded-xl font-bold uppercase tracking-widest text-sm"
                                 value={form.referralCode}
                                 onChange={e => {
-                                    setForm({ ...form, referralCode: e.target.value });
-                                    localStorage.setItem('referralCode', e.target.value);
+                                    const nextVal = e.target.value.toUpperCase();
+                                    setForm({ ...form, referralCode: nextVal });
+                                    const cleaned = nextVal.trim();
+                                    if (cleaned) {
+                                        localStorage.setItem('referralCode', cleaned);
+                                    } else {
+                                        localStorage.removeItem('referralCode');
+                                    }
                                 }}
                             />
-                            {form.referralCode && <p className="text-[10px] text-emerald-600 font-bold mt-1 ml-1">✓ Referral code applied</p>}
+                            {form.referralCode.trim() && <p className="text-[10px] text-emerald-600 font-bold mt-1 ml-1">✓ Referral code applied (+20 Coins after onboarding &amp; photo)</p>}
                         </div>
                     </div>
 

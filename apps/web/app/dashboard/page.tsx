@@ -823,8 +823,10 @@ function DashboardContent() {
     useEffect(() => {
         if (typeof window !== 'undefined') {
             const savedTab = localStorage.getItem('dashboard_active_tab');
-            if (savedTab) {
+            if (savedTab && savedTab !== 'refer') {
                 setActiveTab(savedTab);
+            } else if (savedTab === 'refer') {
+                localStorage.setItem('dashboard_active_tab', 'home');
             }
             const savedConn = localStorage.getItem('dashboard_selected_connection');
             if (savedConn) {
@@ -866,6 +868,10 @@ function DashboardContent() {
         const partnerName = searchParams.get('partnerName') || searchParams.get('name') || searchParams.get('callerName') || searchParams.get('senderName');
         const partnerPhoto = searchParams.get('partnerPhoto') || searchParams.get('photo') || searchParams.get('callerPhoto');
 
+        if (tab === 'refer') {
+            router.push('/dashboard/refer');
+            return;
+        }
         if (tab) {
             setActiveTab(tab);
             if (tab === 'profile' && edit === 'true') {
@@ -1791,7 +1797,9 @@ function DashboardContent() {
                                 openChat={openChat}
                                 setGiftData={setGiftData}
                                 onNavigateTab={(tab) => {
-                                    if (tab === 'profile_edit') {
+                                    if (tab === 'refer') {
+                                        router.push('/dashboard/refer');
+                                    } else if (tab === 'profile_edit') {
                                         setActiveTab('profile');
                                         setIsEditingProfile(true);
                                     } else {
@@ -2134,7 +2142,7 @@ function DashboardContent() {
 
                                         {/* Free Coins Card */}
                                         <div
-                                            onClick={() => router.push('/refer')}
+                                            onClick={() => router.push('/dashboard/refer')}
                                             className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 border border-emerald-100 dark:border-emerald-800 cursor-pointer hover:border-emerald-300 dark:hover:border-emerald-500/50 transition-all hover:scale-[1.02] flex flex-col items-center justify-center gap-2"
                                         >
                                             <div className="p-2 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400">

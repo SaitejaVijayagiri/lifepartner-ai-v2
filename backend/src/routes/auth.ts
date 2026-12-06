@@ -11,6 +11,7 @@ import { trackGrowthEvent, parseTrafficSource, detectRequestPlatform, recordDail
 import { autoEnrollAndroidTester } from '../services/betaTesters';
 import { EmailService } from '../services/email';
 import { normalizeGender, isFemaleUser } from '../utils/gender';
+import { normalizeReferralCodeInput, resolveReferrerId } from '../utils/referral';
 
 const DEFAULT_GOOGLE_CLIENT_ID = '326304538770-5tskm10njnb8e5kkh1gdp4as7sb7km9b.apps.googleusercontent.com';
 
@@ -133,6 +134,17 @@ router.post('/register', async (req, res) => {
                 const resolvedAge = validAge || existingUser.age || null;
                 const isFemale = normalizeGender(resolvedGender) === 'Female';
 
+                let existingProf: any = null;
+                let prevMeta: any = {};
+                try {
+                    existingProf = await prisma.profiles.findUnique({ where: { user_id: existingUser.id } });
+                    prevMeta = (existingProf?.metadata as any) || {};
+                } catch {}
+
+                const retryReferredById = (!existingUser.referred_by && prevMeta?.onboarding_completed !== true && req.body.referralCode)
+                    ? await resolveReferrerId(prisma, req.body.referralCode, existingUser.id)
+                    : null;
+
                 const updatedUser = await prisma.users.update({
                     where: { id: existingUser.id },
                     data: {
@@ -148,6 +160,7 @@ router.post('/register', async (req, res) => {
                         deactivated_until: null,
                         otp_code: null,
                         otp_expires_at: null,
+                        ...(retryReferredById ? { referred_by: retryReferredById } : {}),
                         ...(isFemale ? { free_direct_messages: 999999, is_premium: true, coins: Math.max(existingUser.coins || 0, 100) } : {})
                     },
                     select: { id: true, full_name: true, gender: true, age: true, is_premium: true, coins: true }
@@ -155,8 +168,6 @@ router.post('/register', async (req, res) => {
 
                 // Ensure profile row exists and has gender/age/country synced WITHOUT falsely skipping full onboarding
                 try {
-                    const existingProf = await prisma.profiles.findUnique({ where: { user_id: existingUser.id } });
-                    const prevMeta = (existingProf?.metadata as any) || {};
                     const signupCountry = (location_name && String(location_name).trim() && String(location_name).trim().toLowerCase() !== 'worldwide')
                         ? String(location_name).trim()
                         : undefined;
@@ -224,17 +235,10 @@ router.post('/register', async (req, res) => {
 
         // 4. Transaction: Insert Verified User + Handle Referral
         const newUser = await prisma.$transaction(async (tx: any) => {
-            // Referral Logic
-            let referredByUserId = null;
-            const cleanRefCode = req.body.referralCode ? String(req.body.referralCode).trim().toUpperCase() : '';
-            if (cleanRefCode) {
-                const referrer = await tx.users.findUnique({
-                    where: { referral_code: cleanRefCode }
-                });
-                if (referrer) {
-                    referredByUserId = referrer.id;
-                    console.log(`🤝 Referred by: ${referredByUserId}`);
-                }
+            // Referral Logic (supports bare code and LP- prefixed profile ID)
+            const referredByUserId = await resolveReferrerId(tx, req.body.referralCode);
+            if (referredByUserId) {
+                console.log(`🤝 Referred by: ${referredByUserId}`);
             }
 
             // Generate Self Referral Code (collision-safe)
@@ -800,7 +804,7 @@ router.post('/google', async (req, res) => {
         const cleanGoogleCountry = (typeof pendingCountry === 'string' && pendingCountry.trim() && pendingCountry.trim() !== 'Worldwide')
             ? pendingCountry.trim()
             : undefined;
-        const cleanRefCode = rawRefCode ? String(rawRefCode).trim().toUpperCase() : '';
+        const cleanRefCode = normalizeReferralCodeInput(rawRefCode);
 
         const cleanGoogleClientId = process.env.GOOGLE_CLIENT_ID?.trim() || DEFAULT_GOOGLE_CLIENT_ID;
         const cleanGoogleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
@@ -893,6 +897,17 @@ router.post('/google', async (req, res) => {
             const finalGender = existingGender || cleanGoogleGender || (nameIsFemale ? 'Female' : undefined);
             const isFemale = normalizeGender(finalGender) === 'Female';
 
+            let existingProf: any = null;
+            let prevMeta: any = {};
+            try {
+                existingProf = await prisma.profiles.findUnique({ where: { user_id: user.id } });
+                prevMeta = (existingProf?.metadata as any) || {};
+            } catch {}
+
+            const existingGoogleRefId = (!user.referred_by && prevMeta?.onboarding_completed !== true && cleanRefCode)
+                ? await resolveReferrerId(prisma, cleanRefCode, user.id)
+                : null;
+
             // Update existing
             user = await prisma.users.update({
                 where: { id: user.id },
@@ -902,14 +917,13 @@ router.post('/google', async (req, res) => {
                     ...(finalGender ? { gender: finalGender } : {}),
                     ...(!user.age && validGoogleAge ? { age: validGoogleAge } : {}),
                     ...(!user.avatar_url && picture ? { avatar_url: picture } : {}),
+                    ...(existingGoogleRefId ? { referred_by: existingGoogleRefId } : {}),
                     ...(isFemale ? { is_premium: true, free_direct_messages: 999999, coins: Math.max(user.coins || 0, 100) } : {})
                 }
             });
 
             // Ensure profile row exists for existing user
             try {
-                const existingProf = await prisma.profiles.findUnique({ where: { user_id: user.id } });
-                const prevMeta = (existingProf?.metadata as any) || {};
                 const effGender = finalGender || prevMeta.gender;
                 const effAge = user.age || validGoogleAge || prevMeta.age;
                 const existingPhotos = Array.isArray(existingProf?.photos) ? (existingProf.photos as any[]) : [];
@@ -952,16 +966,9 @@ router.post('/google', async (req, res) => {
             const isFemale = resolvedGender === 'Female';
 
             user = await prisma.$transaction(async (tx: any) => {
-                let referredByUserId: string | null = null;
-                if (cleanRefCode) {
-                    const referrerUser = await tx.users.findUnique({
-                        where: { referral_code: cleanRefCode },
-                        select: { id: true }
-                    });
-                    if (referrerUser) {
-                        referredByUserId = referrerUser.id;
-                        console.log(`🤝 [Google OAuth] Referred by: ${referredByUserId}`);
-                    }
+                const referredByUserId = await resolveReferrerId(tx, cleanRefCode);
+                if (referredByUserId) {
+                    console.log(`🤝 [Google OAuth] Referred by: ${referredByUserId}`);
                 }
                 const myReferralCode = await generateUniqueReferralCode(tx, name);
                 const newUser = await tx.users.create({

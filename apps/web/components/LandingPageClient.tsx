@@ -107,12 +107,19 @@ export default function LandingPageClient() {
       localStorage.setItem('pendingUserCountry', visitorGeo.country);
     }
 
+    let resolvedReferral = '';
+    try {
+      const search = new URLSearchParams(window.location.search);
+      resolvedReferral = (search.get('ref') || search.get('code') || localStorage.getItem('referralCode') || '').trim().toUpperCase();
+    } catch (_) {}
+
     startGoogleOAuthFlow({
       ...(signupForm.gender ? { gender: signupForm.gender } : {}),
       ...(signupForm.looking_for || signupForm.gender ? { looking_for: signupForm.looking_for || (signupForm.gender === 'Female' ? 'Male' : 'Female') } : {}),
       age: signupForm.age || '',
       country: visitorGeo.country && visitorGeo.country !== 'Worldwide' ? visitorGeo.country : '',
-      intent: signupForm.intent || 'matrimony'
+      intent: signupForm.intent || 'matrimony',
+      ...(resolvedReferral ? { referralCode: resolvedReferral } : {})
     });
   };
 

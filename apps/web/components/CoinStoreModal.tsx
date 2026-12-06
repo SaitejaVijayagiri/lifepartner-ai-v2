@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { X, Coins, Sparkles, Crown, Zap, Star, CheckCircle, Shield, Rocket, Gift, MessageCircle, HelpCircle, Flame, ArrowRight } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
@@ -26,6 +27,7 @@ export default function CoinStoreModal({
     initialTab?: 'spend' | 'coins' | 'premium';
 }) {
     const isNativeApp = isNativePlatform();
+    const router = useRouter();
     const [loading, setLoading] = useState(false);
     const [activeTab, setActiveTab] = useState<'spend' | 'coins' | 'premium'>(isNativeApp ? 'spend' : initialTab);
     const [balance, setBalance] = useState<number | null>(null);
@@ -291,6 +293,22 @@ export default function CoinStoreModal({
                                     <span>How to Earn Free Coins</span>
                                 </h4>
                                 <ul className="text-xs text-gray-300 space-y-1.5 pl-1">
+                                    <li className="flex items-center gap-2">
+                                        <span className="text-emerald-400 font-bold">+50 Coins:</span>
+                                        <span>
+                                            Invite friends to complete onboarding &amp; photo (they get 20 Coins){' '}
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    onClose();
+                                                    router.push('/dashboard/refer');
+                                                }}
+                                                className="text-amber-300 hover:text-amber-200 underline font-bold ml-1 cursor-pointer"
+                                            >
+                                                Invite &amp; Earn
+                                            </button>
+                                        </span>
+                                    </li>
                                     <li className="flex items-center gap-2">
                                         <span className="text-emerald-400 font-bold">+15 Coins:</span>
                                         <span>Vote in the <strong>Daily Chemistry Spark</strong> on Home/Matches.</span>

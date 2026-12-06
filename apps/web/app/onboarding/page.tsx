@@ -130,6 +130,7 @@ export default function OnboardingPage() {
             localStorage.removeItem('lifepartner_onboarding_data');
             localStorage.removeItem('lifepartner_onboarding_step');
             localStorage.removeItem('matches_cache_v2');
+            localStorage.removeItem('referralCode');
 
             // Collect push notification token for newly onboarded user
             Notifications.init().catch(console.error);

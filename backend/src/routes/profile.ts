@@ -39,6 +39,12 @@ import { isStory24hActive, isStoryHighlight, isStoryActive, filterActive24hStori
 import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
 import { normalizeGender } from '../utils/gender';
 import { touchUserLastActive } from '../utils/activity';
+import {
+    hasUploadedRealPhoto,
+    processDeferredReferralReward,
+    awardPhotoUploadBonus,
+    MAX_REFERRAL_REWARDS_PER_DAY
+} from '../utils/referral';
 export { isStory24hActive, isStoryHighlight, isStoryActive, filterActive24hStories, filterHighlights, filterActiveStories, mergeStoriesHelper };
 
 /**
@@ -956,7 +962,7 @@ router.get('/referrals', authenticateToken, async (req: any, res) => {
 
         if (!user) return res.status(404).json({ error: "User not found" });
 
-        const [totalReferrals, referrals] = await Promise.all([
+        const [totalReferrals, referrals, rewardTxns] = await Promise.all([
             prisma.users.count({ where: { referred_by: userId } }),
             prisma.users.findMany({
                 where: { referred_by: userId },
@@ -965,17 +971,63 @@ router.get('/referrals', authenticateToken, async (req: any, res) => {
                     id: true,
                     full_name: true,
                     created_at: true,
-                    is_verified: true
+                    is_verified: true,
+                    avatar_url: true,
+                    profiles: {
+                        select: {
+                            metadata: true,
+                            photos: true
+                        }
+                    }
                 },
                 orderBy: { created_at: 'desc' }
-            })
+            }),
+            (typeof (prisma as any)?.transactions?.findMany === 'function'
+                ? prisma.transactions.findMany({
+                    where: { user_id: userId, type: 'REFERRAL_REWARD' },
+                    select: { amount: true, metadata: true }
+                }).catch(() => [])
+                : Promise.resolve([]))
         ]);
+
+        const earnedByReferredUser = new Map<string, number>();
+        let totalCoinsEarned = 0;
+        for (const txn of Array.isArray(rewardTxns) ? rewardTxns : []) {
+            const amount = Number((txn as any)?.amount || 0);
+            totalCoinsEarned += amount;
+            const refUserId = (txn as any)?.metadata?.referredUser;
+            if (typeof refUserId === 'string' && refUserId) {
+                earnedByReferredUser.set(refUserId, (earnedByReferredUser.get(refUserId) || 0) + amount);
+            }
+        }
+
+        const mappedReferrals = (Array.isArray(referrals) ? referrals : []).map((r: any) => {
+            const meta = (r.profiles?.metadata as any) || {};
+            const photos = extractPhotosList(r.profiles, meta, r.avatar_url);
+            const onboardingCompleted = Boolean(meta.onboarding_completed === true && hasUploadedRealPhoto(photos));
+            const coinsEarned = earnedByReferredUser.get(r.id) || 0;
+            return {
+                id: r.id,
+                full_name: r.full_name,
+                created_at: r.created_at,
+                is_verified: Boolean(r.is_verified),
+                onboardingCompleted,
+                rewarded: coinsEarned > 0,
+                coinsEarned
+            };
+        });
+
+        const creditedReferrals = mappedReferrals.filter((r: any) => r.rewarded).length;
 
         trackFeatureActivity('referrals', { userId, req, action: 'view_referrals', throttleMs: 15 * 60_000 }).catch(() => {});
         res.json({
             referralCode: user.referral_code,
             totalReferrals,
-            referrals
+            creditedReferrals,
+            pendingReferrals: Math.max(0, totalReferrals - creditedReferrals),
+            totalCoinsEarned,
+            dailyLimit: MAX_REFERRAL_REWARDS_PER_DAY,
+            referrals: mappedReferrals
         });
     } catch (e) {
         console.error("Referral Fetch Error", e);
@@ -1255,6 +1307,7 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                 full_name: true,
                 phone: true,
                 is_premium: true,
+                coins: true,
                 profiles: {
                     select: { metadata: true, raw_prompt: true, photos: true }
                 }
@@ -1569,7 +1622,7 @@ router.put('/me', authenticateToken, async (req: any, res) => {
             photo_privacy: photo_privacy || photoPrivacy || rawMetadata?.photo_privacy || (!isDraftSave && finalGender?.toLowerCase() === 'female' && !existingMeta?.photo_privacy && !existingMeta?.photoPrivacy ? 'blurred_until_accept' : undefined),
             managed_by: managed_by || managedBy || rawMetadata?.managed_by || undefined,
             onboarding_completed: resolvedOnboardingCompleted,
-            profile_completed_tracked: Boolean(existingMeta?.profile_completed_tracked || (finalAge && finalGender)),
+            profile_completed_tracked: Boolean(existingMeta?.profile_completed_tracked || (!isDraftSave && finalAge && finalGender)),
             age: finalAge || undefined,
             gender: finalGender || undefined,
             last_seen_at: new Date().toISOString(),
@@ -1605,7 +1658,13 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                         district: inputDistrict,
                         state: inputState,
                         ...(isFemaleUser
-                            ? { free_direct_messages: 999999, is_premium: true }
+                            ? {
+                                free_direct_messages: 999999,
+                                is_premium: true,
+                                ...(!isOnboardingAlreadyComplete && existingNormalizedGender !== 'Female'
+                                    ? { coins: Math.max(existingUser?.coins || 0, 100) }
+                                    : {})
+                            }
                             : (!isOnboardingAlreadyComplete && existingNormalizedGender === 'Female'
                                 ? { free_direct_messages: 3, is_premium: false }
                                 : {})
@@ -1629,151 +1688,26 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                     }
                 });
 
-                // --- PHOTO UPLOAD BONUS (50 COINS) ---
-                if (finalPhotos && finalPhotos.length > 0) {
-                    try {
-                        const existingPhotoBonus = await tx.transactions.findFirst({
-                            where: {
-                                user_id: userId,
-                                type: 'REWARD',
-                                description: 'Bonus for uploading profile photo'
-                            }
-                        });
-
-                        if (!existingPhotoBonus) {
-                            console.log(`🎉 Awarding 50 Photo Bonus Coins to User ${userId}`);
-                            await tx.users.update({
-                                where: { id: userId },
-                                data: { coins: { increment: 50 } }
-                            });
-                            await tx.transactions.create({
-                                data: {
-                                    user_id: userId,
-                                    amount: 50,
-                                    type: 'REWARD',
-                                    status: 'SUCCESS',
-                                    description: 'Bonus for uploading profile photo',
-                                    metadata: { reason: 'PHOTO_UPLOAD_BONUS' }
-                                }
-                            });
-                        }
-                    } catch (photoBonusErr: any) {
-                        console.error("Photo bonus processing error:", photoBonusErr.message);
-                    }
-                }
-
-                // --- WELCOME ONBOARDING BONUS ---
-                // Standard: 25 coins. Female VIP Queen: 100 coins.
-                try {
-                    const existingWelcomeBonus = await tx.transactions.findFirst({
-                        where: {
-                            user_id: userId,
-                            type: 'REWARD',
-                            OR: [
-                                { description: { contains: 'Welcome bonus' } },
-                                { description: { contains: 'Welcome Queen VIP bonus' } }
-                            ]
-                        }
-                    });
-
-                    if (!existingWelcomeBonus) {
-                        const bonusCoins = isFemaleUser ? 100 : 25;
-                        const bonusDesc = isFemaleUser ? 'Welcome Queen VIP bonus for completing onboarding' : 'Welcome bonus for completing onboarding';
-                        console.log(`🎉 Minting ${bonusCoins} Welcome Coins for User ${userId} (Female VIP: ${isFemaleUser})`);
-                        await tx.users.update({
-                            where: { id: userId },
-                            data: { coins: { increment: bonusCoins } }
-                        });
-                        await tx.transactions.create({
-                            data: {
-                                user_id: userId,
-                                amount: bonusCoins,
-                                type: 'REWARD',
-                                status: 'SUCCESS',
-                                description: bonusDesc,
-                                metadata: { reason: 'WELCOME_ONBOARDING_BONUS', isFemaleVIP: isFemaleUser }
-                            }
-                        });
-                    }
-                } catch (welcomeBonusErr: any) {
-                    console.error("Welcome bonus processing error:", welcomeBonusErr.message);
-                }
-
-                // --- PROFILE COMPLETION FUNNEL EVENT & REFERRAL BONUS DEFERMENT ---
-                if (finalAge && finalGender) {
-                    if (!existingMeta.profile_completed_tracked) {
-                        trackGrowthEvent('profile_completed', { userId, gender: finalGender }).catch(() => {});
-                    }
-                    const currentUser = await tx.users.findUnique({
-                        where: { id: userId },
-                        select: { referred_by: true, id: true }
-                    });
-
-                    if (currentUser && currentUser.referred_by) {
-                        // Check if they already got the bonus to prevent double-dipping on subsequent profile saves
-                        const existingBonus = await tx.transactions.findFirst({
-                            where: {
-                                user_id: currentUser.id,
-                                type: 'REFERRAL_BONUS'
-                            }
-                        });
-
-                        if (!existingBonus) {
-                            console.log(`🎉 Onboarding complete for User ${currentUser.id}. Minting Deferred Referral Coins...`);
-
-                            try {
-                                const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-                                const referrerRewardsToday = await tx.transactions.count({
-                                    where: {
-                                        user_id: currentUser.referred_by,
-                                        type: 'REFERRAL_REWARD',
-                                        created_at: { gte: dayAgo }
-                                    }
-                                });
-
-                                // Enforce max 10 paid referral rewards per 24h per referrer
-                                if (referrerRewardsToday < 10) {
-                                    // 1. Credit Referrer (+50 Coins)
-                                    await tx.users.update({
-                                        where: { id: currentUser.referred_by },
-                                        data: { coins: { increment: 50 } }
-                                    });
-                                    await tx.transactions.create({
-                                        data: {
-                                            user_id: currentUser.referred_by,
-                                            amount: 50,
-                                            type: 'REFERRAL_REWARD',
-                                            status: 'SUCCESS',
-                                            description: 'Referral Bonus',
-                                            metadata: { referredUser: currentUser.id }
-                                        }
-                                    });
-                                }
-
-                                // 2. Credit New User (+20 Coins)
-                                await tx.users.update({
-                                    where: { id: currentUser.id },
-                                    data: { coins: { increment: 20 } }
-                                });
-                                await tx.transactions.create({
-                                    data: {
-                                        user_id: currentUser.id,
-                                        amount: 20,
-                                        type: 'REFERRAL_BONUS',
-                                        status: 'SUCCESS',
-                                        description: 'Signup Bonus',
-                                        metadata: { referrer: currentUser.referred_by }
-                                    }
-                                });
-                            } catch (bonusErr: any) {
-                                console.warn('[profile] Referral bonus logic failed, but continuing save:', bonusErr?.message);
-                            }
-                        }
-                    }
-                }
-                // --- END REFERRAL LOGIC ---
-
             });
+
+            // Non-draft completion funnel + photo & deferred referral coin rewards run in isolated
+            // transactions outside the profile-save transaction so ledger issues never abort saves.
+            if (!isDraftSave) {
+                const effectivePhotosAfterSave = finalPhotos.length > 0 ? finalPhotos : existingPhotos;
+                const hasRealPhotoNow = hasUploadedRealPhoto(effectivePhotosAfterSave);
+
+                if (finalAge && finalGender && !existingMeta.profile_completed_tracked) {
+                    trackGrowthEvent('profile_completed', { userId, gender: finalGender }).catch(() => {});
+                }
+
+                if (hasRealPhotoNow) {
+                    await awardPhotoUploadBonus(prisma, userId);
+                }
+
+                if (finalAge && finalGender && hasRealPhotoNow) {
+                    await processDeferredReferralReward(prisma, userId);
+                }
+            }
 
             // Pre-compute Optimization: store pgvector OUTSIDE the main transaction!
             // This prevents a silent transaction abort if the AI vector dimension size mismatches Postgres.
@@ -2799,21 +2733,33 @@ router.post('/claim-completion', authenticateToken, async (req: any, res) => {
              return res.status(400).json({ error: "Profile is not fully complete to claim reward." });
         }
 
-        // Grant 50 coins & update metadata flag
+        // Grant 50 coins atomically & update metadata flag
         meta.profile_completed_reward = true;
 
-        await prisma.$transaction([
+        const [updatedWalletUser] = await prisma.$transaction([
             prisma.users.update({
                 where: { id: userId },
-                data: { coins: (user.coins || 0) + 50 }
+                data: { coins: { increment: 50 } },
+                select: { coins: true }
             }),
             prisma.profiles.update({
                 where: { user_id: userId },
                 data: { metadata: meta }
+            }),
+            prisma.transactions.create({
+                data: {
+                    user_id: userId,
+                    amount: 50,
+                    type: 'REWARD',
+                    currency: 'COINS',
+                    status: 'SUCCESS',
+                    description: 'Profile 100% completion bonus',
+                    metadata: { reason: 'PROFILE_COMPLETION_100' }
+                }
             })
         ]);
 
-        res.json({ success: true, coins: (user.coins || 0) + 50, message: "50 coins claimed successfully!" });
+        res.json({ success: true, coins: updatedWalletUser.coins || 50, message: "50 coins claimed successfully!" });
     } catch (e) {
         console.error("Claim Completion Error", e);
         res.status(500).json({ error: "Failed to claim reward" });

@@ -117,6 +117,31 @@ export class NotificationService {
         }
     }
 
+    /**
+     * Remove invalid or unregistered FCM tokens returned by a multicast batch response.
+     */
+    private async cleanupStaleFcmTokens(tokens: unknown[], batchResp: any): Promise<void> {
+        if (!batchResp?.failureCount || batchResp.failureCount <= 0) return;
+
+        const staleTokens: string[] = [];
+        batchResp.responses?.forEach((resp: any, idx: number) => {
+            const code = resp?.error?.code;
+            if (!resp?.success && (
+                code === 'messaging/registration-token-not-registered' ||
+                code === 'messaging/invalid-registration-token'
+            )) {
+                staleTokens.push(tokens[idx] as string);
+            }
+        });
+
+        if (staleTokens.length > 0) {
+            const { prisma } = require('../prisma');
+            await prisma.device_tokens.deleteMany({
+                where: { token: { in: staleTokens } }
+            }).catch(() => {});
+        }
+    }
+
     public async sendToUser(userId: string, title: string, body: string, data?: any) {
         const { prisma } = require('../prisma');
 
@@ -269,7 +294,6 @@ export class NotificationService {
                 const mappedData = data ? Object.keys(data).reduce((acc, k) => ({ ...acc, [k]: String(data[k]) }), {}) : {};
 
                 if (androidTokens.length > 0) {
-                    androidDispatched = true;
                     const androidMessage: any = {
                         tokens: androidTokens,
                         data: {
@@ -297,35 +321,15 @@ export class NotificationService {
                     };
 
                     const androidBatchResp = await admin.messaging().sendEachForMulticast(androidMessage);
-                    console.log(`FCM Android (Data-Only Native Actions): ${androidBatchResp.successCount} sent, ${androidBatchResp.failureCount} failed`);
-
-                    if (androidBatchResp.failureCount > 0) {
-                        const staleTokens: string[] = [];
-                        androidBatchResp.responses.forEach((resp: any, idx: number) => {
-                            if (!resp.success && resp.error) {
-                                const code = resp.error.code;
-                                if (code === 'messaging/registration-token-not-registered' || 
-                                    code === 'messaging/invalid-registration-token') {
-                                    staleTokens.push(androidTokens[idx] as string);
-                                }
-                            }
-                        });
-                        if (staleTokens.length > 0) {
-                            await prisma.device_tokens.deleteMany({
-                                where: { token: { in: staleTokens } }
-                            }).catch(() => {});
-                        }
+                    console.log(`FCM Android (Data-Only Native Actions): ${androidBatchResp?.successCount || 0} sent, ${androidBatchResp?.failureCount || 0} failed`);
+                    if ((androidBatchResp?.successCount || 0) > 0) {
+                        androidDispatched = true;
                     }
+                    await this.cleanupStaleFcmTokens(androidTokens, androidBatchResp);
                 }
 
-                // B. iOS & Legacy Web FCM Fallback:
-                // Only send to legacy web tokens if WebPush VAPID was NOT already dispatched
-                const eligibleOtherTokens = Array.from(new Set([
-                    ...iosTokens,
-                    ...(!webPushDispatched ? legacyWebTokens : [])
-                ]));
-
-                if (eligibleOtherTokens.length > 0) {
+                // B. iOS FCM Delivery (APNs notification + alert)
+                if (iosTokens.length > 0) {
                     const apnsPayload: any = {
                         payload: {
                             aps: {
@@ -334,23 +338,6 @@ export class NotificationService {
                             }
                         }
                     };
-                    const webpushPayload: any = {
-                        headers: {
-                            Urgency: 'high',
-                            TTL: '86400'
-                        },
-                        notification: {
-                            title: String(title),
-                            body: String(body),
-                            icon: senderPhoto ? String(senderPhoto) : '/icon.png',
-                            image: bannerUrl ? String(bannerUrl) : undefined,
-                            actions: notificationActions
-                        },
-                        fcmOptions: {
-                            link: targetUrl
-                        }
-                    };
-
                     if (bannerUrl) {
                         apnsPayload.payload.aps['mutable-content'] = 1;
                         apnsPayload.fcmOptions = { imageUrl: String(bannerUrl) };
@@ -359,8 +346,8 @@ export class NotificationService {
                         apnsPayload.fcmOptions = { imageUrl: String(senderPhoto) };
                     }
 
-                    const otherMessage: any = {
-                        tokens: eligibleOtherTokens,
+                    const iosMessage: any = {
+                        tokens: iosTokens,
                         notification: {
                             title: String(title),
                             body: String(body),
@@ -369,40 +356,57 @@ export class NotificationService {
                         data: {
                             title: String(title),
                             body: String(body),
-                            senderName: String(data?.senderName || title),
+                            senderId: String(senderId || data?.senderId || ''),
+                            connId: String(senderId || data?.connId || ''),
+                            senderName: String(cleanSenderName || data?.senderName || title),
                             senderPhoto: senderPhoto ? String(senderPhoto) : defaultAppLogo,
                             bannerUrl: bannerUrl ? String(bannerUrl) : '',
                             url: targetUrl,
                             ...mappedData
                         },
-                        apns: apnsPayload,
-                        webpush: webpushPayload
+                        apns: apnsPayload
                     };
 
-                    const otherBatchResp = await admin.messaging().sendEachForMulticast(otherMessage);
-                    console.log(`FCM iOS/Web: ${otherBatchResp.successCount} sent, ${otherBatchResp.failureCount} failed`);
+                    const iosBatchResp = await admin.messaging().sendEachForMulticast(iosMessage);
+                    console.log(`FCM iOS: ${iosBatchResp?.successCount || 0} sent, ${iosBatchResp?.failureCount || 0} failed`);
+                    await this.cleanupStaleFcmTokens(iosTokens, iosBatchResp);
+                }
 
-                    if (otherBatchResp.successCount > 0 && legacyWebTokens.length > 0) {
+                // C. Legacy Web FCM Fallback (Data-Only so firebase-messaging-sw.js renders custom Reply/Like actions)
+                if (!webPushDispatched && legacyWebTokens.length > 0) {
+                    const legacyWebMessage: any = {
+                        tokens: legacyWebTokens,
+                        data: {
+                            title: String(title),
+                            body: String(body),
+                            type: String(data?.type || 'message'),
+                            senderId: String(senderId || data?.senderId || ''),
+                            connId: String(senderId || data?.connId || ''),
+                            senderName: String(cleanSenderName || data?.senderName || title),
+                            senderPhoto: senderPhoto ? String(senderPhoto) : defaultAppLogo,
+                            bannerUrl: bannerUrl ? String(bannerUrl) : '',
+                            messageId: String(data?.messageId || ''),
+                            url: targetUrl,
+                            actions: JSON.stringify(notificationActions || []),
+                            ...mappedData
+                        },
+                        webpush: {
+                            headers: {
+                                Urgency: 'high',
+                                TTL: '86400'
+                            },
+                            fcmOptions: {
+                                link: targetUrl
+                            }
+                        }
+                    };
+
+                    const legacyWebResp = await admin.messaging().sendEachForMulticast(legacyWebMessage);
+                    console.log(`FCM Legacy Web (Data-Only): ${legacyWebResp?.successCount || 0} sent, ${legacyWebResp?.failureCount || 0} failed`);
+                    if ((legacyWebResp?.successCount || 0) > 0) {
                         webPushDispatched = true;
                     }
-
-                    if (otherBatchResp.failureCount > 0) {
-                        const staleTokens: string[] = [];
-                        otherBatchResp.responses.forEach((resp: any, idx: number) => {
-                            if (!resp.success && resp.error) {
-                                const code = resp.error.code;
-                                if (code === 'messaging/registration-token-not-registered' || 
-                                    code === 'messaging/invalid-registration-token') {
-                                    staleTokens.push(eligibleOtherTokens[idx] as string);
-                                }
-                            }
-                        });
-                        if (staleTokens.length > 0) {
-                            await prisma.device_tokens.deleteMany({
-                                where: { token: { in: staleTokens } }
-                            }).catch(() => {});
-                        }
-                    }
+                    await this.cleanupStaleFcmTokens(legacyWebTokens, legacyWebResp);
                 }
             } catch (fcmErr) {
                 console.error("FCM Multicast Error:", fcmErr);
@@ -418,7 +422,7 @@ export class NotificationService {
         if (oneSignal.isReady()) {
             const hasExplicitOneSignal = onesignalRecords.length > 0;
             const alreadyDispatched = androidDispatched || webPushDispatched;
-            if (!alreadyDispatched && (hasExplicitOneSignal || onesignalRecords.length > 0)) {
+            if (!alreadyDispatched && hasExplicitOneSignal) {
                 oneSignal.sendToUser(userId, title, body, {
                     ...data,
                     title: String(title),

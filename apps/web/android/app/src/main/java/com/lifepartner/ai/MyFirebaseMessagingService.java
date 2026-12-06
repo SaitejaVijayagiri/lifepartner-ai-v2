@@ -435,9 +435,9 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
             builder.setGroup(groupKey);
             builder.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY);
 
-            // WhatsApp-style conversation message history per partner
+            // WhatsApp-style conversation message history per partner (normalized lowercase key matches clear)
             SharedPreferences prefs = getSharedPreferences("LifePartnerPrefs", MODE_PRIVATE);
-            String historyKey = "chat_msg_history_" + connId;
+            String historyKey = "chat_msg_history_" + connId.trim().toLowerCase();
             String rawHistory = prefs.getString(historyKey, "");
 
             long now = System.currentTimeMillis();
@@ -618,8 +618,8 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
             }
         }
 
-        // 3. Setup "Quick Reply" Action if this is a chat message (connId exists)
-        if (connId != null && !connId.isEmpty() && !"incoming_call".equals(type) && !"request".equals(type) && !"witty_reengagement".equals(type)) {
+        // 3. Setup "Quick Reply" Action if this is a chat message (connId exists, non-match/call/request)
+        if (connId != null && !connId.isEmpty() && !"incoming_call".equals(type) && !"request".equals(type) && !"witty_reengagement".equals(type) && !"match".equals(type)) {
             RemoteInput remoteInput = new RemoteInput.Builder("key_text_reply")
                     .setLabel("Type your reply...")
                     .build();
@@ -648,8 +648,8 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
             builder.addAction(action);
         }
 
-        // 3. Setup "Like" Action if messageId exists
-        if (messageId != null && !messageId.isEmpty()) {
+        // 3. Setup "Like" Action if messageId exists on chat notifications
+        if (messageId != null && !messageId.isEmpty() && !"match".equals(type)) {
             Intent likeIntent = new Intent(this, NotificationLikeReceiver.class);
             likeIntent.setAction("com.lifepartner.ai.ACTION_LIKE");
             likeIntent.putExtra("messageId", messageId);
@@ -680,6 +680,10 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
             String groupKey = "chat_" + connId.trim().toLowerCase();
             NotificationCompat.Builder summaryBuilder = new NotificationCompat.Builder(this, "lifepartner_chat")
                     .setSmallIcon(R.drawable.ic_stat_notification)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setContentIntent(pendingIntent)
+                    .setStyle(new NotificationCompat.InboxStyle().setSummaryText(title))
                     .setGroup(groupKey)
                     .setGroupSummary(true)
                     .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)

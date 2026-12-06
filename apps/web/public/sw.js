@@ -1,5 +1,134 @@
 // LifePartner AI Service Worker (W3C Web Push & Notification Actions)
 
+const CHAT_SYNC_CHANNEL = 'lp_chat_sync';
+
+function getApiUrl() {
+    const origin = self.location.origin;
+    if (origin.includes('localhost') || origin.includes('127.0.0.1')) return 'http://localhost:4000';
+    if (origin.includes('10.0.2.2')) return 'http://10.0.2.2:4000';
+    return 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+}
+
+async function getCachedAuthToken() {
+    try {
+        const cache = await caches.open('auth-token');
+        const res = await cache.match('/token');
+        return res ? await res.text() : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+async function isPartnerActiveInFocusedWindow(incomingSender, clientList) {
+    if (!incomingSender) return false;
+    const cleanIncoming = String(incomingSender).trim().toLowerCase();
+
+    const matchedByUrl = clientList.some(client =>
+        client.focused && (
+            client.url.toLowerCase().includes(`/chat/${cleanIncoming}`) ||
+            client.url.toLowerCase().includes(`chatid=${cleanIncoming}`)
+        )
+    );
+    if (matchedByUrl) return true;
+
+    const hasFocusedClient = clientList.some(client => client.focused);
+    if (!hasFocusedClient) return false;
+
+    try {
+        const cache = await caches.open('auth-token');
+        const res = await cache.match('/active-chat');
+        if (!res) return false;
+        const activeInfo = await res.json();
+        const partnerId = activeInfo?.partnerId ? String(activeInfo.partnerId).trim().toLowerCase() : '';
+        const ageMs = Date.now() - Number(activeInfo?.timestamp || 0);
+        return Boolean(partnerId && partnerId === cleanIncoming && ageMs >= 0 && ageMs < 2 * 60 * 60 * 1000);
+    } catch (_) {
+        return false;
+    }
+}
+
+async function broadcastChatSync(payload) {
+    try {
+        if (typeof BroadcastChannel !== 'undefined') {
+            const channel = new BroadcastChannel(CHAT_SYNC_CHANNEL);
+            channel.postMessage(payload);
+            channel.close();
+        }
+    } catch (_) {}
+
+    try {
+        const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of clientList) {
+            client.postMessage(payload);
+        }
+        return clientList;
+    } catch (_) {
+        return [];
+    }
+}
+
+async function showAutoClosingNotification(title, options, autoCloseMs = 1800) {
+    await self.registration.showNotification(title, options);
+    if (!options.tag || autoCloseMs <= 0) return;
+    await new Promise(resolve => setTimeout(resolve, autoCloseMs));
+    try {
+        const shown = await self.registration.getNotifications({ tag: options.tag });
+        shown.forEach(n => n.close());
+    } catch (_) {}
+}
+
+async function trackNotificationClick(notificationId, action) {
+    if (!notificationId) return;
+    try {
+        await fetch(`${getApiUrl()}/notifications/${notificationId}/click`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: action || 'notification_body' })
+        });
+    } catch (_) {}
+}
+
+async function openOrFocusChatOrUrl(targetUrl, meta) {
+    const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const targetPartnerId = meta?.partnerId ? String(meta.partnerId).trim() : '';
+
+    for (const client of windowClients) {
+        if (targetPartnerId && client.url.includes(`/chat/${targetPartnerId}`)) {
+            if ('focus' in client) return client.focus();
+        }
+    }
+
+    for (const client of windowClients) {
+        if (client.url.includes('/dashboard') && targetPartnerId && !meta?.forceNavigate) {
+            client.postMessage({
+                type: 'OPEN_CHAT_FROM_PUSH',
+                partnerId: targetPartnerId,
+                partnerName: meta?.partnerName || '',
+                partnerPhoto: meta?.partnerPhoto || '',
+                targetUrl
+            });
+            if ('focus' in client) return client.focus();
+        }
+    }
+
+    for (const client of windowClients) {
+        if (client.url.includes('/dashboard') || client.url.includes('/chat')) {
+            if ('navigate' in client) await client.navigate(targetUrl);
+            if ('focus' in client) return client.focus();
+        }
+    }
+
+    if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+    }
+}
+
+async function queueOfflineAction(prefix, item) {
+    const cache = await caches.open('offline-actions');
+    const key = `/${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    await cache.put(key, new Response(JSON.stringify(item)));
+}
+
 self.addEventListener('push', function (event) {
     if (!event.data) return;
 
@@ -49,6 +178,8 @@ self.addEventListener('push', function (event) {
                 { action: 'answer_call', title: 'Answer 📞' },
                 { action: 'decline_call', title: 'Decline ❌' }
             ];
+            options.requireInteraction = true;
+            options.vibrate = [500, 200, 500, 200, 500];
         } else if (data.type === 'match') {
             options.actions = [
                 { action: 'open_chat', title: 'Chat Now 💬' }
@@ -67,40 +198,30 @@ self.addEventListener('push', function (event) {
             ];
         }
 
-        const pushPromise = self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
+        const pushPromise = self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async clientList => {
             const incomingSender = data.senderId || data.connId || data.from || data.fromUserId;
-            
-            // Only suppress system push notification if the user is actively viewing this sender's chat in a focused window
-            if (incomingSender) {
-                const isActivelyChatting = clientList.some(client => 
-                    client.focused && (
-                        client.url.includes(`/chat/${incomingSender}`) || 
-                        client.url.includes(`chatId=${incomingSender}`)
-                    )
-                );
-                if (isActivelyChatting) {
-                    console.log('[SW] User is actively chatting with this sender in focused window. Suppressing push notification.');
-                    return;
-                }
+
+            if (incomingSender && await isPartnerActiveInFocusedWindow(incomingSender, clientList)) {
+                console.log('[SW] User is actively chatting with this sender in focused window. Suppressing push notification.');
+                return;
             }
 
             // WhatsApp-style notification stacking for chat messages
-            const tag = incomingSender ? `chat_${incomingSender}` : (data.notificationId || 'lifepartner_alert');
+            const tag = incomingSender ? `chat_${String(incomingSender).toLowerCase()}` : (data.notificationId || 'lifepartner_alert');
             options.tag = tag;
 
-            return self.registration.getNotifications({ tag }).then(existingNotifications => {
-                let finalTitle = title;
-                let finalBody = options.body;
-                if (existingNotifications && existingNotifications.length > 0 && incomingSender) {
-                    const existing = existingNotifications[0];
-                    const existingList = (existing.data && existing.data.stacked) || [existing.body];
-                    const updatedList = [...existingList, options.body].slice(-4);
-                    finalTitle = `${title} (${updatedList.length} messages)`;
-                    finalBody = updatedList.join('\n');
-                    options.data = { ...options.data, stacked: updatedList };
-                }
-                return self.registration.showNotification(finalTitle, { ...options, body: finalBody });
-            });
+            const existingNotifications = await self.registration.getNotifications({ tag });
+            let finalTitle = title;
+            let finalBody = options.body;
+            if (existingNotifications && existingNotifications.length > 0 && incomingSender) {
+                const existing = existingNotifications[0];
+                const existingList = (existing.data && existing.data.stacked) || [existing.body];
+                const updatedList = [...existingList, options.body].slice(-4);
+                finalTitle = `${title} (${updatedList.length} messages)`;
+                finalBody = updatedList.join('\n');
+                options.data = { ...options.data, stacked: updatedList };
+            }
+            return self.registration.showNotification(finalTitle, { ...options, body: finalBody });
         });
 
         event.waitUntil(pushPromise);
@@ -115,79 +236,99 @@ self.addEventListener('notificationclick', function (event) {
     const payloadData = event.notification.data || {};
     const action = event.action;
     const senderId = payloadData.senderId || payloadData.connId || payloadData.from || payloadData.fromUserId;
+    const senderName = payloadData.senderName || payloadData.callerName || '';
+    const senderPhoto = payloadData.senderPhoto || payloadData.callerPhoto || '';
     const messageId = payloadData.messageId;
     const interactionId = payloadData.interactionId;
-    const origin = self.location.origin;
-    const API_URL = (origin.includes('localhost') || origin.includes('127.0.0.1'))
-        ? 'http://localhost:4000'
-        : (origin.includes('10.0.2.2') ? 'http://10.0.2.2:4000' : 'https://lifepartner-backend-295663053086.asia-south1.run.app');
+    const API_URL = getApiUrl();
+
+    if (payloadData.notificationId) {
+        event.waitUntil(trackNotificationClick(payloadData.notificationId, action));
+    }
 
     // 1. Inline quick reply action
     if (action === 'reply_to_message') {
         const replyText = event.reply;
-        if (!replyText) {
-            // Browser does not support inline reply input or user tapped reply without typing:
-            // Fall back to opening the chat window directly
-            const pName = payloadData.senderName || payloadData.callerName || '';
-            const pPhoto = payloadData.senderPhoto || payloadData.callerPhoto || '';
-            const targetUrl = senderId ? `/dashboard?tab=connections&chatId=${senderId}&name=${encodeURIComponent(pName)}&photo=${encodeURIComponent(pPhoto)}` : '/dashboard';
-            event.waitUntil(
-                clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-                    for (let i = 0; i < windowClients.length; i++) {
-                        const client = windowClients[i];
-                        if (client.url.includes('/dashboard') || client.url.includes('/chat')) {
-                            if ('navigate' in client) client.navigate(targetUrl);
-                            if ('focus' in client) return client.focus();
-                        }
-                    }
-                    if (clients.openWindow) return clients.openWindow(targetUrl);
-                })
-            );
+        if (!replyText || !replyText.trim()) {
+            const targetUrl = senderId ? `/dashboard?tab=connections&chatId=${senderId}&name=${encodeURIComponent(senderName)}&photo=${encodeURIComponent(senderPhoto)}` : '/dashboard';
+            event.waitUntil(openOrFocusChatOrUrl(targetUrl, { partnerId: senderId, partnerName: senderName, partnerPhoto: senderPhoto }));
             return;
         }
 
         if (!senderId) return;
+        const cleanReply = replyText.trim();
 
-        event.waitUntil(
-            caches.open('auth-token')
-                .then(cache => cache.match('/token'))
-                .then(res => res ? res.text() : null)
-                .then(token => {
-                    const headers = { 'Content-Type': 'application/json' };
-                    if (token) headers['Authorization'] = `Bearer ${token}`;
+        event.waitUntil((async () => {
+            const token = await getCachedAuthToken();
+            if (!token) {
+                await self.registration.showNotification('Sign in required', {
+                    body: 'Tap to sign in and send your reply',
+                    icon: '/icon.png',
+                    tag: 'reply_auth_error',
+                    data: { url: '/login' }
+                });
+                return;
+            }
 
-                    return fetch(`${API_URL}/messages/${senderId}/send`, {
-                        method: 'POST',
-                        headers,
-                        body: JSON.stringify({ text: replyText })
-                    });
-                })
-                .then(response => {
-                    if (!response || !response.ok) {
-                        throw new Error(`Failed to send reply HTTP status: ${response ? response.status : 'offline'}`);
-                    }
-                    return self.registration.showNotification('LifePartner AI', {
-                        body: `Reply sent: "${replyText}"`,
+            try {
+                const headers = {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                };
+                const response = await fetch(`${API_URL}/messages/${senderId}/send`, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({ text: cleanReply })
+                });
+
+                if (response.status === 401 || response.status === 403) {
+                    await self.registration.showNotification('Session expired', {
+                        body: 'Please sign in again to send messages',
                         icon: '/icon.png',
+                        tag: 'reply_auth_error',
+                        data: { url: '/login' }
+                    });
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error(`Failed to send reply HTTP status: ${response.status}`);
+                }
+
+                const result = await response.json().catch(() => null);
+                // Mark incoming messages read so partner sees blue ticks and unread count drops to zero
+                await fetch(`${API_URL}/messages/${senderId}/read`, { method: 'POST', headers }).catch(() => {});
+
+                const clientsList = await broadcastChatSync({
+                    type: 'SW_REPLY_SENT',
+                    connId: senderId,
+                    partnerId: senderId,
+                    text: cleanReply,
+                    message: result?.message || null,
+                    timestamp: Date.now()
+                });
+
+                const hasVisibleTab = clientsList.some(c => c.visibilityState === 'visible');
+                if (!hasVisibleTab) {
+                    const label = senderName ? `Replied to ${senderName}` : 'Reply delivered';
+                    await showAutoClosingNotification(label, {
+                        body: cleanReply,
+                        icon: senderPhoto || '/icon.png',
                         silent: true,
-                        tag: 'reply_status',
-                        renotify: false
-                    });
-                })
-                .catch(err => {
-                    console.error('Failed to send reply from SW (offline), queueing:', err);
-                    return caches.open('offline-actions').then(cache => {
-                        const item = { type: 'reply', connId: senderId, text: replyText, timestamp: Date.now() };
-                        return cache.put('/reply_' + Date.now(), new Response(JSON.stringify(item)));
-                    }).then(() => {
-                        return self.registration.showNotification('LifePartner AI', {
-                            body: `Reply queued: "${replyText}" (will send when online)`,
-                            icon: '/icon.png',
-                            silent: true
-                        });
-                    });
-                })
-        );
+                        tag: `reply_status_${senderId}`
+                    }, 1800);
+                }
+            } catch (err) {
+                console.error('Failed to send reply from SW (offline), queueing:', err);
+                await queueOfflineAction('reply', { type: 'reply', connId: senderId, text: cleanReply, timestamp: Date.now() });
+                await showAutoClosingNotification('LifePartner AI', {
+                    body: `Reply queued: "${cleanReply}" (will send when online)`,
+                    icon: '/icon.png',
+                    silent: true,
+                    tag: `reply_queued_${senderId}`
+                }, 2500);
+            }
+        })());
         return;
     }
 
@@ -195,43 +336,59 @@ self.addEventListener('notificationclick', function (event) {
     if (action === 'like_message') {
         if (!messageId) return;
 
-        event.waitUntil(
-            caches.open('auth-token')
-                .then(cache => cache.match('/token'))
-                .then(res => res ? res.text() : null)
-                .then(token => {
-                    const headers = { 'Content-Type': 'application/json' };
-                    if (token) headers['Authorization'] = `Bearer ${token}`;
+        event.waitUntil((async () => {
+            const token = await getCachedAuthToken();
+            if (!token) {
+                await self.registration.showNotification('Sign in required', {
+                    body: 'Tap to sign in and react to messages',
+                    icon: '/icon.png',
+                    tag: 'reply_auth_error',
+                    data: { url: '/login' }
+                });
+                return;
+            }
 
-                    return fetch(`${API_URL}/messages/${messageId}/like`, {
-                        method: 'POST',
-                        headers
-                    });
-                })
-                .then(response => {
-                    if (!response || !response.ok) {
-                        throw new Error(`Failed to like message HTTP status: ${response ? response.status : 'offline'}`);
-                    }
-                    return self.registration.showNotification('LifePartner AI', {
-                        body: 'Message liked! ❤️',
-                        icon: '/icon.png',
-                        silent: true
-                    });
-                })
-                .catch(err => {
-                    console.error('Failed to like message from SW (offline), queueing:', err);
-                    return caches.open('offline-actions').then(cache => {
-                        const item = { type: 'like', messageId, timestamp: Date.now() };
-                        return cache.put('/like_' + Date.now(), new Response(JSON.stringify(item)));
-                    }).then(() => {
-                        return self.registration.showNotification('LifePartner AI', {
-                            body: 'Message liked! ❤️ (will sync when online)',
-                            icon: '/icon.png',
-                            silent: true
-                        });
-                    });
-                })
-        );
+            try {
+                const headers = {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                };
+                const response = await fetch(`${API_URL}/messages/${messageId}/like`, {
+                    method: 'POST',
+                    headers
+                });
+
+                if (response.status === 401 || response.status === 403) {
+                    return;
+                }
+                if (!response.ok) {
+                    throw new Error(`Failed to like message HTTP status: ${response.status}`);
+                }
+
+                await broadcastChatSync({
+                    type: 'SW_LIKE_SENT',
+                    connId: senderId || null,
+                    messageId,
+                    timestamp: Date.now()
+                });
+
+                await showAutoClosingNotification('LifePartner AI', {
+                    body: 'Message liked! ❤️',
+                    icon: senderPhoto || '/icon.png',
+                    silent: true,
+                    tag: `like_status_${messageId}`
+                }, 1500);
+            } catch (err) {
+                console.error('Failed to like message from SW (offline), queueing:', err);
+                await queueOfflineAction('like', { type: 'like', messageId, timestamp: Date.now() });
+                await showAutoClosingNotification('LifePartner AI', {
+                    body: 'Message liked! ❤️ (will sync when online)',
+                    icon: '/icon.png',
+                    silent: true,
+                    tag: `like_queued_${messageId}`
+                }, 2200);
+            }
+        })());
         return;
     }
 
@@ -241,9 +398,7 @@ self.addEventListener('notificationclick', function (event) {
         if (!interactionId) return;
 
         event.waitUntil(
-            caches.open('auth-token')
-                .then(cache => cache.match('/token'))
-                .then(res => res ? res.text() : null)
+            getCachedAuthToken()
                 .then(token => {
                     const headers = { 'Content-Type': 'application/json' };
                     if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -261,10 +416,7 @@ self.addEventListener('notificationclick', function (event) {
                 })
                 .catch(err => {
                     console.error('Failed to process request action (offline), queueing:', err);
-                    return caches.open('offline-actions').then(cache => {
-                        const item = { type: 'request', interactionId, action: actionType, timestamp: Date.now() };
-                        return cache.put('/req_' + Date.now(), new Response(JSON.stringify(item)));
-                    }).then(() => {
+                    return queueOfflineAction('req', { type: 'request', interactionId, action: actionType, timestamp: Date.now() }).then(() => {
                         return self.registration.showNotification('Match Request Update', {
                             body: actionType === 'accept' ? 'Request accepted (will sync when online) ✅' : 'Request declined (will sync when online) ❌',
                             icon: '/icon.png'
@@ -286,23 +438,12 @@ self.addEventListener('notificationclick', function (event) {
         const callerName = payloadData.callerName || payloadData.senderName || 'Partner';
         const callerPhoto = payloadData.callerPhoto || payloadData.senderPhoto || '';
         const callType = payloadData.callType || 'video';
-        
+
         const targetUrl = callerId
             ? `/chat/${callerId}?action=answer_call&callType=${callType}&callerName=${encodeURIComponent(callerName)}&callerPhoto=${encodeURIComponent(callerPhoto)}`
             : '/dashboard?tab=connections';
 
-        event.waitUntil(
-            clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-                for (let i = 0; i < windowClients.length; i++) {
-                    const client = windowClients[i];
-                    if (client.url.includes('/chat') || client.url.includes('/dashboard')) {
-                        if ('navigate' in client) client.navigate(targetUrl);
-                        if ('focus' in client) return client.focus();
-                    }
-                }
-                if (clients.openWindow) return clients.openWindow(targetUrl);
-            })
-        );
+        event.waitUntil(openOrFocusChatOrUrl(targetUrl, { partnerId: callerId, forceNavigate: true }));
         return;
     }
 
@@ -311,27 +452,18 @@ self.addEventListener('notificationclick', function (event) {
         const targetPartnerId = payloadData.senderId || payloadData.connId || payloadData.fromUserId || payloadData.from;
         const targetUrl = payloadData.url || (targetPartnerId ? `/chat/${targetPartnerId}` : '/dashboard?tab=connections');
 
-        event.waitUntil(
-            clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-                for (let i = 0; i < windowClients.length; i++) {
-                    const client = windowClients[i];
-                    if (client.url.includes('/chat') || client.url.includes('/dashboard')) {
-                        if ('navigate' in client) client.navigate(targetUrl);
-                        if ('focus' in client) return client.focus();
-                    }
-                }
-                if (clients.openWindow) return clients.openWindow(targetUrl);
-            })
-        );
+        event.waitUntil(openOrFocusChatOrUrl(targetUrl, {
+            partnerId: targetPartnerId,
+            partnerName: senderName,
+            partnerPhoto: senderPhoto
+        }));
         return;
     }
 
     // 4. Default click: Open / focus target app window
     let targetUrl = payloadData.url || '/dashboard';
     if (!payloadData.url && senderId) {
-        const pName = payloadData.senderName || payloadData.callerName || '';
-        const pPhoto = payloadData.senderPhoto || payloadData.callerPhoto || '';
-        targetUrl = `/chat/${senderId}?partnerName=${encodeURIComponent(pName)}&partnerPhoto=${encodeURIComponent(pPhoto)}&name=${encodeURIComponent(pName)}&photo=${encodeURIComponent(pPhoto)}`;
+        targetUrl = `/chat/${senderId}?partnerName=${encodeURIComponent(senderName)}&partnerPhoto=${encodeURIComponent(senderPhoto)}&name=${encodeURIComponent(senderName)}&photo=${encodeURIComponent(senderPhoto)}`;
     } else if (!payloadData.url && (payloadData.type === 'like' || payloadData.type === 'view') && (payloadData.fromUserId || payloadData.from)) {
         const id = payloadData.fromUserId || payloadData.from;
         targetUrl = `/dashboard?tab=matches&viewProfile=${id}`;
@@ -340,20 +472,11 @@ self.addEventListener('notificationclick', function (event) {
         targetUrl = `/dashboard?tab=requests&viewProfile=${id}`;
     }
 
-    event.waitUntil(
-        clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-            for (let i = 0; i < windowClients.length; i++) {
-                const client = windowClients[i];
-                if (client.url.includes('/dashboard') || client.url.includes('/chat')) {
-                    if ('navigate' in client) client.navigate(targetUrl);
-                    if ('focus' in client) return client.focus();
-                }
-            }
-            if (clients.openWindow) {
-                return clients.openWindow(targetUrl);
-            }
-        })
-    );
+    event.waitUntil(openOrFocusChatOrUrl(targetUrl, senderId ? {
+        partnerId: senderId,
+        partnerName: senderName,
+        partnerPhoto: senderPhoto
+    } : null));
 });
 
 // 5. Offline Queue Synchronization (Background Sync & Active Wakeup)
@@ -364,13 +487,14 @@ async function flushOfflineActions() {
         const keys = await cache.keys();
         if (!keys || keys.length === 0) return;
 
-        const tokenRes = await caches.open('auth-token').then(c => c.match('/token')).catch(() => null);
-        const token = tokenRes ? await tokenRes.text() : null;
-        const headers = { 'Content-Type': 'application/json' };
-        if (token) headers['Authorization'] = `Bearer ${token}`;
+        const token = await getCachedAuthToken();
+        if (!token) return;
 
-        const origin = self.location.origin;
-        const API_URL = origin.includes('localhost') ? 'http://localhost:4000' : 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+        const headers = {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        };
+        const API_URL = getApiUrl();
 
         for (const req of keys) {
             try {
@@ -384,8 +508,19 @@ async function flushOfflineActions() {
                         headers,
                         body: JSON.stringify({ text: item.text })
                     });
+                    if (sendRes.status === 401 || sendRes.status === 403) break;
                     if (sendRes.ok) {
                         await cache.delete(req);
+                        const result = await sendRes.json().catch(() => null);
+                        await fetch(`${API_URL}/messages/${item.connId}/read`, { method: 'POST', headers }).catch(() => {});
+                        await broadcastChatSync({
+                            type: 'SW_REPLY_SENT',
+                            connId: item.connId,
+                            partnerId: item.connId,
+                            text: item.text,
+                            message: result?.message || null,
+                            timestamp: Date.now()
+                        });
                         console.log('[SW Sync] Queued reply delivered to:', item.connId);
                     }
                 } else if (item.type === 'like' && item.messageId) {
@@ -393,6 +528,7 @@ async function flushOfflineActions() {
                         method: 'POST',
                         headers
                     });
+                    if (likeRes.status === 401 || likeRes.status === 403) break;
                     if (likeRes.ok) {
                         await cache.delete(req);
                         console.log('[SW Sync] Queued like synced for message:', item.messageId);
@@ -402,6 +538,7 @@ async function flushOfflineActions() {
                         method: 'POST',
                         headers
                     });
+                    if (reqRes.status === 401 || reqRes.status === 403) break;
                     if (reqRes.ok) {
                         await cache.delete(req);
                         console.log('[SW Sync] Queued request synced for interaction:', item.interactionId);

@@ -46,6 +46,7 @@ import com.google.android.gms.ads.MobileAds;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 
+import java.lang.ref.WeakReference;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
@@ -60,8 +61,10 @@ public class MainActivity extends BridgeActivity {
 
     private PermissionRequest pendingWebPermissionRequest = null;
     private volatile String lastLoadedOrFailedUrl = "https://www.lifepartnerai.in?app=native";
+    private volatile String pendingDeepLinkPath = null;
     private boolean pushPermissionPromptedThisSession = false;
 
+    private static volatile WeakReference<MainActivity> currentInstanceRef = null;
     public static volatile String activeChatPartnerId = null;
     public static volatile boolean isAppInForeground = false;
     public static volatile boolean isLandscapeActive = false;
@@ -180,6 +183,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        currentInstanceRef = new WeakReference<>(this);
         isAppInForeground = true;
 
         // Native App Theme: Match status bar and navigation bar with app slate palette
@@ -378,26 +382,62 @@ public class MainActivity extends BridgeActivity {
             try {
                 if (getBridge() != null && getBridge().getWebView() != null) {
                     WebView webView = getBridge().getWebView();
-                    String quotedPath = org.json.JSONObject.quote(cleanPath);
-                    String script = "if (typeof window !== 'undefined') { " +
-                            "  if (window.location.pathname + window.location.search + window.location.hash !== " + quotedPath + ") { " +
-                            "    window.location.href = " + quotedPath + "; " +
-                            "  } else if (window.dispatchEvent) { " +
-                            "    window.dispatchEvent(new CustomEvent('changeTab', { detail: { tab: 'requests' } })); " +
-                            "  } " +
-                            "}";
-                    if (webView.getProgress() >= 90) {
-                        webView.evaluateJavascript(script, null);
-                    } else {
-                        webView.postDelayed(() -> {
-                            try {
-                                webView.evaluateJavascript(script, null);
-                            } catch (Exception ignored) {}
-                        }, 200);
+                    String currentUrl = webView.getUrl();
+                    boolean isPageReady = webView.getProgress() >= 90
+                            && currentUrl != null
+                            && !currentUrl.startsWith("about:")
+                            && !currentUrl.startsWith("data:");
+                    if (!isPageReady) {
+                        // Cold start: defer until BridgeWebViewClient.onPageFinished loads app host
+                        pendingDeepLinkPath = cleanPath;
+                        return;
                     }
+                    pendingDeepLinkPath = null;
+                    dispatchInWebView(webView, cleanPath);
+                } else {
+                    pendingDeepLinkPath = cleanPath;
                 }
             } catch (Exception e) {
                 Log.e(TAG, "Error handling deep link navigation: ", e);
+            }
+        });
+    }
+
+    private void dispatchInWebView(WebView webView, String cleanPath) {
+        String quotedPath = org.json.JSONObject.quote(cleanPath);
+        String script = "if (typeof window !== 'undefined') { " +
+                "  var current = window.location.pathname + window.location.search + window.location.hash; " +
+                "  if (current !== " + quotedPath + ") { " +
+                "    window.location.href = " + quotedPath + "; " +
+                "  } else if (window.dispatchEvent) { " +
+                "    var qIdx = " + quotedPath + ".indexOf('?'); " +
+                "    if (qIdx !== -1) { " +
+                "      var params = new URLSearchParams(" + quotedPath + ".slice(qIdx + 1)); " +
+                "      var tab = params.get('tab'); " +
+                "      if (tab) window.dispatchEvent(new CustomEvent('changeTab', { detail: { tab: tab } })); " +
+                "    } " +
+                "  } " +
+                "}";
+        webView.evaluateJavascript(script, null);
+    }
+
+    public static void notifyNativeReplySent(String connId, String replyText) {
+        if (connId == null || connId.trim().isEmpty()) return;
+        WeakReference<MainActivity> ref = currentInstanceRef;
+        MainActivity activity = ref != null ? ref.get() : null;
+        if (activity == null || activity.isFinishing()) return;
+
+        activity.runOnUiThread(() -> {
+            try {
+                if (activity.getBridge() == null || activity.getBridge().getWebView() == null) return;
+                String quotedConnId = org.json.JSONObject.quote(connId.trim());
+                String quotedText = org.json.JSONObject.quote(replyText != null ? replyText : "");
+                String script = "if (typeof window !== 'undefined' && window.dispatchEvent) { " +
+                        "window.dispatchEvent(new CustomEvent('lp_native_reply_sent', { detail: { connId: " + quotedConnId + ", partnerId: " + quotedConnId + ", text: " + quotedText + ", timestamp: " + System.currentTimeMillis() + " } })); " +
+                        "}";
+                activity.getBridge().getWebView().evaluateJavascript(script, null);
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to dispatch native reply sync to WebView: " + e.getMessage());
             }
         });
     }
@@ -434,6 +474,15 @@ public class MainActivity extends BridgeActivity {
             SharedPreferences prefs = getSharedPreferences("LifePartnerPrefs", MODE_PRIVATE);
             prefs.edit().putBoolean("is_foreground", false).apply();
         } catch (Exception e) {}
+    }
+
+    @Override
+    public void onDestroy() {
+        WeakReference<MainActivity> ref = currentInstanceRef;
+        if (ref != null && ref.get() == this) {
+            currentInstanceRef = null;
+        }
+        super.onDestroy();
     }
 
     private void registerNetworkMonitoring() {
@@ -966,6 +1015,21 @@ public class MainActivity extends BridgeActivity {
                                 String host = Uri.parse(url).getHost();
                                 if (isAllowedAppHost(host)) {
                                     lastLoadedOrFailedUrl = url;
+                                }
+                            } catch (Exception ignored) {}
+                        }
+                    }
+
+                    @Override
+                    public void onPageFinished(WebView view, String url) {
+                        super.onPageFinished(view, url);
+                        if (pendingDeepLinkPath != null && url != null && !url.startsWith("about:") && !url.startsWith("data:")) {
+                            try {
+                                String host = Uri.parse(url).getHost();
+                                if (isAllowedAppHost(host)) {
+                                    String target = pendingDeepLinkPath;
+                                    pendingDeepLinkPath = null;
+                                    dispatchInWebView(view, target);
                                 }
                             } catch (Exception ignored) {}
                         }

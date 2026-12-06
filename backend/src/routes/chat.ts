@@ -17,6 +17,34 @@ const memoryUpload = multer({
 
 const router = express.Router();
 
+/**
+ * Strip internal disappearance and legacy reply-tag prefixes from stored message content.
+ */
+function stripInternalMessagePrefix(rawContent: string | null | undefined): {
+    text: string;
+    replyToId: string | null;
+    isDisappearing: boolean;
+} {
+    let text = rawContent || "";
+    const isDisappearing = Boolean(text.startsWith('[INCOGNITO]') || text.startsWith('[DISAPPEARING]'));
+    if (text.startsWith('[INCOGNITO]')) {
+        text = text.substring('[INCOGNITO]'.length);
+    } else if (text.startsWith('[DISAPPEARING]')) {
+        text = text.substring('[DISAPPEARING]'.length);
+    }
+
+    let replyToId: string | null = null;
+    if (text) {
+        const replyMatch = text.match(/^\[REPLY:([a-zA-Z0-9-]+)\](.*)$/is);
+        if (replyMatch) {
+            replyToId = replyMatch[1];
+            text = replyMatch[2];
+        }
+    }
+
+    return { text, replyToId, isDisappearing };
+}
+
 // SECURITY: /fix-db is a dev-only database patch route — disabled in production to prevent unauthorized DDL execution
 router.get('/fix-db', (req, res, next) => {
     if (process.env.NODE_ENV === 'production') {
@@ -123,7 +151,7 @@ router.get('/:connectionId/history', authenticateToken, async (req: any, res) =>
         const now = Date.now();
 
         // Format for frontend and restore chronological order, filtering out cleared & expired disappearing messages (>24h)
-        const history = messages
+        const formattedHistory = messages
             .filter((row: any) => {
                 const clearedBy = Array.isArray(row.cleared_by) ? row.cleared_by : [];
                 if (clearedBy.includes(userId)) return false;
@@ -140,24 +168,10 @@ router.get('/:connectionId/history', authenticateToken, async (req: any, res) =>
             })
             .reverse()
             .map((row: any) => {
-                let text = row.content || "";
-                let replyToId = row.reply_to_id || null;
-
-                const isDisappearing = Boolean(row.is_incognito || text.startsWith('[INCOGNITO]') || text.startsWith('[DISAPPEARING]'));
-                if (text.startsWith('[INCOGNITO]')) {
-                    text = text.substring('[INCOGNITO]'.length);
-                } else if (text.startsWith('[DISAPPEARING]')) {
-                    text = text.substring('[DISAPPEARING]'.length);
-                }
-
-                // Check for embedded reply ID in legacy schema mode
-                if (!replyToId && text) {
-                    const replyMatch = text.match(/^\[REPLY:([a-zA-Z0-9-]+)\](.*)$/is);
-                    if (replyMatch) {
-                        replyToId = replyMatch[1];
-                        text = replyMatch[2];
-                    }
-                }
+                const stripped = stripInternalMessagePrefix(row.content);
+                const text = stripped.text;
+                const replyToId = row.reply_to_id || stripped.replyToId || null;
+                const isDisappearing = Boolean(row.is_incognito || stripped.isDisappearing);
 
                 const createdAtMs = row.created_at ? new Date(row.created_at).getTime() : Date.now();
                 const expiresAt = isDisappearing ? (createdAtMs + TWENTY_FOUR_HOURS_MS) : undefined;
@@ -176,6 +190,49 @@ router.get('/:connectionId/history', authenticateToken, async (req: any, res) =>
                     expiresAt: expiresAt
                 };
             });
+
+        // Resolve quote previews, fetching any quoted messages older than the 100-message window
+        const previewById = new Map<string, { id: string; text: string; senderId: string }>();
+        for (const item of formattedHistory) {
+            previewById.set(item.id, { id: item.id, text: item.text, senderId: item.senderId });
+        }
+
+        const missingReplyIds = Array.from(new Set(
+            formattedHistory
+                .map((m: any) => m.replyToId)
+                .filter((id: string | null): id is string => Boolean(id && !previewById.has(id)))
+        ));
+
+        if (missingReplyIds.length > 0) {
+            try {
+                const quotedRows = await (prisma.messages as any).findMany({
+                    where: {
+                        id: { in: missingReplyIds },
+                        OR: [
+                            { sender_id: userId, receiver_id: connectionId },
+                            { sender_id: connectionId, receiver_id: userId }
+                        ]
+                    },
+                    select: { id: true, sender_id: true, content: true }
+                });
+                for (const row of quotedRows || []) {
+                    const stripped = stripInternalMessagePrefix(row.content);
+                    previewById.set(row.id, {
+                        id: row.id,
+                        text: stripped.text,
+                        senderId: row.sender_id
+                    });
+                }
+            } catch (_) {
+                // Non-critical fallback when older reply target cannot be loaded
+            }
+        }
+
+        const history = formattedHistory.map((item: any) =>
+            item.replyToId
+                ? { ...item, replyToPreview: previewById.get(item.replyToId) || null }
+                : item
+        );
 
         res.json(history);
     } catch (e: any) {
@@ -376,6 +433,28 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
             } catch (_) {}
         })();
 
+        // Resolve quote preview once so both Socket broadcast and HTTP response carry it
+        let replyToPreview: { id: string; text: string; senderId: string } | null = null;
+        if (replyToId) {
+            try {
+                const originalMsg = await (prisma.messages as any).findUnique({
+                    where: { id: replyToId },
+                    select: { content: true, sender_id: true, receiver_id: true }
+                });
+                const belongsToConversation = originalMsg && (
+                    (originalMsg.sender_id === senderId && originalMsg.receiver_id === connectionId) ||
+                    (originalMsg.sender_id === connectionId && originalMsg.receiver_id === senderId)
+                );
+                if (belongsToConversation) {
+                    replyToPreview = {
+                        id: replyToId,
+                        text: stripInternalMessagePrefix(originalMsg.content).text,
+                        senderId: originalMsg.sender_id
+                    };
+                }
+            } catch (err) { /* reply preview is non-critical */ }
+        }
+
         const newMessage = {
             id: newMessageRecord.id,
             text: cleanText,
@@ -383,6 +462,7 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
             timestamp: newMessageRecord.created_at,
             status: "sent",
             replyToId: replyToId || null,
+            ...(replyToPreview ? { replyToPreview } : {}),
             isIncognito: shouldDisappear,
             isDisappearing: shouldDisappear,
             expiresAt: shouldDisappear ? ((newMessageRecord.created_at ? new Date(newMessageRecord.created_at).getTime() : Date.now()) + TWENTY_FOUR_HOURS_MS) : undefined
@@ -421,30 +501,6 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
         try {
             const { getIO } = require('../socket');
             const io = getIO();
-
-            // If replying, fetch the original message so the receiver can show the preview
-            let replyToPreview: any = null;
-            if (replyToId) {
-                try {
-                    const originalMsg = await (prisma.messages as any).findUnique({
-                        where: { id: replyToId },
-                        select: { content: true, sender_id: true }
-                    });
-                    if (originalMsg) {
-                        let previewText = originalMsg.content || "";
-                        const replyMatch = previewText.match(/^\[REPLY:([a-zA-Z0-9-]+)\](.*)$/is);
-                        if (replyMatch) {
-                            previewText = replyMatch[2];
-                        }
-                        
-                        replyToPreview = {
-                            id: replyToId,
-                            text: previewText,
-                            senderId: originalMsg.sender_id
-                        };
-                    }
-                } catch (err) { /* reply preview is non-critical */ }
-            }
 
             io.to(connectionId).emit("receiveMessage", {
                 ...newMessage,
@@ -635,9 +691,10 @@ router.post('/:messageId/react', authenticateToken, async (req: any, res) => {
                     `${reactorName}`,
                     `Reacted to your message: ${emoji}`,
                     {
-                        url: `/dashboard?tab=connections&chatId=${userId}`,
+                        url: `/dashboard?tab=connections&chatId=${userId}&name=${encodeURIComponent(reactorName)}${senderPhoto ? `&photo=${encodeURIComponent(senderPhoto)}` : ''}`,
                         messageId: messageId,
                         senderId: userId,
+                        connId: userId,
                         senderName: reactor?.full_name || 'Someone',
                         senderPhoto,
                         isBlurred: isShielded,
@@ -726,9 +783,10 @@ router.post('/:messageId/like', authenticateToken, async (req: any, res) => {
                     `${reactorName}`,
                     `Liked your message ❤️`,
                     {
-                        url: `/dashboard?tab=connections&chatId=${userId}`,
+                        url: `/dashboard?tab=connections&chatId=${userId}&name=${encodeURIComponent(reactorName)}${senderPhoto ? `&photo=${encodeURIComponent(senderPhoto)}` : ''}`,
                         messageId: messageId,
                         senderId: userId,
+                        connId: userId,
                         senderName: reactor?.full_name || 'Someone',
                         senderPhoto,
                         isBlurred: isShielded,

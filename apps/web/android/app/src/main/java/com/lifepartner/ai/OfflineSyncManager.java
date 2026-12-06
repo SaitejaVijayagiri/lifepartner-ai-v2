@@ -27,6 +27,12 @@ public class OfflineSyncManager {
     private static final String KEY_OFFLINE_LIKES = "offline_pending_likes";
     private static final String API_BASE = BuildConfig.API_BASE_URL;
 
+    public enum DeliveryStatus {
+        OK,
+        AUTH_ERROR,
+        RETRYABLE_ERROR
+    }
+
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     public static boolean isNetworkAvailable(Context context) {
@@ -243,11 +249,19 @@ public class OfflineSyncManager {
                 String connId = item.getString("connId");
                 String text = item.getString("text");
 
-                boolean success = executeSendReply(connId, text, authToken);
-                if (!success) {
-                    enqueueForRetry(remaining, item);
-                } else {
+                DeliveryStatus status = executeSendReplyWithStatus(connId, text, authToken);
+                if (status == DeliveryStatus.OK) {
+                    executeMarkRead(connId, authToken);
+                    MainActivity.notifyNativeReplySent(connId, text);
                     Log.i(TAG, "Successfully synced offline reply for " + connId);
+                } else {
+                    enqueueForRetry(remaining, item);
+                    if (status == DeliveryStatus.AUTH_ERROR) {
+                        for (int j = i + 1; j < array.length(); j++) {
+                            enqueueForRetry(remaining, array.getJSONObject(j));
+                        }
+                        break;
+                    }
                 }
             }
 
@@ -260,56 +274,72 @@ public class OfflineSyncManager {
         }
     }
 
-    public static boolean executeRequestAction(String interactionId, String action, String authToken) {
+    private static DeliveryStatus postApiRequest(String relativePath, String authToken, String jsonBody) {
+        HttpURLConnection conn = null;
         try {
             String cleanBase = API_BASE.endsWith("/") ? API_BASE.substring(0, API_BASE.length() - 1) : API_BASE;
-            URL url = new URI(cleanBase + "/interactions/requests/" + interactionId + "/" + action).toURL();
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            String normalizedPath = relativePath.startsWith("/") ? relativePath : "/" + relativePath;
+            URL url = new URI(cleanBase + normalizedPath).toURL();
+            conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             String authHeader = authToken.startsWith("Bearer ") ? authToken : "Bearer " + authToken;
             conn.setRequestProperty("Authorization", authHeader);
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(15000);
-            conn.setDoOutput(false);
+
+            if (jsonBody != null) {
+                conn.setDoOutput(true);
+                byte[] input = jsonBody.getBytes(StandardCharsets.UTF_8);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(input, 0, input.length);
+                }
+            } else {
+                conn.setDoOutput(false);
+            }
 
             int code = conn.getResponseCode();
-            conn.disconnect();
-            return (code >= 200 && code < 300);
+            if (code >= 200 && code < 300) {
+                return DeliveryStatus.OK;
+            }
+            if (code == 401 || code == 403) {
+                return DeliveryStatus.AUTH_ERROR;
+            }
+            return DeliveryStatus.RETRYABLE_ERROR;
         } catch (Exception e) {
-            Log.w(TAG, "Failed to execute request action " + action + ": " + e.getMessage());
-            return false;
+            Log.w(TAG, "Failed POST " + relativePath + ": " + e.getMessage());
+            return DeliveryStatus.RETRYABLE_ERROR;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    public static boolean executeRequestAction(String interactionId, String action, String authToken) {
+        return postApiRequest("/interactions/requests/" + interactionId + "/" + action, authToken, null) == DeliveryStatus.OK;
+    }
+
+    public static DeliveryStatus executeSendReplyWithStatus(String connId, String text, String authToken) {
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("text", text);
+            return postApiRequest("/messages/" + connId + "/send", authToken, payload.toString());
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to serialize reply payload: " + e.getMessage());
+            return DeliveryStatus.RETRYABLE_ERROR;
         }
     }
 
     public static boolean executeSendReply(String connId, String text, String authToken) {
-        try {
-            JSONObject payload = new JSONObject();
-            payload.put("text", text);
+        return executeSendReplyWithStatus(connId, text, authToken) == DeliveryStatus.OK;
+    }
 
-            String cleanBase = API_BASE.endsWith("/") ? API_BASE.substring(0, API_BASE.length() - 1) : API_BASE;
-            URL url = new URI(cleanBase + "/messages/" + connId + "/send").toURL();
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("POST");
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            String authHeader = authToken.startsWith("Bearer ") ? authToken : "Bearer " + authToken;
-            conn.setRequestProperty("Authorization", authHeader);
-            conn.setDoOutput(true);
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(15000);
-
-            byte[] input = payload.toString().getBytes(StandardCharsets.UTF_8);
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(input, 0, input.length);
-            }
-
-            int code = conn.getResponseCode();
-            conn.disconnect();
-            return (code >= 200 && code < 300);
-        } catch (Exception e) {
-            Log.w(TAG, "Failed to execute send reply: " + e.getMessage());
+    public static boolean executeMarkRead(String connId, String authToken) {
+        if (connId == null || connId.trim().isEmpty() || authToken == null || authToken.trim().isEmpty()) {
             return false;
         }
+        return postApiRequest("/messages/" + connId.trim() + "/read", authToken, null) == DeliveryStatus.OK;
     }
 
     private static synchronized void drainPendingLikes(Context context, SharedPreferences prefs, String authToken) {
@@ -343,24 +373,6 @@ public class OfflineSyncManager {
     }
 
     public static boolean executeLikeMessage(String messageId, String authToken) {
-        try {
-            String cleanBase = API_BASE.endsWith("/") ? API_BASE.substring(0, API_BASE.length() - 1) : API_BASE;
-            URL url = new URI(cleanBase + "/messages/" + messageId + "/like").toURL();
-            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("POST");
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            String authHeader = authToken.startsWith("Bearer ") ? authToken : "Bearer " + authToken;
-            conn.setRequestProperty("Authorization", authHeader);
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(15000);
-            conn.setDoOutput(true);
-
-            int code = conn.getResponseCode();
-            conn.disconnect();
-            return (code >= 200 && code < 300);
-        } catch (Exception e) {
-            Log.w(TAG, "Failed to execute like message " + messageId + ": " + e.getMessage());
-            return false;
-        }
+        return postApiRequest("/messages/" + messageId + "/like", authToken, null) == DeliveryStatus.OK;
     }
 }

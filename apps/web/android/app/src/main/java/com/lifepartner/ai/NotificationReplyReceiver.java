@@ -13,6 +13,7 @@ import androidx.core.app.RemoteInput;
 public class NotificationReplyReceiver extends BroadcastReceiver {
     private static final String TAG = "ReplyReceiver";
     private static final String CHANNEL_ID = "lifepartner_chat";
+    private static final int REPLY_ACK_DELAY_MS = 850;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -20,34 +21,31 @@ public class NotificationReplyReceiver extends BroadcastReceiver {
             CharSequence replyCharSequence = getMessageText(intent);
             String connId = intent.getStringExtra("connId");
             String senderName = intent.getStringExtra("senderName");
-            int notificationId = intent.getIntExtra("notificationId", connId != null ? connId.hashCode() : 0);
+            int notificationId = intent.getIntExtra("notificationId", connId != null ? Math.abs(connId.trim().toLowerCase().hashCode()) : 0);
 
             if (replyCharSequence != null && connId != null) {
                 final String replyText = replyCharSequence.toString().trim();
                 if (replyText.isEmpty()) return;
 
+                final String cleanConnId = connId.trim().toLowerCase();
+                final String groupKey = "chat_" + cleanConnId;
                 Log.d(TAG, "Reply text received for partner: " + connId + ", senderName: " + senderName);
 
-                // Clear message history for this contact so the replied conversation resets
+                // Clear cached stacked message history for this contact on reply
                 SharedPreferences prefs = context.getSharedPreferences("LifePartnerPrefs", Context.MODE_PRIVATE);
-                prefs.edit().remove("chat_msg_history_" + connId).apply();
+                prefs.edit()
+                        .remove("chat_msg_history_" + connId)
+                        .remove("chat_msg_history_" + cleanConnId)
+                        .apply();
 
                 NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
 
-                // 1. Immediately update notification with RemoteInput history to dismiss system progress spinner
-                // and give instant visual feedback that the reply is being sent
+                // 1. Immediately update grouped notification with RemoteInput history to clear inline spinner
                 if (manager != null) {
                     try {
-                        NotificationCompat.Builder inFlight = new NotificationCompat.Builder(context, CHANNEL_ID)
-                                .setSmallIcon(R.drawable.ic_stat_notification)
-                                .setContentTitle(senderName != null && !senderName.trim().isEmpty() ? senderName : "LifePartner AI")
-                                .setContentText("Sending: " + replyText)
-                                .setRemoteInputHistory(new CharSequence[]{replyText})
-                                .setPriority(NotificationCompat.PRIORITY_LOW)
-                                .setSilent(true)
-                                .setOnlyAlertOnce(true)
-                                .setAutoCancel(true);
-                        manager.notify(notificationId, inFlight.build());
+                        manager.notify(notificationId, buildStatusNotification(
+                                context, senderName, "Sending: " + replyText, replyText, groupKey, -1
+                        ));
                     } catch (Exception e) {
                         Log.w(TAG, "Could not update in-flight notification: " + e.getMessage());
                     }
@@ -62,17 +60,7 @@ public class NotificationReplyReceiver extends BroadcastReceiver {
                     OfflineSyncManager.showToast(context, "Opening LifePartner to complete reply 💬");
 
                     cancelNotificationAndSummary(manager, notificationId, connId);
-
-                    try {
-                        Intent openIntent = new Intent(context, MainActivity.class);
-                        openIntent.setPackage(context.getPackageName());
-                        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                        openIntent.putExtra("targetPath", "/chat/" + connId);
-                        openIntent.setData(android.net.Uri.parse("lifepartner://chat/" + connId));
-                        context.startActivity(openIntent);
-                    } catch (Exception e) {
-                        Log.e(TAG, "Failed to launch MainActivity for reply: ", e);
-                    }
+                    launchPartnerChat(context, connId);
                     return;
                 }
 
@@ -82,54 +70,48 @@ public class NotificationReplyReceiver extends BroadcastReceiver {
                     OfflineSyncManager.queueOfflineReply(context, connId, replyText);
                     if (manager != null) {
                         try {
-                            NotificationCompat.Builder queued = new NotificationCompat.Builder(context, CHANNEL_ID)
-                                    .setSmallIcon(R.drawable.ic_stat_notification)
-                                    .setContentTitle(senderName != null && !senderName.trim().isEmpty() ? senderName : "LifePartner AI")
-                                    .setContentText("Reply queued (will send when online) 💬")
-                                    .setRemoteInputHistory(new CharSequence[]{replyText})
-                                    .setPriority(NotificationCompat.PRIORITY_LOW)
-                                    .setSilent(true)
-                                    .setOnlyAlertOnce(true)
-                                    .setTimeoutAfter(3000)
-                                    .setAutoCancel(true);
-                            manager.notify(notificationId, queued.build());
+                            manager.notify(notificationId, buildStatusNotification(
+                                    context, senderName, "Reply queued (will send when online) 💬", replyText, groupKey, 3000
+                            ));
                         } catch (Exception ignored) {}
                     }
                     return;
                 }
 
-                // 4. Device is online: execute immediately on background thread
+                // 4. Device is online: execute immediately inside goAsync worker lifecycle
                 final PendingResult pendingResult = goAsync();
                 new Thread(() -> {
                     try {
-                        boolean success = OfflineSyncManager.executeSendReply(connId, replyText, authToken);
-                        if (success) {
+                        OfflineSyncManager.DeliveryStatus status = OfflineSyncManager.executeSendReplyWithStatus(connId, replyText, authToken);
+                        if (status == OfflineSyncManager.DeliveryStatus.OK) {
+                            OfflineSyncManager.executeMarkRead(connId, authToken);
+                            MainActivity.notifyNativeReplySent(connId, replyText);
+
                             String displayName = (senderName != null && !senderName.trim().isEmpty()) ? senderName : "partner";
                             OfflineSyncManager.showToast(context, "Reply sent to " + displayName + "! 💬");
                             Log.i(TAG, "Reply delivered successfully to " + connId);
 
                             if (manager != null) {
                                 try {
-                                    NotificationCompat.Builder replied = new NotificationCompat.Builder(context, CHANNEL_ID)
-                                            .setSmallIcon(R.drawable.ic_stat_notification)
-                                            .setContentTitle(senderName != null && !senderName.trim().isEmpty() ? senderName : "LifePartner AI")
-                                            .setContentText("Replied: " + replyText)
-                                            .setRemoteInputHistory(new CharSequence[]{replyText})
-                                            .setPriority(NotificationCompat.PRIORITY_LOW)
-                                            .setSilent(true)
-                                            .setOnlyAlertOnce(true)
-                                            .setTimeoutAfter(1200)
-                                            .setAutoCancel(true);
-                                    manager.notify(notificationId, replied.build());
-
-                                    // Auto-dismiss cleanly after 1.2 seconds so drawer resets
-                                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                                        cancelNotificationAndSummary(manager, notificationId, connId);
-                                    }, 1200);
+                                    manager.notify(notificationId, buildStatusNotification(
+                                            context, senderName, "Replied: " + replyText, replyText, groupKey, REPLY_ACK_DELAY_MS
+                                    ));
                                 } catch (Exception ignored) {}
                             }
+
+                            try {
+                                Thread.sleep(REPLY_ACK_DELAY_MS);
+                            } catch (InterruptedException ignored) {
+                                Thread.currentThread().interrupt();
+                            }
+                            cancelNotificationAndSummary(manager, notificationId, connId);
+                        } else if (status == OfflineSyncManager.DeliveryStatus.AUTH_ERROR) {
+                            Log.w(TAG, "Auth rejected sending inline reply. Queueing reply and prompting sign in.");
+                            OfflineSyncManager.queueOfflineReply(context, connId, replyText);
+                            OfflineSyncManager.showToast(context, "Session expired — open LifePartner to sign in");
+                            cancelNotificationAndSummary(manager, notificationId, connId);
                         } else {
-                            Log.w(TAG, "Server returned error sending reply. Queueing offline.");
+                            Log.w(TAG, "Server returned retryable error sending reply. Queueing offline.");
                             OfflineSyncManager.queueOfflineReply(context, connId, replyText);
                             cancelNotificationAndSummary(manager, notificationId, connId);
                         }
@@ -142,6 +124,39 @@ public class NotificationReplyReceiver extends BroadcastReceiver {
                     }
                 }).start();
             }
+        }
+    }
+
+    private android.app.Notification buildStatusNotification(
+            Context context, String senderName, String contentText, String replyText, String groupKey, long timeoutMs
+    ) {
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_notification)
+                .setContentTitle(senderName != null && !senderName.trim().isEmpty() ? senderName : "LifePartner AI")
+                .setContentText(contentText)
+                .setRemoteInputHistory(new CharSequence[]{replyText})
+                .setGroup(groupKey)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setSilent(true)
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true);
+        if (timeoutMs > 0) {
+            builder.setTimeoutAfter(timeoutMs);
+        }
+        return builder.build();
+    }
+
+    private void launchPartnerChat(Context context, String connId) {
+        try {
+            Intent openIntent = new Intent(context, MainActivity.class);
+            openIntent.setPackage(context.getPackageName());
+            openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            openIntent.putExtra("targetPath", "/chat/" + connId);
+            openIntent.setData(android.net.Uri.parse("lifepartner://chat/" + connId));
+            context.startActivity(openIntent);
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to launch MainActivity for reply: ", e);
         }
     }
 

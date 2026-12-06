@@ -720,6 +720,25 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                 }
             } catch (_) {}
 
+            // Keep service worker active-chat suppression accurate even for in-page /dashboard modals
+            if ('caches' in window) {
+                caches.open('auth-token').then(cache => {
+                    return cache.put('/active-chat', new Response(JSON.stringify({
+                        partnerId: isActive ? partnerId : null,
+                        timestamp: Date.now()
+                    })));
+                }).catch(() => {});
+            }
+
+            // Dismiss stale Web Push notifications for this conversation on focus/open (WhatsApp behavior)
+            if (isActive && 'serviceWorker' in navigator) {
+                navigator.serviceWorker.ready.then(reg => {
+                    return reg.getNotifications({ tag: `chat_${partnerId.toLowerCase()}` }).then(list => {
+                        list.forEach(n => n.close());
+                    });
+                }).catch(() => {});
+            }
+
             const bridge = (window as any).AndroidBridge || (window as any).androidBridge;
             if (bridge && typeof bridge.setActiveChat === 'function') {
                 bridge.setActiveChat(isActive ? `${partnerId},${connId}` : null);
@@ -734,11 +753,23 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
             }
         };
 
+        const syncVisibleChatState = async () => {
+            try {
+                const latestHistory = await api.chat.getHistory(partnerId);
+                if (Array.isArray(latestHistory)) {
+                    setMessages(latestHistory);
+                }
+                await api.chat.markRead(partnerId);
+                if (onMessagesRead) onMessagesRead();
+            } catch (_) {}
+        };
+
         // Notify socket and native layer that we are actively chatting with this partner
         syncChatActive(true);
 
         const handleSocketConnect = () => {
             syncChatActive(true);
+            syncVisibleChatState();
         };
         if (socket) {
             socket.on('connect', handleSocketConnect);
@@ -753,16 +784,74 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                 }
             } else if (document.visibilityState === 'visible') {
                 syncChatActive(true);
+                syncVisibleChatState();
                 if (bridge && typeof bridge.setAppForeground === 'function') {
                     bridge.setAppForeground(true);
                 }
             }
         };
 
+        // Sync inline push replies & likes from Web Service Workers and Android RemoteInput immediately
+        const handleExternalChatSync = (rawPayload: any) => {
+            const payload = rawPayload?.detail || rawPayload;
+            if (!payload || !payload.type) return;
+            const payloadPartner = String(payload.connId || payload.partnerId || '').trim().toLowerCase();
+            if (!payloadPartner || payloadPartner !== partnerId.toLowerCase()) return;
+
+            if (payload.type === 'SW_REPLY_SENT' || payload.type === 'NATIVE_REPLY_SENT' || payload.text) {
+                const replyMsg = payload.message || {
+                    id: `push_reply_${payload.timestamp || Date.now()}`,
+                    text: payload.text || '',
+                    senderId: myUserId || 'me',
+                    timestamp: new Date(payload.timestamp || Date.now()).toISOString(),
+                    status: 'sent'
+                };
+                if (replyMsg.text) {
+                    setMessages(prev => {
+                        if (prev.some(m => m.id === replyMsg.id)) return prev;
+                        return [...prev, replyMsg];
+                    });
+                }
+                if (onMessagesRead) onMessagesRead();
+                // Fetch canonical DB ID + latest partner replies silently
+                syncVisibleChatState();
+            } else if (payload.type === 'SW_LIKE_SENT' && payload.messageId) {
+                setMessages(prev => prev.map(m =>
+                    m.id === payload.messageId
+                        ? {
+                            ...m,
+                            is_liked: true,
+                            reactions: { ...(m.reactions || {}), [myUserId || 'me']: '❤️' }
+                        }
+                        : m
+                ));
+            }
+        };
+
+        let bc: BroadcastChannel | null = null;
+        try {
+            if (typeof BroadcastChannel !== 'undefined') {
+                bc = new BroadcastChannel('lp_chat_sync');
+                bc.onmessage = (e) => handleExternalChatSync(e.data);
+            }
+        } catch (_) {}
+
+        const swMessageHandler = (e: MessageEvent) => handleExternalChatSync(e.data);
+        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+            navigator.serviceWorker.addEventListener('message', swMessageHandler);
+        }
+        window.addEventListener('lp_native_reply_sent', handleExternalChatSync);
         document.addEventListener('visibilitychange', handleVisibilityChange);
 
         return () => {
             document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener('lp_native_reply_sent', handleExternalChatSync);
+            if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+                navigator.serviceWorker.removeEventListener('message', swMessageHandler);
+            }
+            if (bc) {
+                try { bc.close(); } catch (_) {}
+            }
             if (socket) {
                 socket.off('connect', handleSocketConnect);
             }
@@ -2754,7 +2843,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                         )}
                                         {/* Reply preview inside bubble — polished UI, clickable to scroll to original */}
                                         {(() => {
-                                            const replyMsg = msg.replyTo || (msg.replyToId ? messages.find(m => m.id === msg.replyToId) : null);
+                                            const replyMsg = msg.replyTo || msg.replyToPreview || (msg.replyToId ? messages.find(m => m.id === msg.replyToId) : null);
                                             if (!replyMsg) return null;
                                             const targetId = replyMsg.id || msg.replyToId;
                                             const rName = replyMsg.senderName || (replyMsg.senderId === 'me' || replyMsg.senderId === user?.id ? 'You' : partnerInfo.name);

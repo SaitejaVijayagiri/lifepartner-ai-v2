@@ -1126,31 +1126,54 @@ router.post('/direct', authenticateToken, async (req: any, res) => {
                 }
             });
 
-            // Realtime Socket Notification
             const isSenderShielded = isNotificationPhotoBlurred(user.profiles?.metadata, isAlreadyConnected);
+            const senderPhoto = isSenderShielded ? null : sanitizePhotoUrl(user.avatar_url, myName);
+            const senderFirstName = myName.split(' ')[0] || myName;
+
+            // Realtime Socket Notification
             getIO().to(toUserId).emit('notification:new', {
                 id: dbNotif.id,
                 type: isStoryReply ? 'story_reply' : 'direct_message',
                 message: msg,
                 fromUserId: userId,
                 fromUserName: myName,
-                fromUserPhoto: isSenderShielded ? null : sanitizePhotoUrl(user.avatar_url, myName),
+                fromUserPhoto: senderPhoto,
                 isBlurred: isSenderShielded,
                 timestamp: new Date()
             });
 
-            // Push Notification
-            const pushData = { type: 'chat', from: userId, screen: 'connections' };
-            const { NotificationService } = await import('../services/notification');
-            NotificationService.getInstance().sendToUser(
-                toUserId, 
-                isStoryReply ? "New Story Reply! 📸" : "New Direct Message! 💌", 
-                msg,
-                pushData
-            ).catch(e => console.warn("Push failed in direct message", e));
+            // Push Notification (suppressed only if recipient is actively viewing this chat)
+            const socketMod = require('../socket');
+            const checkActive = socketMod.isUserActiveInChatAsync || socketMod.isUserActiveInChat;
+            const isViewingChat = typeof checkActive === 'function' ? await checkActive(toUserId, userId) : false;
+
+            if (!isViewingChat) {
+                const chatUrl = `/dashboard?tab=connections&chatId=${userId}&name=${encodeURIComponent(senderFirstName)}${senderPhoto ? `&photo=${encodeURIComponent(senderPhoto)}` : ''}`;
+                const pushData = {
+                    type: 'chat',
+                    from: userId,
+                    senderId: userId,
+                    connId: userId,
+                    messageId: newMessageRecord.id,
+                    senderName: senderFirstName,
+                    fromUserName: myName,
+                    senderPhoto,
+                    fromUserPhoto: senderPhoto,
+                    isBlurred: isSenderShielded,
+                    url: chatUrl,
+                    screen: 'connections',
+                    timestamp: Date.now()
+                };
+                const { NotificationService } = await import('../services/notification');
+                NotificationService.getInstance().sendToUser(
+                    toUserId,
+                    isStoryReply ? "New Story Reply! 📸" : "New Direct Message! 💌",
+                    msg,
+                    pushData
+                ).catch(e => console.warn("Push failed in direct message", e));
+            }
 
             // Realtime Message Broadcast
-            const senderPhoto = isSenderShielded ? null : sanitizePhotoUrl(user.avatar_url, myName);
             const newMessage = {
                 id: newMessageRecord.id,
                 text: cleanText,

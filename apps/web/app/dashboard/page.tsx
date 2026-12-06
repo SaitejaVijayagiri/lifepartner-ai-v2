@@ -1170,6 +1170,70 @@ function DashboardContent() {
     activeTabRef.current = activeTab;
     const selectedConnectionRef = useRef(selectedConnection);
     selectedConnectionRef.current = selectedConnection;
+    const connectionsRef = useRef(connections);
+    connectionsRef.current = connections;
+    const handleMessageSentActionRef = useRef<((partnerId: string, messageData?: any) => void) | null>(null);
+    const handleMarkReadRef = useRef<((partnerId: string) => void) | null>(null);
+
+    // Open chats in-place when clicking push notifications and sync inline push replies immediately
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+
+        const handlePushOrSyncEvent = (raw: any) => {
+            const payload = raw?.detail || raw;
+            if (!payload || typeof payload !== 'object') return;
+
+            if (payload.type === 'OPEN_CHAT_FROM_PUSH' && payload.partnerId) {
+                const targetId = String(payload.partnerId);
+                const matched = (Array.isArray(connectionsRef.current) ? connectionsRef.current : []).find(
+                    (c: any) => c?.partner?.id === targetId || c?.partner?.userId === targetId || c?.interactionId === targetId
+                );
+                setActiveTab('connections');
+                setSelectedConnection({
+                    interactionId: matched?.interactionId || targetId,
+                    partner: {
+                        id: targetId,
+                        name: matched?.partner?.name || matched?.partner?.full_name || payload.partnerName || '',
+                        photoUrl: matched?.partner?.photoUrl || matched?.partner?.avatar_url || payload.partnerPhoto || ''
+                    }
+                });
+                return;
+            }
+
+            const partnerId = payload.connId || payload.partnerId;
+            if ((payload.type === 'SW_REPLY_SENT' || payload.type === 'NATIVE_REPLY_SENT' || (!payload.type && payload.text)) && partnerId) {
+                handleMarkReadRef.current?.(partnerId);
+                handleMessageSentActionRef.current?.(partnerId, payload.message || {
+                    text: payload.text,
+                    timestamp: payload.timestamp || Date.now()
+                });
+            }
+        };
+
+        let bc: BroadcastChannel | null = null;
+        try {
+            if (typeof BroadcastChannel !== 'undefined') {
+                bc = new BroadcastChannel('lp_chat_sync');
+                bc.onmessage = (e) => handlePushOrSyncEvent(e.data);
+            }
+        } catch (_) {}
+
+        const swListener = (e: MessageEvent) => handlePushOrSyncEvent(e.data);
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.addEventListener('message', swListener);
+        }
+        window.addEventListener('lp_native_reply_sent', handlePushOrSyncEvent);
+
+        return () => {
+            window.removeEventListener('lp_native_reply_sent', handlePushOrSyncEvent);
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.removeEventListener('message', swListener);
+            }
+            if (bc) {
+                try { bc.close(); } catch (_) {}
+            }
+        };
+    }, []);
 
     // Real-time Message Listener for Unread Counts (registered once per socket)
     useEffect(() => {
@@ -1281,6 +1345,9 @@ function DashboardContent() {
         // Re-fetch connections list so new chats appear instantly in Connections tab
         api.interactions.getConnections().then(setConnections).catch(() => {});
     };
+
+    handleMarkReadRef.current = handleMarkRead;
+    handleMessageSentActionRef.current = handleMessageSentAction;
 
     // Client-side filter function - ROBUST & AUDITED
     const filterMatches = (matchList: any[]) => {

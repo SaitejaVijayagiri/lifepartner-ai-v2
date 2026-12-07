@@ -362,7 +362,14 @@ function DashboardContent() {
         }
 
         restoreMatchScroll(targetId, targetScroll);
-    }, [selectedProfile, activeTab, restoreMatchScroll]);
+
+        if (!fromPopState && typeof window !== 'undefined' && currentUser && !currentUser.is_premium && (currentUser.gender || '').toLowerCase() !== 'female') {
+            try {
+                const bridge = (window as any).AndroidBridge || (window as any).androidBridge;
+                bridge?.showInterstitialAd?.();
+            } catch (_) {}
+        }
+    }, [selectedProfile, activeTab, restoreMatchScroll, currentUser?.is_premium, currentUser?.gender]);
 
     // Open Profile / Match Card Helper
     const handleOpenProfileById = async (profileId: string, fallbackData?: any) => {

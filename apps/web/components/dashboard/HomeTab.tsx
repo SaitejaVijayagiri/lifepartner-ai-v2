@@ -401,7 +401,15 @@ export default function HomeTab({
             {/* In-Home Music & Video Jukebox Modal */}
             {showJukebox && (
                 <ChatMusicJukebox
-                    onClose={() => setShowJukebox(false)}
+                    onClose={() => {
+                        setShowJukebox(false);
+                        if (typeof window !== 'undefined' && currentUser && !currentUser.is_premium && (currentUser.gender || '').toLowerCase() !== 'female') {
+                            try {
+                                const bridge = (window as any).AndroidBridge || (window as any).androidBridge;
+                                bridge?.showInterstitialAd?.();
+                            } catch (_) {}
+                        }
+                    }}
                     currentUser={currentUser}
                     partnerName={connections?.[0]?.partner?.name || 'your match'}
                     onShareTrackToChat={(track) => handleShareTrackFromHome(track)}

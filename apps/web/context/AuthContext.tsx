@@ -14,6 +14,7 @@ interface User {
     is_premium?: boolean;
     is_admin?: boolean;
     free_direct_messages?: number;
+    coins?: number;
     gender?: string | null;
     age?: number | null;
 }

@@ -7,6 +7,7 @@ import { StoryMusicData } from './StoryMusicStudio';
 import RewardedAdModal from './RewardedAdModal';
 import GoogleAdBanner from './GoogleAdBanner';
 import { isMediaUnlocked, getRemainingUnlockedMinutes } from '@/lib/adRewards';
+import { isNativePlatform } from '@/lib/notifications';
 import { api } from '@/lib/api';
 
 interface ChatMusicJukeboxProps {
@@ -68,9 +69,18 @@ export default function ChatMusicJukebox({
     const [isLoadingFullVideo, setIsLoadingFullVideo] = useState(false);
     const [isSharingTrack, setIsSharingTrack] = useState(false);
     const [remainingMins, setRemainingMins] = useState(getRemainingUnlockedMinutes());
+    const isNativeApp = typeof window !== 'undefined' && isNativePlatform();
 
     const isUserVip = Boolean(currentUser?.is_premium || currentUser?.isPremium);
     const isUnlocked = isUserVip || isMediaUnlocked(currentUser);
+
+    useEffect(() => {
+        if (isUserVip) return;
+        const interval = setInterval(() => {
+            setRemainingMins(getRemainingUnlockedMinutes());
+        }, 30000);
+        return () => clearInterval(interval);
+    }, [isUserVip]);
 
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -308,6 +318,13 @@ export default function ChatMusicJukebox({
             return;
         }
 
+        // If track is a YouTube link rather than an audio stream, switch cleanly to Video Player flow
+        if (getYoutubeId(track.audioUrl || '') && !track.audioUrl.match(/\.(mp3|m4a|aac|wav|ogg)(\?|$)/i)) {
+            stopAudioPlayback();
+            handleWatchTrackVideo(track);
+            return;
+        }
+
         stopAudioPlayback();
 
         const audio = new Audio(track.audioUrl);
@@ -522,110 +539,122 @@ export default function ChatMusicJukebox({
         <div className="fixed inset-0 z-[99990] h-[100dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] bg-slate-900/60 dark:bg-black/80 backdrop-blur-xl flex flex-col justify-between overflow-hidden select-none animate-in fade-in duration-200">
             <div className="w-full h-full flex flex-col justify-between bg-gradient-to-b from-white via-slate-50 to-pink-50/20 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 text-gray-900 dark:text-white overflow-hidden">
                 {/* Header */}
-                <div className="flex items-center justify-between gap-2 p-3.5 sm:p-4 bg-white/95 dark:bg-slate-900/90 border-b border-gray-200/80 dark:border-slate-800 shadow-sm backdrop-blur-md">
-                    <div className="flex items-center space-x-3 min-w-0 flex-1">
-                        <span className="flex items-center justify-center w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-500 text-white shadow-lg shadow-pink-500/25">
-                            {activeTab === 'audio' ? <Headphones className="w-5 h-5 text-white" /> : <Tv className="w-5 h-5" />}
-                        </span>
-                        <div className="min-w-0">
-                            <h3 className="font-extrabold text-sm sm:text-base text-gray-900 dark:text-white flex items-center gap-1.5 truncate">
-                                <span className="truncate">Chat Vibe Music & Video Player</span>
-                                <Sparkles className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
-                            </h3>
-                            <p className="text-xs text-gray-500 dark:text-slate-400 font-medium truncate">Preview songs, watch HD music videos & vibe together in chat</p>
+                <div className="bg-white/95 dark:bg-slate-900/90 border-b border-gray-200/80 dark:border-slate-800 shadow-sm backdrop-blur-md">
+                    <div className="max-w-3xl mx-auto w-full flex items-center justify-between gap-2 p-3 sm:p-4">
+                        <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0 flex-1">
+                            <span className="flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-2xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-500 text-white shadow-lg shadow-pink-500/25">
+                                {activeTab === 'audio' ? <Headphones className="w-5 h-5 text-white" /> : <Tv className="w-5 h-5" />}
+                            </span>
+                            <div className="min-w-0">
+                                <h3 className="font-extrabold text-sm sm:text-base text-gray-900 dark:text-white flex items-center gap-1.5 truncate">
+                                    <span className="truncate">Music &amp; Video Jukebox</span>
+                                    <Sparkles className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
+                                </h3>
+                                <p className="text-[11px] sm:text-xs text-gray-500 dark:text-slate-400 font-medium truncate">Preview songs, watch HD music videos &amp; vibe in chat</p>
+                            </div>
                         </div>
-                    </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                        {isUserVip ? (
-                            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 px-2.5 py-1 rounded-full shadow-sm">
-                                👑 VIP Unlimited
-                            </span>
-                        ) : remainingMins > 0 ? (
-                            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 px-2.5 py-1 rounded-full shadow-sm">
-                                ✨ Unlocked ({remainingMins}m)
-                            </span>
-                        ) : (
+                        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                            {isUserVip ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 px-2 sm:px-2.5 py-1 rounded-full shadow-sm">
+                                    <span>👑</span>
+                                    <span className="hidden sm:inline">VIP Unlimited</span>
+                                    <span className="sm:hidden">VIP</span>
+                                </span>
+                            ) : remainingMins > 0 ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/30 px-2 sm:px-2.5 py-1 rounded-full shadow-sm">
+                                    <span>✨</span>
+                                    <span>{remainingMins}m</span>
+                                    <span className="hidden sm:inline">Unlocked</span>
+                                </span>
+                            ) : (
+                                <button
+                                    onClick={() => setShowRewardModal(true)}
+                                    className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-pink-700 dark:text-pink-300 bg-pink-100 hover:bg-pink-200 dark:bg-pink-500/10 dark:hover:bg-pink-500/20 border border-pink-300 dark:border-pink-500/30 px-2 sm:px-2.5 py-1 rounded-full transition-all cursor-pointer shadow-sm"
+                                >
+                                    <span>🎁</span>
+                                    <span className="hidden sm:inline">Unlock 45m Full HD</span>
+                                    <span className="sm:hidden">45m Pass</span>
+                                </button>
+                            )}
                             <button
-                                onClick={() => setShowRewardModal(true)}
-                                className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-pink-700 dark:text-pink-300 bg-pink-100 hover:bg-pink-200 dark:bg-pink-500/10 dark:hover:bg-pink-500/20 border border-pink-300 dark:border-pink-500/30 px-2.5 py-1 rounded-full transition-all cursor-pointer shadow-sm"
+                                onClick={handleCloseModal}
+                                className="p-2 sm:p-2.5 rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer shadow-sm"
+                                title="Close Jukebox"
                             >
-                                🎁 Unlock 45m Full HD
+                                <X className="w-5 h-5" />
                             </button>
-                        )}
-                        <button
-                            onClick={handleCloseModal}
-                            className="p-2.5 rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer shadow-sm"
-                            title="Close Jukebox"
-                        >
-                            <X className="w-5 h-5" />
-                        </button>
+                        </div>
                     </div>
                 </div>
 
                 {/* View Mode Switcher Tabs */}
-                <div className="flex items-center justify-center p-3 bg-gray-50/80 dark:bg-slate-950 border-b border-gray-200/80 dark:border-slate-900 gap-3">
-                    <button
-                        onClick={() => {
-                            setActiveTab('audio');
-                            if (activeTrack) handlePlayTrack(activeTrack);
-                        }}
-                        className={`flex-1 py-2.5 rounded-2xl font-black text-xs transition-all flex items-center justify-center space-x-2 cursor-pointer shadow-sm ${
-                            activeTab === 'audio'
-                                ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md shadow-pink-500/25 scale-[1.01]'
-                                : 'bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-slate-800'
-                        }`}
-                    >
-                        <Headphones className="w-4 h-4" />
-                        <span>Music Player</span>
-                    </button>
+                <div className="bg-gray-50/80 dark:bg-slate-950 border-b border-gray-200/80 dark:border-slate-900">
+                    <div className="max-w-3xl mx-auto w-full flex items-center justify-center p-2.5 sm:p-3 gap-2.5 sm:gap-3">
+                        <button
+                            onClick={() => {
+                                setActiveTab('audio');
+                                if (activeTrack && !getYoutubeId(activeTrack.audioUrl || '')) handlePlayTrack(activeTrack);
+                            }}
+                            className={`flex-1 py-2.5 rounded-2xl font-black text-xs transition-all flex items-center justify-center space-x-2 cursor-pointer shadow-sm ${
+                                activeTab === 'audio'
+                                    ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md shadow-pink-500/25 scale-[1.01]'
+                                    : 'bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-slate-800'
+                            }`}
+                        >
+                            <Headphones className="w-4 h-4" />
+                            <span>Music Player</span>
+                        </button>
 
-                    <button
-                        onClick={handleSelectVideoTab}
-                        className={`flex-1 py-2.5 rounded-2xl font-black text-xs transition-all flex items-center justify-center space-x-2 cursor-pointer shadow-sm ${
-                            activeTab === 'video'
-                                ? 'bg-gradient-to-r from-amber-500 via-rose-500 to-pink-500 text-white shadow-md shadow-amber-500/25 scale-[1.01]'
-                                : 'bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-slate-800'
-                        }`}
-                    >
-                        <Tv className="w-4 h-4" />
-                        <span>Watch In-Chat Video</span>
-                        {!isUnlocked && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold ml-1">
-                                45m PASS
-                            </span>
-                        )}
-                    </button>
+                        <button
+                            onClick={handleSelectVideoTab}
+                            className={`flex-1 py-2.5 rounded-2xl font-black text-xs transition-all flex items-center justify-center space-x-2 cursor-pointer shadow-sm ${
+                                activeTab === 'video'
+                                    ? 'bg-gradient-to-r from-amber-500 via-rose-500 to-pink-500 text-white shadow-md shadow-amber-500/25 scale-[1.01]'
+                                    : 'bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-400 hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-slate-800'
+                            }`}
+                        >
+                            <Tv className="w-4 h-4" />
+                            <span>Watch In-Chat Video</span>
+                            {!isUnlocked && (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] bg-amber-500/20 text-amber-700 dark:text-amber-300 font-bold ml-1">
+                                    45m PASS
+                                </span>
+                            )}
+                        </button>
+                    </div>
                 </div>
 
-                {/* Search & Mood Chips Header */}
-                <div className="p-3.5 sm:p-4 pb-2 bg-white/80 dark:bg-slate-950 border-b border-gray-200/70 dark:border-slate-900/50">
-                    <div className="relative">
-                        <Search className="w-5 h-5 text-gray-400 dark:text-slate-400 absolute left-3.5 top-3" />
-                        <input
-                            type="text"
-                            placeholder="Search any song or video to vibe with in chat..."
-                            value={searchQuery}
-                            onChange={e => setSearchQuery(e.target.value)}
-                            className="w-full bg-gray-100/90 dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl pl-11 pr-11 py-2.5 text-base sm:text-sm text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-slate-500 focus:outline-none focus:border-pink-500 focus:bg-white dark:focus:bg-slate-900 transition-colors shadow-inner"
-                        />
-                        {isSearching && <Loader2 className="w-5 h-5 text-pink-500 animate-spin absolute right-3.5 top-2.5" />}
-                    </div>
+                {/* Search & Mood Chips Header (Mood chips compactly hidden on mobile Video tab for extra player height) */}
+                <div className="bg-white/80 dark:bg-slate-950 border-b border-gray-200/70 dark:border-slate-900/50">
+                    <div className="max-w-3xl mx-auto w-full px-3 py-2 sm:p-4 sm:pb-2">
+                        <div className="relative">
+                            <Search className="w-4 h-4 sm:w-5 sm:h-5 text-gray-400 dark:text-slate-400 absolute left-3.5 top-3" />
+                            <input
+                                type="text"
+                                placeholder="Search any song or video to vibe with in chat..."
+                                value={searchQuery}
+                                onChange={e => setSearchQuery(e.target.value)}
+                                className="w-full bg-gray-100/90 dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl pl-10 sm:pl-11 pr-10 py-2 sm:py-2.5 text-base sm:text-sm text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-slate-500 focus:outline-none focus:border-pink-500 focus:bg-white dark:focus:bg-slate-900 transition-colors shadow-inner"
+                            />
+                            {isSearching && <Loader2 className="w-5 h-5 text-pink-500 animate-spin absolute right-3.5 top-2.5" />}
+                        </div>
 
-                    <div className="flex items-center space-x-2 overflow-x-auto no-scrollbar pt-3 pb-1">
-                        {JUKEBOX_MOODS.map(chip => (
-                            <button
-                                key={chip.name}
-                                onClick={() => handleSelectMood(chip.name, chip.query)}
-                                className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all shadow-sm ${
-                                    selectedMood === chip.name
-                                        ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md shadow-pink-500/25 scale-105'
-                                        : 'bg-white hover:bg-gray-100 dark:bg-slate-900 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-slate-800'
-                                }`}
-                            >
-                                {chip.name}
-                            </button>
-                        ))}
+                        <div className={`${activeTab === 'video' ? 'hidden sm:flex' : 'flex'} items-center space-x-2 overflow-x-auto no-scrollbar pt-2.5 sm:pt-3 pb-1`}>
+                            {JUKEBOX_MOODS.map(chip => (
+                                <button
+                                    key={chip.name}
+                                    onClick={() => handleSelectMood(chip.name, chip.query)}
+                                    className={`px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all shadow-sm cursor-pointer ${
+                                        selectedMood === chip.name
+                                            ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white shadow-md shadow-pink-500/25 scale-105'
+                                            : 'bg-white hover:bg-gray-100 dark:bg-slate-900 dark:hover:bg-slate-800 text-gray-700 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-slate-800'
+                                    }`}
+                                >
+                                    {chip.name}
+                                </button>
+                            ))}
+                        </div>
                     </div>
                 </div>
 
@@ -667,7 +696,8 @@ export default function ChatMusicJukebox({
                             )}
                         </div>
                     ) : (
-                        <div className="flex-1 overflow-y-auto no-scrollbar px-3 sm:px-4 py-2 space-y-2.5">
+                        <div className="flex-1 overflow-y-auto no-scrollbar px-3 sm:px-4 py-2">
+                            <div className="max-w-3xl mx-auto w-full space-y-2.5">
                             {tracks.map(track => {
                                 const isCurrent = activeTrack?.id === track.id;
 
@@ -718,100 +748,101 @@ export default function ChatMusicJukebox({
                                                 <Heart className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${savedTracks.some(t => t.id === track.id || (t.title === track.title && t.artist === track.artist)) ? 'fill-pink-500 dark:fill-pink-400' : ''}`} />
                                             </button>
 
-                                            {onCreateStoryWithTrack && (
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        stopAudioPlayback();
-                                                        onCreateStoryWithTrack({
-                                                            title: track.title,
-                                                            artist: track.artist,
-                                                            coverUrl: track.coverUrl,
-                                                            audioUrl: track.audioUrl
-                                                        });
-                                                        onClose();
-                                                    }}
-                                                    className="p-1.5 sm:p-2.5 rounded-full bg-amber-50 hover:bg-amber-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-amber-700 dark:text-amber-400 border border-amber-200/60 dark:border-transparent transition-colors shadow-sm cursor-pointer"
-                                                    title="Create Instant Story with this Song 📸"
-                                                >
-                                                    <Camera className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                                </button>
-                                            )}
+                                             {onCreateStoryWithTrack && (
+                                                 <button
+                                                     onClick={(e) => {
+                                                         e.stopPropagation();
+                                                         stopAudioPlayback();
+                                                         onCreateStoryWithTrack({
+                                                             title: track.title,
+                                                             artist: track.artist,
+                                                             coverUrl: track.coverUrl,
+                                                             audioUrl: track.audioUrl
+                                                         });
+                                                         onClose();
+                                                     }}
+                                                     className="hidden sm:inline-flex p-2 sm:p-2.5 rounded-full bg-amber-50 hover:bg-amber-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-amber-700 dark:text-amber-400 border border-amber-200/60 dark:border-transparent transition-colors shadow-sm cursor-pointer"
+                                                     title="Create Instant Story with this Song 📸"
+                                                 >
+                                                     <Camera className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                                                 </button>
+                                             )}
 
-                                            {onStartSyncTrack && (
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        stopAudioPlayback();
-                                                        onStartSyncTrack({
-                                                            title: track.title,
-                                                            artist: track.artist,
-                                                            coverUrl: track.coverUrl,
-                                                            audioUrl: track.audioUrl,
-                                                            videoUrl: track.videoUrl || ''
-                                                        });
-                                                        onClose();
-                                                    }}
-                                                    className="p-1.5 sm:p-2.5 rounded-full bg-purple-50 hover:bg-purple-100 dark:bg-slate-800 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-transparent transition-colors shadow-sm cursor-pointer"
-                                                    title="Sync Live with Match 🎧 (Listen Together)"
-                                                >
-                                                    <Headphones className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                                </button>
-                                            )}
+                                             {onStartSyncTrack && (
+                                                 <button
+                                                     onClick={(e) => {
+                                                         e.stopPropagation();
+                                                         stopAudioPlayback();
+                                                         onStartSyncTrack({
+                                                             title: track.title,
+                                                             artist: track.artist,
+                                                             coverUrl: track.coverUrl,
+                                                             audioUrl: track.audioUrl,
+                                                             videoUrl: track.videoUrl || ''
+                                                         });
+                                                         onClose();
+                                                     }}
+                                                     className="hidden sm:inline-flex p-2 sm:p-2.5 rounded-full bg-purple-50 hover:bg-purple-100 dark:bg-slate-800 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-transparent transition-colors shadow-sm cursor-pointer"
+                                                     title="Sync Live with Match 🎧 (Listen Together)"
+                                                 >
+                                                     <Headphones className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                                                 </button>
+                                             )}
 
-                                            {onShareTrackToChat && (
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        handleShareTrack(track);
-                                                    }}
-                                                    className="p-1.5 sm:p-2.5 rounded-full bg-pink-50 hover:bg-pink-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-pink-700 dark:text-pink-400 border border-pink-200/60 dark:border-transparent transition-colors shadow-sm cursor-pointer"
-                                                    title="Share Song & Video to Chat"
-                                                >
-                                                    <Send className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                                </button>
-                                            )}
+                                             {onShareTrackToChat && (
+                                                 <button
+                                                     onClick={(e) => {
+                                                         e.stopPropagation();
+                                                         handleShareTrack(track);
+                                                     }}
+                                                     className="p-2 sm:p-2.5 rounded-full bg-pink-50 hover:bg-pink-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-pink-700 dark:text-pink-400 border border-pink-200/60 dark:border-transparent transition-colors shadow-sm cursor-pointer"
+                                                     title="Share Song & Video to Chat"
+                                                 >
+                                                     <Send className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                                                 </button>
+                                             )}
 
-                                            <button
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    handleWatchTrackVideo(track);
-                                                }}
-                                                className="p-1.5 sm:p-2.5 rounded-full bg-amber-50 hover:bg-amber-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-amber-700 dark:text-amber-400 border border-amber-200/60 dark:border-transparent transition-colors shadow-sm cursor-pointer"
-                                                title="Watch Full HD Video Song 🎬"
-                                            >
-                                                <Tv className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                            </button>
+                                             <button
+                                                 onClick={(e) => {
+                                                     e.stopPropagation();
+                                                     handleWatchTrackVideo(track);
+                                                 }}
+                                                 className="p-2 sm:p-2.5 rounded-full bg-amber-50 hover:bg-amber-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-amber-700 dark:text-amber-400 border border-amber-200/60 dark:border-transparent transition-colors shadow-sm cursor-pointer"
+                                                 title="Watch Full HD Video Song 🎬"
+                                             >
+                                                 <Tv className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                                             </button>
 
-                                            <button
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    if (isCurrent) {
-                                                        if (isPlaying) {
-                                                            stopAudioPlayback();
-                                                        } else {
-                                                            handlePlayTrack(track);
-                                                        }
-                                                    } else {
-                                                        handlePlayTrack(track);
-                                                    }
-                                                }}
-                                                className={`p-1.5 sm:p-2.5 rounded-full transition-transform active:scale-95 shadow-md cursor-pointer ${
-                                                    isCurrent
-                                                        ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white'
-                                                        : 'bg-gray-100 hover:bg-pink-500 dark:bg-slate-800 text-gray-700 hover:text-white dark:text-slate-300 dark:hover:text-white'
-                                                }`}
-                                            >
-                                                {isCurrent && isPlaying ? (
-                                                    <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-white" />
-                                                ) : (
-                                                    <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-white ml-0.5" />
-                                                )}
-                                            </button>
-                                        </div>
-                                    </div>
-                                );
-                            })}
+                                             <button
+                                                 onClick={(e) => {
+                                                     e.stopPropagation();
+                                                     if (isCurrent) {
+                                                         if (isPlaying) {
+                                                             stopAudioPlayback();
+                                                         } else {
+                                                             handlePlayTrack(track);
+                                                         }
+                                                     } else {
+                                                         handlePlayTrack(track);
+                                                     }
+                                                 }}
+                                                 className={`p-2 sm:p-2.5 rounded-full transition-transform active:scale-95 shadow-md cursor-pointer ${
+                                                     isCurrent
+                                                         ? 'bg-gradient-to-r from-pink-500 to-rose-500 text-white'
+                                                         : 'bg-gray-100 hover:bg-pink-500 dark:bg-slate-800 text-gray-700 hover:text-white dark:text-slate-300 dark:hover:text-white'
+                                                 }`}
+                                             >
+                                                 {isCurrent && isPlaying ? (
+                                                     <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-white" />
+                                                 ) : (
+                                                     <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-white ml-0.5" />
+                                                 )}
+                                             </button>
+                                         </div>
+                                     </div>
+                                 );
+                             })}
+                            </div>
                         </div>
                     )
                 ) : (
@@ -852,10 +883,11 @@ export default function ChatMusicJukebox({
                                             src={`https://www.youtube.com/embed/${getYoutubeId(activeTrack.videoUrl || '') || getYoutubeId(activeTrack.audioUrl || '')}?autoplay=1&enablejsapi=1&fs=1&origin=${encodeURIComponent(typeof window !== 'undefined' && window.location.origin.startsWith('http') && !window.location.origin.includes('localhost') ? window.location.origin : 'https://www.lifepartnerai.in')}&playsinline=1&rel=0`}
                                             className="w-full h-full border-0"
                                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; webkitfullscreen; fullscreen"
+                                            referrerPolicy="strict-origin-when-cross-origin"
                                             allowFullScreen
                                             title={activeTrack.title}
                                         />
-                                    ) : activeTrack.videoUrl && (activeTrack.videoUrl.startsWith('http://') || activeTrack.videoUrl.startsWith('https://')) && !activeTrack.videoUrl.includes('video-ssl') && (activeTrack.videoUrl.includes('.mp4') || activeTrack.videoUrl.includes('.webm') || activeTrack.videoUrl.includes('.ogg')) ? (
+                                    ) : activeTrack.videoUrl && (activeTrack.videoUrl.startsWith('http://') || activeTrack.videoUrl.startsWith('https://')) && (activeTrack.videoUrl.includes('.mp4') || activeTrack.videoUrl.includes('.m4v') || activeTrack.videoUrl.includes('.webm') || activeTrack.videoUrl.includes('.ogg')) ? (
                                         <video
                                             src={activeTrack.videoUrl}
                                             controls
@@ -947,10 +979,10 @@ export default function ChatMusicJukebox({
                                     </div>
                                 </div>
 
-                                {/* Companion Google AdSense Banner (Publisher ca-pub-1408290775036355) */}
-                                {!isUserVip && (
-                                    <div className="w-full bg-gray-50/50 dark:bg-slate-950/40 border-t border-gray-100 dark:border-slate-800 p-2">
-                                        <GoogleAdBanner slotId="1994444490" format="horizontal" />
+                                {/* Companion Web Google AdSense Banner (skipped inside native Android WebView) */}
+                                {!isUserVip && !isNativeApp && (
+                                    <div className="w-full bg-gray-50/50 dark:bg-slate-950/40 border-t border-gray-100 dark:border-slate-800 px-2 py-1">
+                                        <GoogleAdBanner slotId="1994444490" format="horizontal" compact />
                                     </div>
                                 )}
                             </div>
@@ -1023,7 +1055,8 @@ export default function ChatMusicJukebox({
 
                 {/* Active Audio Player Bar */}
                 {activeTab === 'audio' && activeTrack && (
-                    <div className="p-3 sm:p-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-gray-200/80 dark:border-slate-800 shadow-2xl space-y-2.5">
+                    <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-gray-200/80 dark:border-slate-800 shadow-2xl">
+                        <div className="max-w-3xl mx-auto w-full p-3 sm:p-4 space-y-2.5">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0 flex-1 pr-2">
                                 <img src={activeTrack.coverUrl} className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl object-cover shadow-md flex-shrink-0 bg-gray-100 dark:bg-slate-800 border border-gray-200/60 dark:border-slate-700/60" />
@@ -1118,6 +1151,7 @@ export default function ChatMusicJukebox({
                                 onChange={e => handleSeek(parseFloat(e.target.value))}
                                 className="w-full h-2 bg-gray-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer accent-pink-500"
                             />
+                        </div>
                         </div>
                     </div>
                 )}

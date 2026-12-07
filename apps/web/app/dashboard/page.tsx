@@ -669,9 +669,31 @@ function DashboardContent() {
             setInitialStoreTab('coins');
             setShowCoinStore(true);
         };
+        const handleOpenPremiumStore = () => {
+            setInitialStoreTab('premium');
+            setShowCoinStore(true);
+        };
         window.addEventListener('open_coin_store', handleOpenStore);
-        return () => window.removeEventListener('open_coin_store', handleOpenStore);
+        window.addEventListener('open_premium_store', handleOpenPremiumStore);
+        return () => {
+            window.removeEventListener('open_coin_store', handleOpenStore);
+            window.removeEventListener('open_premium_store', handleOpenPremiumStore);
+        };
     }, []);
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const bridge = (window as any).AndroidBridge || (window as any).androidBridge;
+        if (!bridge || typeof bridge.setBannerAdVisible !== 'function') return;
+        if (!currentUser) return;
+        const isVip = Boolean(currentUser?.is_premium) || (currentUser?.gender || '').toLowerCase() === 'female';
+        bridge.setBannerAdVisible(!isVip);
+        return () => {
+            try {
+                bridge.setBannerAdVisible(false);
+            } catch (_) {}
+        };
+    }, [currentUser?.id, currentUser?.is_premium, currentUser?.gender]);
 
     useEffect(() => {
         if (!searchParams) return;
@@ -1719,11 +1741,11 @@ function DashboardContent() {
                             </div>
                             <div className="absolute inset-0 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-500 opacity-0 group-hover:opacity-40 blur-lg transition-opacity pointer-events-none"></div>
                         </div>
-                        <div className="hidden sm:block">
-                            <span className="text-lg sm:text-xl font-heading font-bold bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 bg-clip-text text-transparent">
+                        <div className="hidden min-[400px]:flex items-baseline gap-1 shrink-0">
+                            <span className="text-base sm:text-xl font-heading font-bold bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 bg-clip-text text-transparent">
                                 LifePartner
                             </span>
-                            <span className="text-lg sm:text-xl font-heading font-bold text-gray-800 dark:text-gray-200"> AI</span>
+                            <span className="text-base sm:text-xl font-heading font-bold text-gray-800 dark:text-gray-200">AI</span>
                         </div>
                     </div>
 
@@ -1902,8 +1924,8 @@ function DashboardContent() {
                 {/* Main Feed Column */}
                 <div className={`flex-1 min-w-0 flex flex-col ${
                     activeTab === 'map' ? 'pb-0 h-full' :
-                    activeTab === 'community' ? ((isViewportMobile && isViewportKeyboardOpen) ? 'pb-0 h-full' : 'pb-20 lg:pb-4 h-[calc(100dvh-80px)] lg:h-[calc(100vh-95px)]') :
-                    'pb-20 sm:pb-20'
+                    activeTab === 'community' ? ((isViewportMobile && isViewportKeyboardOpen) ? 'pb-0 h-full' : 'pb-24 lg:pb-4 h-[calc(100dvh-80px)] lg:h-[calc(100vh-95px)]') :
+                    'pb-24 lg:pb-8'
                 }`}>
                     <div className={activeTab === 'home' ? 'block' : 'hidden'}>
                         {visitedTabs.has('home') && (

@@ -64,7 +64,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, r
             aria-label="Mobile Navigation"
             className="fixed bottom-0 left-0 right-0 z-[1000] lg:hidden w-full bg-white/95 dark:bg-gray-950/95 backdrop-blur-xl border-t border-gray-200/80 dark:border-gray-800/80 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.35)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] select-none"
         >
-            <div className="relative w-full max-w-lg mx-auto">
+            <div className="relative w-full max-w-2xl mx-auto">
 
                 {/* ─── More Popup (renders ABOVE the nav bar) ─── */}
                 {showMore && (
@@ -107,7 +107,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, r
                 )}
 
                 {/* ─── Main Nav Bar (Instagram-style Edge-to-Edge Docked) ─── */}
-                <div className="flex justify-around items-center w-full h-14 px-2">
+                <div className="flex justify-around items-center w-full h-14 sm:h-16 px-2 sm:px-4">
                     {primaryItems.map((item) => {
                         const isActive = activeTab === item.id;
                         return (

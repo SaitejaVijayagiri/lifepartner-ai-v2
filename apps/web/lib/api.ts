@@ -574,7 +574,11 @@ export const api = {
             body: JSON.stringify({ toUserId, giftId, cost })
         }),
         boostProfile: () => fetchAPI('/wallet/boost', { method: 'POST' }),
-        claimSparkReward: () => fetchAPI('/wallet/spark/claim', { method: 'POST' })
+        claimSparkReward: () => fetchAPI('/wallet/spark/claim', { method: 'POST' }),
+        claimAdReward: (rewardType: 'coins' | 'direct_message' | 'media_pass') => fetchAPI('/wallet/ad-reward', {
+            method: 'POST',
+            body: JSON.stringify({ rewardType })
+        })
     },
     ai: {
         getIcebreaker: (targetUserId: string) => fetchAPI('/ai/icebreaker', {

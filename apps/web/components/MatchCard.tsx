@@ -17,6 +17,7 @@ import dynamic from 'next/dynamic';
 
 const CompatibilityModal = dynamic(() => import('./CompatibilityModal'), { ssr: false });
 const StoryModal = dynamic(() => import('./StoryModal'), { ssr: false });
+const RewardedAdModal = dynamic(() => import('./RewardedAdModal'), { ssr: false });
 
 interface MatchCardProps {
     match: any;
@@ -77,7 +78,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
 
     // Independent States
     const { isUserOnline: checkUserOnline } = useSocket();
-    const { user: currentUser, setUser } = useAuth() as any;
+    const { user: currentUser, updateUser } = useAuth() as any;
     const matchTargetId = match?.id || match?.userId || (match as any)?.user_id;
     const isUserOnline = Boolean(checkUserOnline(matchTargetId) || match?.isOnline);
 
@@ -112,6 +113,8 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
     const [showDMModal, setShowDMModal] = useState(false);
     const [dmText, setDmText] = useState("");
     const [sendingDM, setSendingDM] = useState(false);
+    const [showDMAdModal, setShowDMAdModal] = useState(false);
+    const [claimingDMAd, setClaimingDMAd] = useState(false);
     const [showCosmicReport, setShowCosmicReport] = useState(false);
     const [activeHighlightSet, setActiveHighlightSet] = useState<any>(null);
 
@@ -581,7 +584,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
             
             // Update local quota if needed
             if (res.remaining !== undefined && res.remaining !== 'Unlimited') {
-                setUser({ ...currentUser, free_direct_messages: res.remaining });
+                updateUser?.({ free_direct_messages: res.remaining });
             }
             
             if (onConnect) onConnect(); // Trigger refresh if parent cares
@@ -589,6 +592,22 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
             toast.error(err.message || "Failed to send Direct Message");
         } finally {
             setSendingDM(false);
+        }
+    };
+
+    const handleClaimDMAd = async () => {
+        if (claimingDMAd) return;
+        setClaimingDMAd(true);
+        try {
+            const res = await api.wallet.claimAdReward('direct_message');
+            if (res?.freeDirectMessages !== undefined) {
+                updateUser?.({ free_direct_messages: res.freeDirectMessages });
+            }
+            toast.success('💬 +1 Free Direct Message unlocked! You can send your message now.');
+        } catch (err: any) {
+            toast.error(err?.message || 'Daily free DM ad limit reached for today.');
+        } finally {
+            setClaimingDMAd(false);
         }
     };
 
@@ -1467,9 +1486,25 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                                 <span>✨ Women message free! Send a message directly to start chatting anytime.</span>
                             </div>
                         ) : !currentUser?.is_premium ? (
-                            <div className="bg-purple-50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-800 p-3 rounded-xl flex items-center gap-2 text-sm text-purple-800 dark:text-purple-300">
-                                <Sparkles size={16} />
-                                You have <strong>{currentUser?.free_direct_messages ?? 3}</strong> free messages left.
+                            <div className="bg-purple-50 dark:bg-purple-900/20 border border-purple-100 dark:border-purple-800 p-3 rounded-xl flex flex-wrap items-center justify-between gap-2 text-sm text-purple-800 dark:text-purple-300">
+                                <div className="flex items-center gap-2">
+                                    <Sparkles size={16} className="shrink-0" />
+                                    <span>You have <strong>{currentUser?.free_direct_messages ?? 3}</strong> free messages left.</span>
+                                </div>
+                                {(currentUser?.free_direct_messages ?? 3) <= 2 && (
+                                    <button
+                                        type="button"
+                                        disabled={claimingDMAd}
+                                        onClick={() => setShowDMAdModal(true)}
+                                        className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all active:scale-95 cursor-pointer shrink-0 ${
+                                            (currentUser?.free_direct_messages ?? 3) <= 0
+                                                ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md animate-pulse'
+                                                : 'bg-purple-600/15 hover:bg-purple-600/25 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-700'
+                                        }`}
+                                    >
+                                        {claimingDMAd ? 'Unlocking...' : '🎬 Watch Ad (+1 Free DM)'}
+                                    </button>
+                                )}
                             </div>
                         ) : null}
 
@@ -1558,6 +1593,15 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                     user={activeHighlightSet.user}
                     currentUser={currentUser}
                     onClose={() => setActiveHighlightSet(null)}
+                />
+            )}
+            {showDMAdModal && (
+                <RewardedAdModal
+                    isOpen={showDMAdModal}
+                    onClose={() => setShowDMAdModal(false)}
+                    onUnlocked={handleClaimDMAd}
+                    partnerName={displayName}
+                    rewardType="direct_message"
                 />
             )}
         </div>

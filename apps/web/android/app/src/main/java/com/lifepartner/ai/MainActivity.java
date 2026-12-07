@@ -8,11 +8,15 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ActivityInfo;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.content.ActivityNotFoundException;
 import android.os.Bundle;
 import android.net.Uri;
 import android.provider.MediaStore;
+import android.util.DisplayMetrics;
 import android.util.Log;
+import android.view.Gravity;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -43,9 +47,16 @@ import com.getcapacitor.BridgeWebViewClient;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.onesignal.OneSignal;
 
+import com.google.android.gms.ads.AdError;
+import com.google.android.gms.ads.AdListener;
 import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.AdSize;
+import com.google.android.gms.ads.AdView;
+import com.google.android.gms.ads.FullScreenContentCallback;
 import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.interstitial.InterstitialAd;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 
@@ -74,6 +85,19 @@ public class MainActivity extends BridgeActivity {
 
     private RewardedAd rewardedAd;
     private boolean isAdLoading = false;
+    private int rewardedRetryAttempt = 0;
+
+    private InterstitialAd interstitialAd;
+    private boolean isInterstitialLoading = false;
+    private int interstitialRetryAttempt = 0;
+    private long lastInterstitialShownAt = 0L;
+    private static final long INTERSTITIAL_COOLDOWN_MS = 180_000L;
+
+    private AdView bannerAdView;
+    private boolean shouldShowBanner = false;
+    private boolean isBannerLoaded = false;
+    private boolean isImeOpenForBanner = false;
+    private final Handler adRetryHandler = new Handler(Looper.getMainLooper());
 
     private View mCustomView = null;
     private WebChromeClient.CustomViewCallback mCustomViewCallback = null;
@@ -222,6 +246,11 @@ public class MainActivity extends BridgeActivity {
                 if (v.getPaddingBottom() != neededBottomPad) {
                     v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), neededBottomPad);
                 }
+                boolean imeOpenNow = imeInsets.bottom > 0;
+                if (imeOpenNow != isImeOpenForBanner) {
+                    isImeOpenForBanner = imeOpenNow;
+                    updateBannerLayout();
+                }
                 try {
                     if (getBridge() != null && getBridge().getWebView() != null) {
                         final WebView webView = getBridge().getWebView();
@@ -348,11 +377,21 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private String getStringResourceSafe(int resId) {
+        try {
+            String value = getString(resId);
+            return value != null ? value.trim() : "";
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
     private void initAdMob() {
         try {
             MobileAds.initialize(this, initializationStatus -> {
                 Log.d(TAG, "Google Mobile Ads SDK Initialized.");
                 loadRewardedAd();
+                loadInterstitialAd();
             });
         } catch (Exception e) {
             Log.e(TAG, "Error initializing MobileAds: ", e);
@@ -360,16 +399,27 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void loadRewardedAd() {
-        if (isAdLoading || rewardedAd != null) return;
+        if (isAdLoading || rewardedAd != null || isFinishing() || isDestroyed()) return;
+        String unitId = getStringResourceSafe(R.string.admob_rewarded_unit_id);
+        if (unitId.isEmpty()) return;
+
         isAdLoading = true;
         AdRequest adRequest = new AdRequest.Builder().build();
-        // Production Rewarded Video Ad Unit
-        RewardedAd.load(this, "ca-app-pub-1408290775036355/7913400523", adRequest, new RewardedAdLoadCallback() {
+        RewardedAd.load(this, unitId, adRequest, new RewardedAdLoadCallback() {
             @Override
             public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
-                Log.w(TAG, "Rewarded ad failed to load: " + loadAdError.getMessage());
+                Log.w(TAG, "Rewarded ad failed to load (" + loadAdError.getCode() + "): " + loadAdError.getMessage());
                 rewardedAd = null;
                 isAdLoading = false;
+                if (rewardedRetryAttempt < 5 && !isFinishing() && !isDestroyed()) {
+                    rewardedRetryAttempt++;
+                    long delayMs = Math.min(60_000L, 4_000L * (1L << Math.min(rewardedRetryAttempt - 1, 4)));
+                    adRetryHandler.postDelayed(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            loadRewardedAd();
+                        }
+                    }, delayMs);
+                }
             }
 
             @Override
@@ -377,6 +427,7 @@ public class MainActivity extends BridgeActivity {
                 Log.d(TAG, "Rewarded ad loaded successfully.");
                 rewardedAd = ad;
                 isAdLoading = false;
+                rewardedRetryAttempt = 0;
             }
         });
     }
@@ -384,27 +435,196 @@ public class MainActivity extends BridgeActivity {
     public void showNativeRewardedAd() {
         runOnUiThread(() -> {
             if (rewardedAd != null) {
-                rewardedAd.show(MainActivity.this, rewardItem -> {
+                final RewardedAd adToShow = rewardedAd;
+                rewardedAd = null;
+                final boolean[] rewardGranted = { false };
+
+                adToShow.setFullScreenContentCallback(new FullScreenContentCallback() {
+                    @Override
+                    public void onAdDismissedFullScreenContent() {
+                        loadRewardedAd();
+                        if (!rewardGranted[0] && getBridge() != null && getBridge().getWebView() != null) {
+                            getBridge().getWebView().evaluateJavascript(
+                                "if (window.onNativeAdDismissed) { window.onNativeAdDismissed(); }",
+                                null
+                            );
+                        }
+                    }
+
+                    @Override
+                    public void onAdFailedToShowFullScreenContent(@NonNull AdError adError) {
+                        Log.w(TAG, "Rewarded ad failed to show: " + adError.getMessage());
+                        loadRewardedAd();
+                        if (getBridge() != null && getBridge().getWebView() != null) {
+                            getBridge().getWebView().evaluateJavascript(
+                                "if (window.onNativeAdFallback) { window.onNativeAdFallback(); }",
+                                null
+                            );
+                        }
+                    }
+                });
+
+                adToShow.show(MainActivity.this, rewardItem -> {
+                    rewardGranted[0] = true;
                     Log.d(TAG, "User earned reward from rewarded video ad.");
                     if (getBridge() != null && getBridge().getWebView() != null) {
                         getBridge().getWebView().evaluateJavascript(
-                            "if (window.onNativeAdRewardEarned) { window.onNativeAdRewardEarned(); }", 
+                            "if (window.onNativeAdRewardEarned) { window.onNativeAdRewardEarned(); }",
                             null
                         );
                     }
                 });
-                rewardedAd = null;
-                loadRewardedAd(); // Preload next ad
             } else {
                 Log.w(TAG, "Rewarded ad not loaded yet, triggering web fallback.");
                 loadRewardedAd();
                 if (getBridge() != null && getBridge().getWebView() != null) {
                     getBridge().getWebView().evaluateJavascript(
-                        "if (window.onNativeAdFallback) { window.onNativeAdFallback(); }", 
+                        "if (window.onNativeAdFallback) { window.onNativeAdFallback(); }",
                         null
                     );
                 }
             }
+        });
+    }
+
+    private void loadInterstitialAd() {
+        if (isInterstitialLoading || interstitialAd != null || isFinishing() || isDestroyed()) return;
+        String unitId = getStringResourceSafe(R.string.admob_interstitial_unit_id);
+        if (unitId.isEmpty()) return;
+
+        isInterstitialLoading = true;
+        AdRequest adRequest = new AdRequest.Builder().build();
+        InterstitialAd.load(this, unitId, adRequest, new InterstitialAdLoadCallback() {
+            @Override
+            public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                Log.w(TAG, "Interstitial ad failed to load: " + loadAdError.getMessage());
+                interstitialAd = null;
+                isInterstitialLoading = false;
+                if (interstitialRetryAttempt < 5 && !isFinishing() && !isDestroyed()) {
+                    interstitialRetryAttempt++;
+                    long delayMs = Math.min(60_000L, 5_000L * (1L << Math.min(interstitialRetryAttempt - 1, 4)));
+                    adRetryHandler.postDelayed(() -> {
+                        if (!isFinishing() && !isDestroyed()) {
+                            loadInterstitialAd();
+                        }
+                    }, delayMs);
+                }
+            }
+
+            @Override
+            public void onAdLoaded(@NonNull InterstitialAd ad) {
+                Log.d(TAG, "Interstitial ad loaded successfully.");
+                interstitialAd = ad;
+                isInterstitialLoading = false;
+                interstitialRetryAttempt = 0;
+            }
+        });
+    }
+
+    public boolean showNativeInterstitialAd() {
+        long now = System.currentTimeMillis();
+        if (interstitialAd == null || (now - lastInterstitialShownAt) < INTERSTITIAL_COOLDOWN_MS) {
+            if (interstitialAd == null) {
+                runOnUiThread(this::loadInterstitialAd);
+            }
+            return false;
+        }
+
+        final InterstitialAd adToShow = interstitialAd;
+        interstitialAd = null;
+        lastInterstitialShownAt = now;
+        runOnUiThread(() -> {
+            adToShow.setFullScreenContentCallback(new FullScreenContentCallback() {
+                @Override
+                public void onAdDismissedFullScreenContent() {
+                    loadInterstitialAd();
+                }
+
+                @Override
+                public void onAdFailedToShowFullScreenContent(@NonNull AdError adError) {
+                    loadInterstitialAd();
+                }
+            });
+            adToShow.show(MainActivity.this);
+        });
+        return true;
+    }
+
+    public void setBannerAdVisible(boolean visible) {
+        shouldShowBanner = visible;
+        runOnUiThread(() -> {
+            String unitId = getStringResourceSafe(R.string.admob_banner_unit_id);
+            if (unitId.isEmpty()) {
+                isBannerLoaded = false;
+                updateBannerLayout();
+                return;
+            }
+
+            if (visible && bannerAdView == null) {
+                View root = findViewById(android.R.id.content);
+                if (root instanceof FrameLayout) {
+                    FrameLayout rootContainer = (FrameLayout) root;
+                    AdView adView = new AdView(MainActivity.this);
+                    adView.setAdUnitId(unitId);
+
+                    DisplayMetrics dm = getResources().getDisplayMetrics();
+                    int adWidthDp = Math.max(320, Math.round(dm.widthPixels / Math.max(1f, dm.density)));
+                    AdSize adaptiveSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(MainActivity.this, adWidthDp);
+                    adView.setAdSize(adaptiveSize);
+                    adView.setVisibility(View.GONE);
+                    adView.setAdListener(new AdListener() {
+                        @Override
+                        public void onAdLoaded() {
+                            isBannerLoaded = true;
+                            updateBannerLayout();
+                        }
+
+                        @Override
+                        public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                            Log.w(TAG, "Banner ad failed to load: " + loadAdError.getMessage());
+                            isBannerLoaded = false;
+                            updateBannerLayout();
+                        }
+                    });
+
+                    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL
+                    );
+                    rootContainer.addView(adView, lp);
+                    bannerAdView = adView;
+                    bannerAdView.loadAd(new AdRequest.Builder().build());
+                }
+            }
+            updateBannerLayout();
+        });
+    }
+
+    private void updateBannerLayout() {
+        runOnUiThread(() -> {
+            boolean show = shouldShowBanner && isBannerLoaded && !isImeOpenForBanner && bannerAdView != null;
+            int bannerHeightPx = 0;
+            if (bannerAdView != null) {
+                bannerAdView.setVisibility(show ? View.VISIBLE : View.GONE);
+                if (show) {
+                    AdSize size = bannerAdView.getAdSize();
+                    bannerHeightPx = size != null ? size.getHeightInPixels(MainActivity.this) : bannerAdView.getMeasuredHeight();
+                }
+            }
+            try {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    View webView = getBridge().getWebView();
+                    ViewGroup.LayoutParams rawLp = webView.getLayoutParams();
+                    if (rawLp instanceof ViewGroup.MarginLayoutParams) {
+                        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) rawLp;
+                        if (mlp.bottomMargin != bannerHeightPx) {
+                            mlp.bottomMargin = bannerHeightPx;
+                            webView.setLayoutParams(mlp);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
         });
     }
 
@@ -499,11 +719,21 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception e) {
             Log.e(TAG, "Error refreshing tokens in onResume: ", e);
         }
+        if (bannerAdView != null) {
+            try {
+                bannerAdView.resume();
+            } catch (Exception ignored) {}
+        }
         OfflineSyncManager.flushPendingActions(this);
     }
 
     @Override
     public void onPause() {
+        if (bannerAdView != null) {
+            try {
+                bannerAdView.pause();
+            } catch (Exception ignored) {}
+        }
         super.onPause();
         isAppInForeground = false;
         try {
@@ -514,6 +744,13 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        adRetryHandler.removeCallbacksAndMessages(null);
+        if (bannerAdView != null) {
+            try {
+                bannerAdView.destroy();
+            } catch (Exception ignored) {}
+            bannerAdView = null;
+        }
         WeakReference<MainActivity> ref = currentInstanceRef;
         if (ref != null && ref.get() == this) {
             currentInstanceRef = null;
@@ -1525,6 +1762,21 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public boolean isRewardedAdReady() {
             return rewardedAd != null;
+        }
+
+        @JavascriptInterface
+        public boolean isInterstitialAdReady() {
+            return interstitialAd != null;
+        }
+
+        @JavascriptInterface
+        public boolean showInterstitialAd() {
+            return showNativeInterstitialAd();
+        }
+
+        @JavascriptInterface
+        public void setBannerAdVisible(boolean visible) {
+            MainActivity.this.setBannerAdVisible(visible);
         }
 
         @JavascriptInterface

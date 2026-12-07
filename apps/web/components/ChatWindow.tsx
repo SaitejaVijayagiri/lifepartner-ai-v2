@@ -161,8 +161,8 @@ const ChatSharedMediaCard = ({
     const rawYtId = (videoUrl ? getYoutubeId(videoUrl) : null) || (audioUrl ? getYoutubeId(audioUrl) : null);
     const resolvedYtId = dynamicYtId || rawYtId;
     const isCorrupted = (audioUrl && audioUrl.includes('[Hidden Contact')) || (videoUrl && videoUrl.includes('[Hidden Contact'));
-    const isDirectVideo = (videoUrl && (videoUrl.startsWith('http://') || videoUrl.startsWith('https://')) && !videoUrl.includes('video-ssl') && (videoUrl.includes('.mp4') || videoUrl.includes('.webm') || videoUrl.includes('.ogg'))) ||
-                          (audioUrl && (audioUrl.startsWith('http://') || audioUrl.startsWith('https://')) && !audioUrl.includes('video-ssl') && (audioUrl.includes('.mp4') || audioUrl.includes('.webm') || audioUrl.includes('.ogg')));
+    const isDirectVideo = (videoUrl && (videoUrl.startsWith('http://') || videoUrl.startsWith('https://')) && (videoUrl.includes('.mp4') || videoUrl.includes('.m4v') || videoUrl.includes('.webm') || videoUrl.includes('.ogg'))) ||
+                          (audioUrl && (audioUrl.startsWith('http://') || audioUrl.startsWith('https://')) && (audioUrl.includes('.mp4') || audioUrl.includes('.m4v') || audioUrl.includes('.webm') || audioUrl.includes('.ogg')));
     const effectiveVideoUrl = videoUrl || (isDirectVideo ? audioUrl : '');
 
     const toggleAudio = (e: React.MouseEvent) => {
@@ -291,6 +291,7 @@ const ChatSharedMediaCard = ({
                             src={`https://www.youtube.com/embed/${resolvedYtId}?autoplay=1&enablejsapi=1&fs=1&origin=${encodeURIComponent(typeof window !== 'undefined' && window.location.origin.startsWith('http') && !window.location.origin.includes('localhost') ? window.location.origin : 'https://www.lifepartnerai.in')}&playsinline=1&rel=0`}
                             className="w-full h-full border-0"
                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; webkitfullscreen; fullscreen"
+                            referrerPolicy="strict-origin-when-cross-origin"
                             allowFullScreen
                             title={title}
                         />
@@ -639,6 +640,7 @@ const YoutubeEmbedCard = ({ videoId, onFullscreen }: { videoId: string, onFullsc
                     className="w-full h-full rounded-xl"
                     frameBorder="0"
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    referrerPolicy="strict-origin-when-cross-origin"
                     allowFullScreen
                 ></iframe>
             ) : (
@@ -2256,7 +2258,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
     return (
         <div 
             style={mobileViewportStyle}
-            className={className || "fixed inset-0 w-full h-[100dvh] md:inset-auto md:h-[600px] md:w-[400px] md:bottom-4 md:right-4 bg-white dark:bg-gray-900 md:rounded-3xl rounded-none shadow-2xl flex flex-col border border-gray-100 dark:border-gray-800 overflow-hidden z-[2000] md:animate-in md:fade-in md:zoom-in-95 md:duration-200"}
+            className={className || "fixed inset-0 w-full h-[100dvh] md:inset-auto md:h-[min(640px,calc(100dvh-2rem))] md:w-[420px] md:bottom-4 md:right-4 bg-white dark:bg-gray-900 md:rounded-3xl rounded-none shadow-2xl flex flex-col border border-gray-100 dark:border-gray-800 overflow-hidden z-[2000] md:animate-in md:fade-in md:zoom-in-95 md:duration-200"}
         >
             <style>{`
                 @keyframes wiggle {

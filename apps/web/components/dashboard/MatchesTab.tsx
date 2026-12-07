@@ -34,6 +34,7 @@ import MatchCard from '@/components/MatchCard';
 const StoryModal = dynamic(() => import('@/components/StoryModal'));
 const StoryCreator = dynamic(() => import('@/components/StoryCreator'), { ssr: false });
 const HostSpeedDateModal = dynamic(() => import('@/components/HostSpeedDateModal'), { ssr: false });
+const GoogleAdBanner = dynamic(() => import('@/components/GoogleAdBanner'), { ssr: false });
 
 interface MatchesTabProps {
     currentUser: any;
@@ -1354,6 +1355,11 @@ export default function MatchesTab({
                     );
                 })}
             </div>
+
+            {/* Non-VIP Web Sponsored Banner */}
+            {!currentUser?.is_premium && currentUser?.gender?.toLowerCase() !== 'female' && displayMatches.length > 0 && (
+                <GoogleAdBanner slotId="1994444490" format="horizontal" className="mt-6" />
+            )}
 
             {/* Load Balancing & Infinite Stream Sentinel */}
             {hasMore && !searchQuery.trim() && !aiFilters && activeSmartFilterCount === 0 && displayMatches.length > 0 && (

@@ -8,6 +8,7 @@ import { api, clearPersistentAuthStorage } from '@/lib/api';
 import { MapPin, LogOut, Sparkles, ShieldCheck, Check } from 'lucide-react';
 import { RELIGION_OPTIONS, ZODIAC_OPTIONS } from '@/lib/religionUtils';
 import { detectVisitorGeo } from '@/lib/geoDetect';
+import { detectGpsOrIpLocation, fetchIpAutoLocation } from '@/lib/locationAutofill';
 import { compressProfilePhotos, MAX_PROFILE_PHOTOS } from '@/lib/imageUpload';
 import RequestVerificationButton from '@/components/RequestVerificationButton';
 
@@ -173,6 +174,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
             const pendingPhotoPrivacy = localStorage.getItem('pendingPhotoPrivacy');
             const detectedGeo = detectVisitorGeo();
             const resolvedCountry = pendingCountry || (detectedGeo.country !== 'Worldwide' ? detectedGeo.country : 'India');
+            const detectedTzCity = detectedGeo.city && detectedGeo.city !== 'Global Singles' ? detectedGeo.city : '';
 
             let u: any = {};
             const storedUser = localStorage.getItem('user');
@@ -191,9 +193,29 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                 name: prev.name || u.name || u.full_name || pendingName || '',
                 gender: u.gender || validPendingGender || savedGender || prev.gender || '',
                 age: prev.age || (u.age && u.age >= 18 ? String(u.age) : '') || pendingAge || '',
+                city: prev.city || detectedTzCity,
                 country: prev.country && prev.country !== 'India' ? prev.country : resolvedCountry,
                 photo_privacy: prev.photo_privacy || pendingPhotoPrivacy || (validPendingGender === 'Female' || u.gender === 'Female' ? 'blurred_until_accept' : '')
             }));
+
+            // Silent IP-based live location auto-fill for new profiles (no intrusive OS permission popup)
+            fetchIpAutoLocation().then((ipLoc) => {
+                if (!ipLoc) return;
+                setData((prev: any) => {
+                    if (prev.city && String(prev.city).trim() && prev.city !== detectedTzCity) {
+                        return prev;
+                    }
+                    return {
+                        ...prev,
+                        city: prev.city && prev.city !== detectedTzCity ? prev.city : (ipLoc.city || prev.city || ''),
+                        district: prev.district || ipLoc.district || '',
+                        state: prev.state || ipLoc.state || '',
+                        country: (prev.country && prev.country !== 'India') ? prev.country : (ipLoc.country || prev.country || 'India'),
+                        lat: prev.lat || (ipLoc.lat !== undefined ? String(ipLoc.lat) : ''),
+                        lng: prev.lng || (ipLoc.lng !== undefined ? String(ipLoc.lng) : ''),
+                    };
+                });
+            }).catch(() => {});
 
             api.profile.getMe().then((me: any) => {
                 if (!me) return;
@@ -299,42 +321,40 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
 
     const [gpsLoading, setGpsLoading] = useState(false);
 
-    const handleGPS = () => {
-        if (!navigator.geolocation) {
-            toast.error("Geolocation is not supported by your browser.");
-            return;
-        }
-
+    const handleGPS = async () => {
         setGpsLoading(true);
-        navigator.geolocation.getCurrentPosition(
-            async (position) => {
-                const { latitude, longitude } = position.coords;
-                try {
-                    const res = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`);
-                    const apiData = await res.json();
-
-                    setData((prev: any) => ({
-                        ...prev,
-                        city: apiData.city || apiData.locality || "",
-                        district: apiData.localityInfo?.administrative?.find((x: any) => x.adminLevel === 5 || (x.name && x.name.toLowerCase().includes('district')))?.name || apiData.principalSubdivision || "",
-                        state: apiData.principalSubdivision || "",
-                        country: apiData.countryName || prev.country || "India",
-                        lat: latitude.toString(),
-                        lng: longitude.toString()
-                    }));
-                    toast.success("Location & GPS coordinates updated!");
-                } catch (error) {
-                    console.error("GPS Error:", error);
-                    toast.error("Failed to fetch location details.");
-                } finally {
-                    setGpsLoading(false);
+        try {
+            const { location, permissionDenied } = await detectGpsOrIpLocation();
+            if (location && (location.city || location.state || location.lat !== undefined)) {
+                setData((prev: any) => ({
+                    ...prev,
+                    city: location.city || prev.city || '',
+                    district: location.district || '',
+                    state: location.state || prev.state || '',
+                    country: location.country || prev.country || 'India',
+                    lat: location.lat !== undefined ? String(location.lat) : prev.lat,
+                    lng: location.lng !== undefined ? String(location.lng) : prev.lng,
+                }));
+                if (location.source === 'gps') {
+                    toast.success('Location & GPS coordinates updated!');
+                } else if (permissionDenied) {
+                    toast.info('GPS permission denied — auto-filled city from network.');
+                } else {
+                    toast.info('Approximate city auto-filled — you can refine it anytime.');
                 }
-            },
-            () => {
-                toast.error("Unable to retrieve your location.");
-                setGpsLoading(false);
+            } else {
+                toast.error(
+                    permissionDenied
+                        ? 'Location permission denied. Enable location in settings or enter your city.'
+                        : 'Unable to retrieve your location. Please enter your city.'
+                );
             }
-        );
+        } catch (error) {
+            console.error('GPS Error:', error);
+            toast.error('Failed to fetch location details.');
+        } finally {
+            setGpsLoading(false);
+        }
     };
 
     const toggleHobbyChip = (hobby: string) => {
@@ -487,7 +507,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
             : `Next: ${STEPS[currentStep + 1].title.split(' ')[0]}`;
 
     return (
-        <div className="flex flex-col lg:flex-row w-full min-h-[100dvh] lg:min-h-0 lg:h-[85dvh] bg-white dark:bg-gray-900 lg:rounded-2xl shadow-none lg:shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-500">
+        <div className="flex flex-col lg:flex-row w-full min-h-[100dvh] md:min-h-0 md:max-w-3xl lg:max-w-6xl lg:h-[85dvh] bg-white dark:bg-gray-900 md:rounded-2xl shadow-none md:shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-500">
             {/* LEFT PANEL: Visual & Quote */}
             <div className={`w-full lg:w-1/3 shrink-0 h-auto lg:h-auto text-white p-5 lg:p-10 flex flex-col justify-between relative transition-all duration-700 bg-gradient-to-br ${GRADIENTS[stepId as keyof typeof GRADIENTS] || "from-gray-700 to-gray-900"}`}>
                 <div className="z-10 flex justify-between lg:block items-center mb-4 lg:mb-0">
@@ -727,7 +747,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                         <span className="text-rose-500 font-bold">*</span>
                                     </label>
                                     <div className="flex gap-2 w-full">
-                                        <div className="flex-1">
+                                        <div className="flex-1 min-w-0">
                                             <Input placeholder="e.g. Mumbai, Jalandhar, Colombo, Dallas" value={data.city} onChange={e => update('city', e.target.value)} />
                                         </div>
                                         <Button
@@ -735,7 +755,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                             variant="outline"
                                             onClick={handleGPS}
                                             disabled={gpsLoading}
-                                            className="whitespace-nowrap"
+                                            className="whitespace-nowrap shrink-0"
                                         >
                                             {gpsLoading ? (
                                                 <div className="animate-spin h-4 w-4 border-2 border-indigo-600 border-t-transparent rounded-full"></div>
@@ -1350,7 +1370,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                 </div>
 
                 {/* Footer Buttons - Mobile-first stacked layout avoids horizontal overflow */}
-                <div className="mt-8 pt-4 border-t dark:border-gray-800 flex flex-col-reverse sm:flex-row sm:justify-between sm:items-center gap-2.5">
+                <div className="mt-8 pt-4 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] border-t dark:border-gray-800 flex flex-col-reverse sm:flex-row sm:justify-between sm:items-center gap-2.5">
                     <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
                         {currentStep > 0 ? (
                             <Button type="button" variant="outline" onClick={handleBack} className="w-28 sm:w-32 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800">Back</Button>

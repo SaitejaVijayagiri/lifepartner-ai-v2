@@ -198,17 +198,31 @@ export default function RootLayout({
           })();
         `}</Script>
 
-        {/* Google AdSense - only load on desktop/mobile web, NEVER inside native Android app */}
+        {/* Google AdSense - only load on desktop/mobile web across non-auth pages, NEVER inside native Android app */}
         <Script id="adsense-loader" strategy="afterInteractive">{`
-          var adPath = (window.location && window.location.pathname) || '';
-          var isAdEditorialRoute = adPath.indexOf('/blog') === 0 || adPath.indexOf('/matrimony') === 0 || adPath.indexOf('/dating') === 0;
-          if (isAdEditorialRoute && !document.documentElement.hasAttribute('data-capacitor') && !window.AndroidBridge && !window.androidBridge && !/LifePartnerApp|Capacitor/i.test(navigator.userAgent)) {
-            var adScript = document.createElement('script');
-            adScript.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1408290775036355";
-            adScript.async = true;
-            adScript.crossOrigin = "anonymous";
-            document.head.appendChild(adScript);
-          }
+          window.__ensureWebAdSense = function() {
+            if (typeof window === 'undefined') return;
+            var adPath = (window.location && window.location.pathname) || '';
+            var isExcludedAdRoute =
+              adPath.indexOf('/login') === 0 ||
+              adPath.indexOf('/register') === 0 ||
+              adPath.indexOf('/onboarding') === 0 ||
+              adPath.indexOf('/forgot-password') === 0 ||
+              adPath.indexOf('/reset-password') === 0 ||
+              adPath.indexOf('/auth') === 0 ||
+              adPath.indexOf('/admin') === 0 ||
+              adPath.indexOf('/delete-account') === 0;
+            var isNative = document.documentElement.hasAttribute('data-capacitor') || !!window.AndroidBridge || !!window.androidBridge || /LifePartnerApp|Capacitor/i.test(navigator.userAgent);
+            if (!isExcludedAdRoute && !isNative && !document.getElementById('adsense-sdk-js')) {
+              var adScript = document.createElement('script');
+              adScript.id = 'adsense-sdk-js';
+              adScript.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1408290775036355";
+              adScript.async = true;
+              adScript.crossOrigin = "anonymous";
+              document.head.appendChild(adScript);
+            }
+          };
+          window.__ensureWebAdSense();
         `}</Script>
 
         {/* Google Analytics (GA4) */}

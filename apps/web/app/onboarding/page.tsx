@@ -29,6 +29,9 @@ export default function OnboardingPage() {
         try {
             setLoading(true);
 
+            const parsedLat = data.lat !== undefined && data.lat !== '' ? parseFloat(String(data.lat)) : undefined;
+            const parsedLng = data.lng !== undefined && data.lng !== '' ? parseFloat(String(data.lng)) : undefined;
+
             // Transform wizard data to API structure
             const payload = {
                 name: data.name,
@@ -40,8 +43,7 @@ export default function OnboardingPage() {
                     district: data.district,
                     state: data.state,
                     country: data.country,
-                    lat: data.lat,
-                    lng: data.lng
+                    ...(Number.isFinite(parsedLat) && Number.isFinite(parsedLng) ? { lat: parsedLat, lng: parsedLng } : {})
                 },
 
                 religion: {

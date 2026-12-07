@@ -17,6 +17,7 @@ const nextConfig = {
     env: {
         NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'https://lifepartner-backend-295663053086.asia-south1.run.app',
         NEXT_PUBLIC_SOCKET_URL: process.env.NEXT_PUBLIC_SOCKET_URL || process.env.NEXT_PUBLIC_API_URL || 'https://lifepartner-backend-295663053086.asia-south1.run.app',
+        NEXT_PUBLIC_SPONSOR_VIDEO_URL: process.env.NEXT_PUBLIC_SPONSOR_VIDEO_URL || '/videos/sponsor-ad.mp4',
     },
     images: {
         remotePatterns: [
@@ -120,6 +121,15 @@ const nextConfig = {
             },
             {
                 source: '/icons/:path*',
+                headers: [
+                    {
+                        key: 'Cache-Control',
+                        value: 'public, max-age=31536000, immutable',
+                    },
+                ],
+            },
+            {
+                source: '/videos/:path*',
                 headers: [
                     {
                         key: 'Cache-Control',

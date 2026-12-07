@@ -239,4 +239,140 @@ router.post('/spark/claim', authenticateToken, async (req: any, res) => {
     }
 });
 
+/**
+ * POST /api/wallet/ad-reward
+ * Grants a daily-capped reward for watching a rewarded video ad (coins, direct_message, or media_pass).
+ */
+router.post('/ad-reward', authenticateToken, async (req: any, res) => {
+    try {
+        const userId = req.user.userId;
+        const rewardType = typeof req.body?.rewardType === 'string' ? req.body.rewardType : '';
+        if (!['coins', 'direct_message', 'media_pass'].includes(rewardType)) {
+            return res.status(400).json({ error: 'Invalid reward type' });
+        }
+
+        const todayStr = new Date().toISOString().split('T')[0];
+        const COIN_AD_DAILY_CAP = 5;
+        const COINS_PER_AD = 15;
+        const DM_AD_DAILY_CAP = 3;
+        const DM_PER_AD = 1;
+
+        const outcome = await prisma.$transaction(async (tx) => {
+            const profile = await tx.profiles.findUnique({
+                where: { user_id: userId },
+                select: { metadata: true }
+            });
+            const meta: any = (profile?.metadata && typeof profile.metadata === 'object') ? profile.metadata : {};
+            const currentRewards = (meta.ad_rewards && meta.ad_rewards.date === todayStr)
+                ? {
+                    date: todayStr,
+                    coins_count: Number(meta.ad_rewards.coins_count) || 0,
+                    dm_count: Number(meta.ad_rewards.dm_count) || 0,
+                    media_pass_count: Number(meta.ad_rewards.media_pass_count) || 0,
+                }
+                : { date: todayStr, coins_count: 0, dm_count: 0, media_pass_count: 0 };
+
+            if (rewardType === 'coins' && currentRewards.coins_count >= COIN_AD_DAILY_CAP) {
+                return { limitReached: true, cap: COIN_AD_DAILY_CAP, label: 'Coin ad rewards' };
+            }
+            if (rewardType === 'direct_message' && currentRewards.dm_count >= DM_AD_DAILY_CAP) {
+                return { limitReached: true, cap: DM_AD_DAILY_CAP, label: 'Direct Message ad rewards' };
+            }
+
+            let coinsAwarded = 0;
+            let dmAwarded = 0;
+            if (rewardType === 'coins') {
+                currentRewards.coins_count += 1;
+                coinsAwarded = COINS_PER_AD;
+            } else if (rewardType === 'direct_message') {
+                currentRewards.dm_count += 1;
+                dmAwarded = DM_PER_AD;
+            } else {
+                currentRewards.media_pass_count += 1;
+            }
+
+            const updatedMeta = { ...meta, ad_rewards: currentRewards };
+            await tx.profiles.upsert({
+                where: { user_id: userId },
+                create: { user_id: userId, metadata: updatedMeta },
+                update: { metadata: updatedMeta }
+            });
+
+            let userState: { coins: number | null; free_direct_messages: number | null } | null = null;
+            if (coinsAwarded > 0) {
+                userState = await tx.users.update({
+                    where: { id: userId },
+                    data: { coins: { increment: coinsAwarded } },
+                    select: { coins: true, free_direct_messages: true }
+                });
+                await tx.transactions.create({
+                    data: {
+                        user_id: userId,
+                        type: 'REWARD',
+                        amount: coinsAwarded,
+                        currency: 'COINS',
+                        description: 'Rewarded Video Ad (+15 Coins)',
+                        status: 'SUCCESS'
+                    }
+                });
+            } else if (dmAwarded > 0) {
+                userState = await tx.users.update({
+                    where: { id: userId },
+                    data: { free_direct_messages: { increment: dmAwarded } },
+                    select: { coins: true, free_direct_messages: true }
+                });
+                await tx.transactions.create({
+                    data: {
+                        user_id: userId,
+                        type: 'REWARD',
+                        amount: dmAwarded,
+                        currency: 'DM_CREDIT',
+                        description: 'Rewarded Video Ad (+1 Free Direct Message)',
+                        status: 'SUCCESS'
+                    }
+                });
+            } else {
+                userState = await tx.users.findUnique({
+                    where: { id: userId },
+                    select: { coins: true, free_direct_messages: true }
+                });
+            }
+
+            return {
+                limitReached: false,
+                coinsAwarded,
+                dmAwarded,
+                newBalance: userState?.coins ?? 0,
+                freeDirectMessages: userState?.free_direct_messages ?? 0,
+                dailyRemaining: rewardType === 'coins'
+                    ? COIN_AD_DAILY_CAP - currentRewards.coins_count
+                    : rewardType === 'direct_message'
+                        ? DM_AD_DAILY_CAP - currentRewards.dm_count
+                        : null
+            };
+        });
+
+        if (outcome.limitReached) {
+            return res.status(429).json({
+                error: `Daily limit of ${outcome.cap} ${outcome.label} reached. Come back tomorrow or upgrade to VIP!`,
+                limitReached: true
+            });
+        }
+
+        trackFeatureActivity('monetization', { userId, req, action: `ad_reward_${rewardType}`, throttleMs: 10_000 }).catch(() => {});
+        return res.json({
+            success: true,
+            rewardType,
+            coinsAwarded: outcome.coinsAwarded,
+            dmAwarded: outcome.dmAwarded,
+            newBalance: outcome.newBalance,
+            freeDirectMessages: outcome.freeDirectMessages,
+            dailyRemaining: outcome.dailyRemaining
+        });
+    } catch (e: any) {
+        console.error('Failed to claim ad reward', e);
+        return res.status(500).json({ error: 'Failed to claim ad reward' });
+    }
+});
+
 export default router;

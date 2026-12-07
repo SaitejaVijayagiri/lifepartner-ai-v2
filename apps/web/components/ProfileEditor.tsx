@@ -9,6 +9,7 @@ import { RELIGION_OPTIONS, ZODIAC_OPTIONS } from '@/lib/religionUtils';
 import Cropper from 'react-easy-crop';
 import { Edit2, Trash2, Camera, X, RotateCw, Sparkles, Wand2, Lock } from 'lucide-react';
 import { compressProfilePhotos, MAX_PROFILE_PHOTOS } from '@/lib/imageUpload';
+import { detectGpsOrIpLocation } from '@/lib/locationAutofill';
 
 interface ProfileEditorProps {
     initialData: any;
@@ -859,44 +860,29 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
                             <label className="text-sm font-medium text-gray-700 dark:text-gray-300 flex justify-between">
                                 <span>Current Location</span>
                                 <button
-                                    onClick={(e) => {
+                                    type="button"
+                                    onClick={async (e) => {
                                         e.preventDefault();
-                                        if (navigator.geolocation) {
-                                            const btn = e.currentTarget;
-                                            btn.innerText = "📍 Locating...";
-                                            navigator.geolocation.getCurrentPosition(async (position) => {
-                                                try {
-                                                    const { latitude, longitude } = position.coords;
-                                                    // BigDataCloud (More reliable for India State/District)
-                                                    const res = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`);
-                                                    const data = await res.json();
-
-                                                    // Better Address Parsing
-                                                    const detectedCity = data.locality || data.city || data.principalSubdivision || "Unknown City";
-                                                    const detectedDistrict = data.localityInfo?.administrative?.find((x: any) => x.adminLevel === 5 || (x.name && x.name.toLowerCase().includes('district')))?.name || data.principalSubdivision || detectedCity;
-                                                    const detectedState = data.principalSubdivision || data.localityInfo?.administrative?.find((x: any) => x.order === 4)?.name || "Unknown State";
-                                                    const detectedCountry = data.countryName || formData.location?.country || "";
-
-                                                    // Update All Location Fields
-                                                    handleChange('location', 'city', detectedCity);
-                                                    handleChange('location', 'district', detectedDistrict);
-                                                    handleChange('location', 'state', detectedState);
-                                                    handleChange('location', 'country', detectedCountry);
-
-                                                    // Save Coordinates for Proximity Search
-                                                    handleChange('location', 'lat', latitude);
-                                                    handleChange('location', 'lng', longitude);
-
-                                                    btn.innerText = "✅ Detected";
-                                                    setTimeout(() => btn.innerText = "📍 Use GPS", 2000);
-                                                } catch (err) {
-                                                    toast.error("Could not fetch address details. Please enter manually.");
-                                                    btn.innerText = "📍 Use GPS";
-                                                }
-                                            }, () => {
-                                                toast.error("Permission denied or unavailable.");
-                                                btn.innerText = "📍 Use GPS";
-                                            });
+                                        const btn = e.currentTarget;
+                                        btn.innerText = "📍 Locating...";
+                                        const { location, permissionDenied } = await detectGpsOrIpLocation();
+                                        if (location && (location.city || location.state || location.lat !== undefined)) {
+                                            if (location.city) handleChange('location', 'city', location.city);
+                                            handleChange('location', 'district', location.district || '');
+                                            if (location.state) handleChange('location', 'state', location.state);
+                                            if (location.country) handleChange('location', 'country', location.country);
+                                            if (location.lat !== undefined) handleChange('location', 'lat', location.lat);
+                                            if (location.lng !== undefined) handleChange('location', 'lng', location.lng);
+                                            btn.innerText = "✅ Detected";
+                                            if (location.source === 'gps') {
+                                                toast.success("Location & GPS coordinates updated!");
+                                            } else if (permissionDenied) {
+                                                toast.info("GPS permission denied — auto-filled approximate city.");
+                                            }
+                                            setTimeout(() => { btn.innerText = "📍 Use GPS"; }, 2000);
+                                        } else {
+                                            toast.error(permissionDenied ? "Location permission denied." : "Could not fetch location details.");
+                                            btn.innerText = "📍 Use GPS";
                                         }
                                     }}
                                     className="text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 font-bold bg-indigo-50 dark:bg-indigo-900/40 px-2 py-0.5 rounded transition-colors"

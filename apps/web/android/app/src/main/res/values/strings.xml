@@ -4,4 +4,7 @@
     <string name="title_activity_main">LifePartner</string>
     <string name="package_name">com.lifepartner.ai</string>
     <string name="custom_url_scheme">com.lifepartner.ai</string>
+    <string name="admob_rewarded_unit_id">ca-app-pub-1408290775036355/7913400523</string>
+    <string name="admob_interstitial_unit_id"></string>
+    <string name="admob_banner_unit_id"></string>
 </resources>

@@ -7,6 +7,8 @@ import { api } from '@/lib/api';
 import { X, Coins, Sparkles, Crown, Zap, Star, CheckCircle, Shield, Rocket, Gift, MessageCircle, HelpCircle, Flame, ArrowRight } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
 import { getCashfreeMode, isNativePlatform } from '@/lib/notifications';
+import { useAuth } from '@/context/AuthContext';
+import RewardedAdModal from '@/components/RewardedAdModal';
 import { load } from '@cashfreepayments/cashfree-js';
 
 const COIN_BUNDLES = [
@@ -35,6 +37,9 @@ export default function CoinStoreModal({
     const [boostSuccess, setBoostSuccess] = useState(false);
     const [mounted, setMounted] = useState(false);
     const [isFemaleVip, setIsFemaleVip] = useState(false);
+    const [showCoinAdModal, setShowCoinAdModal] = useState(false);
+    const [claimingCoinAd, setClaimingCoinAd] = useState(false);
+    const { updateUser } = useAuth();
     const toast = useToast();
 
     useEffect(() => {
@@ -73,6 +78,24 @@ export default function CoinStoreModal({
     }, [isOpen, initialTab, isNativeApp]);
 
     if (!isOpen || !mounted) return null;
+
+    const handleClaimCoinAd = async () => {
+        if (claimingCoinAd) return;
+        setClaimingCoinAd(true);
+        try {
+            const res = await api.wallet.claimAdReward('coins');
+            if (res?.newBalance !== undefined) {
+                setBalance(res.newBalance);
+                updateUser?.({ coins: res.newBalance });
+            }
+            toast.success(`🪙 +${res?.coinsAwarded ?? 15} Free Coins added to your wallet!`);
+            onSuccess?.();
+        } catch (err: any) {
+            toast.error(err?.message || 'Daily free coin limit reached for today.');
+        } finally {
+            setClaimingCoinAd(false);
+        }
+    };
 
     const handlePurchase = async (item: any, type: 'COINS' | 'PREMIUM') => {
         if (isNativeApp) {
@@ -287,11 +310,28 @@ export default function CoinStoreModal({
                             </div>
 
                             {/* Free Coins Earning Guide */}
-                            <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950 text-white space-y-2 border border-indigo-500/30">
+                            <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950 text-white space-y-3 border border-indigo-500/30">
                                 <h4 className="font-black text-xs uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
                                     <Sparkles size={14} />
-                                    <span>How to Earn Free Coins</span>
+                                    <span>Earn Free Coins</span>
                                 </h4>
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-white/5 border border-amber-400/25">
+                                    <div>
+                                        <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                                            <span>🎬 Watch Short Ad</span>
+                                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-extrabold">+15 Coins</span>
+                                        </p>
+                                        <p className="text-[11px] text-slate-300 mt-0.5">Instant reward • Up to 5 times daily</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        disabled={claimingCoinAd}
+                                        onClick={() => setShowCoinAdModal(true)}
+                                        className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer shrink-0 disabled:opacity-50"
+                                    >
+                                        {claimingCoinAd ? 'Crediting...' : 'Watch Ad (+15)'}
+                                    </button>
+                                </div>
                                 <ul className="text-xs text-gray-300 space-y-1.5 pl-1">
                                     <li className="flex items-center gap-2">
                                         <span className="text-emerald-400 font-bold">+50 Coins:</span>
@@ -321,6 +361,20 @@ export default function CoinStoreModal({
                     {/* Tab 2: Buy Coins */}
                     {!isNativeApp && activeTab === 'coins' && (
                         <div className="space-y-3">
+                            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/20 border border-amber-200 dark:border-amber-800/60 flex items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-xs font-extrabold text-amber-900 dark:text-amber-300">🎬 Need Free Coins Right Now?</p>
+                                    <p className="text-[11px] text-amber-700/90 dark:text-amber-400/80">Watch a quick sponsored ad for +15 Coins (up to 5x/day)</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={claimingCoinAd}
+                                    onClick={() => setShowCoinAdModal(true)}
+                                    className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm active:scale-95 transition-all cursor-pointer shrink-0 disabled:opacity-50"
+                                >
+                                    {claimingCoinAd ? 'Crediting...' : 'Watch Ad (+15)'}
+                                </button>
+                            </div>
                             {COIN_BUNDLES.map((bundle) => (
                                 <div
                                     key={bundle.id}
@@ -438,9 +492,16 @@ export default function CoinStoreModal({
                 {/* Footer */}
                 <div className="p-3.5 bg-gray-50 dark:bg-gray-800/80 text-center text-[11px] text-gray-400 flex-shrink-0 border-t border-gray-100 dark:border-gray-800 flex items-center justify-center gap-1.5">
                     <Shield size={12} className="text-emerald-500" />
-                    <span>{isNativeApp ? 'Earn Free Coins via Chemistry Spark' : '100% Secure Payments • Instant Wallet Credit'}</span>
+                    <span>{isNativeApp ? 'Earn Free Coins via Short Ads & Chemistry Spark' : '100% Secure Payments • Or Watch Ads to Earn Free Coins'}</span>
                 </div>
             </div>
+
+            <RewardedAdModal
+                isOpen={showCoinAdModal}
+                onClose={() => setShowCoinAdModal(false)}
+                onUnlocked={handleClaimCoinAd}
+                rewardType="coins"
+            />
         </div>,
         document.body
     );

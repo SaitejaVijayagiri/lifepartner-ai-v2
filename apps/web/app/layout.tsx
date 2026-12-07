@@ -124,6 +124,7 @@ export const metadata: Metadata = {
   category: "Dating Application",
   other: {
     "mobile-web-app-capable": "yes",
+    "google-adsense-account": "ca-pub-1408290775036355",
   },
   appleWebApp: {
     capable: true,

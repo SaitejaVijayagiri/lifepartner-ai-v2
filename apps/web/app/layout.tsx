@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Outfit, Playfair_Display, Roboto_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import Script from "next/script";
 import "./globals.css";
 import ClientProviders from '@/components/ClientProviders';
@@ -15,29 +15,31 @@ import GlobalViewsBadge from '@/components/GlobalViewsBadge';
 import AppModeHandler from '@/components/AppModeHandler';
 import AnimatedSplash from '@/components/AnimatedSplash';
 
-const fontSans = Plus_Jakarta_Sans({
+const fontSans = localFont({
+  src: "./fonts/plus-jakarta-sans.woff2",
   variable: "--font-sans",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800"],
+  weight: "300 800",
   display: "swap",
 });
 
-const fontHeading = Outfit({
+const fontHeading = localFont({
+  src: "./fonts/outfit.woff2",
   variable: "--font-heading",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800", "900"],
+  weight: "400 900",
   display: "swap",
 });
 
-const fontSerif = Playfair_Display({
+const fontSerif = localFont({
+  src: "./fonts/playfair-display.woff2",
   variable: "--font-serif",
-  subsets: ["latin"],
+  weight: "400 800",
   display: "swap",
 });
 
-const fontMono = Roboto_Mono({
+const fontMono = localFont({
+  src: "./fonts/roboto-mono.woff2",
   variable: "--font-mono",
-  subsets: ["latin"],
+  weight: "400 700",
   display: "swap",
 });
 

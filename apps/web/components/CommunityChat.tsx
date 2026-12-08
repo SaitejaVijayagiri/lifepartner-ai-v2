@@ -237,6 +237,8 @@ export default function CommunityChat({
                 position: 'fixed',
                 left: 0,
                 right: 0,
+                width: '100%',
+                maxWidth: '100%',
                 bottom: 'auto',
                 zIndex: 2200,
                 borderRadius: 0,
@@ -390,8 +392,13 @@ export default function CommunityChat({
                                 const formEl = e.currentTarget.closest('form');
                                 [80, 260, 450].forEach((delay) => {
                                     setTimeout(() => {
+                                        if (typeof window !== 'undefined' && isMobile) {
+                                            window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+                                        }
                                         if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-                                        formEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                                        if (!isMobile) {
+                                            formEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                                        }
                                     }, delay);
                                 });
                             }}

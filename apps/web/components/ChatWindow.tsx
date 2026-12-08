@@ -992,14 +992,17 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                 top: `${Math.max(0, viewportTop)}px`,
                 left: 0,
                 right: 0,
+                width: '100%',
+                maxWidth: '100%',
                 height: `${viewportHeight}px`,
                 maxHeight: `${viewportHeight}px`,
                 bottom: 'auto',
                 zIndex: 2000,
+                borderRadius: isKeyboardOpen ? 0 : undefined,
             };
         }
         return {};
-    }, [isMobile, viewportHeight, viewportTop, isCallMode]);
+    }, [isMobile, isKeyboardOpen, viewportHeight, viewportTop, isCallMode]);
 
     // Prevent background page bouncing/scrolling behind mobile chat modal
     useEffect(() => {
@@ -2258,7 +2261,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
     return (
         <div 
             style={mobileViewportStyle}
-            className={className || "fixed inset-0 w-full h-[100dvh] md:inset-auto md:h-[min(640px,calc(100dvh-2rem))] md:w-[420px] md:bottom-4 md:right-4 bg-white dark:bg-gray-900 md:rounded-3xl rounded-none shadow-2xl flex flex-col border border-gray-100 dark:border-gray-800 overflow-hidden z-[2000] md:animate-in md:fade-in md:zoom-in-95 md:duration-200"}
+            className={className || `fixed inset-0 w-full h-[100dvh] md:inset-auto md:h-[min(640px,calc(100dvh-2rem))] md:w-[420px] md:bottom-4 md:right-4 bg-white dark:bg-gray-900 md:rounded-3xl rounded-none shadow-2xl flex flex-col border border-gray-100 dark:border-gray-800 overflow-hidden z-[2000] ${isMobile ? '' : 'md:animate-in md:fade-in md:zoom-in-95 md:duration-200'}`}
         >
             <style>{`
                 @keyframes wiggle {
@@ -3840,10 +3843,15 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         }
                         [60, 200, 420].forEach((delay) => {
                             setTimeout(() => {
+                                if (typeof window !== 'undefined' && isMobile) {
+                                    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+                                }
                                 if (scrollRef.current) {
                                     scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
                                 }
-                                formRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                                if (!isMobile) {
+                                    formRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                                }
                             }, delay);
                         });
                     }}

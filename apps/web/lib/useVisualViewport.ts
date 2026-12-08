@@ -54,19 +54,33 @@ export function useVisualViewport(): VisualViewportState {
             if (isMobileScreen) {
                 const rawVvHeight = vv ? Math.round(vv.height) : window.innerHeight;
                 const currentTop = vv ? Math.max(0, Math.round(vv.offsetTop || 0)) : 0;
-                const nativeIme = Number((window as any).__NATIVE_IME_HEIGHT__ || 0);
+                // When keyboard is closed (no input focused and no native/VirtualKeyboard IME), track closed viewport height
+                const vkHeight = typeof (navigator as any)?.virtualKeyboard?.boundingRect?.height === 'number'
+                    ? Math.round((navigator as any).virtualKeyboard.boundingRect.height)
+                    : 0;
+                const nativeIme = Math.max(Number((window as any).__NATIVE_IME_HEIGHT__ || 0), vkHeight);
+                const nativeAvailableHeight = Number((window as any).__NATIVE_AVAILABLE_HEIGHT__ || 0);
 
-                // When keyboard is closed (no input active and no native IME), calibrate baseline screen height
                 if (!isInputActive && nativeIme === 0) {
-                    baseHeightRef.current = Math.max(baseHeightRef.current, rawVvHeight, window.innerHeight);
+                    if (rawVvHeight > 320) {
+                        baseHeightRef.current = Math.max(rawVvHeight, window.innerHeight);
+                    }
                 } else if (baseHeightRef.current === 0) {
                     baseHeightRef.current = Math.max(window.screen.height, window.innerHeight);
                 }
 
-                // If running inside a native WebView where OS hasn't resized viewport yet, subtract reported native IME height once
-                const currentHeight = (nativeIme > 40 && rawVvHeight >= baseHeightRef.current - 40)
-                    ? Math.max(220, rawVvHeight - nativeIme)
-                    : rawVvHeight;
+                // Enforce upper bound using closed baseline minus reported native IME, and native WebView height if provided
+                let currentHeight = rawVvHeight;
+                if (nativeIme > 40) {
+                    const effectiveBase = baseHeightRef.current > 0 ? baseHeightRef.current : Math.max(rawVvHeight, window.innerHeight);
+                    if (effectiveBase > nativeIme + 160) {
+                        currentHeight = Math.min(currentHeight, effectiveBase - nativeIme);
+                    }
+                }
+                if (nativeAvailableHeight > 180) {
+                    currentHeight = Math.min(currentHeight, nativeAvailableHeight);
+                }
+                currentHeight = Math.max(200, currentHeight);
 
                 // 1. iOS Safari: window.innerHeight stays constant while vv.height drops
                 const iosDiff = window.innerHeight - currentHeight;
@@ -74,8 +88,8 @@ export function useVisualViewport(): VisualViewportState {
                 const androidDiff = baseHeightRef.current > 0 ? baseHeightRef.current - currentHeight : 0;
 
                 const heightDiff = Math.max(iosDiff, androidDiff, nativeIme);
-                // Virtual keyboard is considered open if viewport shrunk by > 100px, native IME > 80px, or input is focused with > 50px reduction
-                const keyboardVisible = heightDiff > 100 || nativeIme > 80 || (isInputActive && heightDiff > 50);
+                // Virtual keyboard is considered open if viewport shrunk by > 100px, native IME > 60px, or input is focused with > 45px reduction
+                const keyboardVisible = heightDiff > 100 || nativeIme > 60 || (isInputActive && heightDiff > 45);
 
                 setState({
                     isMobile: true,
@@ -104,6 +118,10 @@ export function useVisualViewport(): VisualViewportState {
         }
         window.addEventListener('resize', updateViewport);
         window.addEventListener('nativeKeyboardChange', updateViewport);
+        const vk = (navigator as any)?.virtualKeyboard;
+        if (vk && typeof vk.addEventListener === 'function') {
+            vk.addEventListener('geometrychange', updateViewport);
+        }
 
         const handleOrientationChange = () => {
             baseHeightRef.current = 0;
@@ -133,6 +151,9 @@ export function useVisualViewport(): VisualViewportState {
             }
             window.removeEventListener('resize', updateViewport);
             window.removeEventListener('nativeKeyboardChange', updateViewport);
+            if (vk && typeof vk.removeEventListener === 'function') {
+                vk.removeEventListener('geometrychange', updateViewport);
+            }
             window.removeEventListener('orientationchange', handleOrientationChange);
             window.removeEventListener('focusin', handleFocusIn);
             window.removeEventListener('focusout', handleFocusOut);

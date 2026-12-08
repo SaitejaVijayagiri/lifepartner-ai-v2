@@ -68,15 +68,18 @@ export async function generateMetadata(
         return { title: 'Post Not Found | LifePartner AI' };
     }
 
+    const isDuplicateGuideSlug = /^modern-matrimony-matchmaking-guide-2026-\d+$/i.test(params.slug);
+    const canonicalSlug = isDuplicateGuideSlug ? 'modern-matrimony-matchmaking-guide' : params.slug;
     const postTitle = post.meta_title || post.title;
     const postDesc = post.meta_description || post.excerpt;
     const postImage = (post as any).image || 'https://www.lifepartnerai.in/opengraph-image';
-    const canonicalUrl = `https://www.lifepartnerai.in/blog/${params.slug}`;
+    const canonicalUrl = `https://www.lifepartnerai.in/blog/${canonicalSlug}`;
 
     return {
         title: postTitle,
         description: postDesc,
         keywords: post.keywords,
+        robots: isDuplicateGuideSlug ? { index: false, follow: true } : undefined,
         openGraph: {
             title: postTitle,
             description: postDesc,

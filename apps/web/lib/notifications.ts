@@ -389,40 +389,46 @@ export const Notifications = {
             const vapidPublicKey = config?.vapidPublicKey || "BMQfQTBi_LHLqDi6iTOwkYV9gF24ojGfuW3RVNQsUD47SaONbnwI4oPV0GngxhStO7n717a_7eorxEtnNiVpyuE";
             const onesignalAppId = config?.onesignalAppId || process.env.NEXT_PUBLIC_ONESIGNAL_APP_ID;
 
-            // 2. Initialize OneSignal Web SDK if configured
-            if (onesignalAppId) {
+            // 2. Initialize OneSignal Web SDK if configured & running on allowed origin
+            const osHost = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+            const isOneSignalOriginAllowed = osHost === 'lifepartnerai.in' || osHost === 'localhost' || osHost === '127.0.0.1';
+            if (onesignalAppId && isOneSignalOriginAllowed) {
                 try {
                     const w = window as any;
                     w.OneSignalDeferred = w.OneSignalDeferred || [];
                     w.OneSignalDeferred.push(async function(OneSignal: any) {
-                        await OneSignal.init({
-                            appId: onesignalAppId,
-                            allowLocalhostAsSecureOrigin: true,
-                            notifyButton: { enable: false }
-                        });
-                        let storedUserId = localStorage.getItem('userId');
-                        if (!storedUserId) {
-                            try {
-                                const u = localStorage.getItem('user');
-                                if (u) storedUserId = JSON.parse(u).id;
-                            } catch (_) {}
-                        }
-                        if (storedUserId) {
-                            await OneSignal.login(storedUserId);
-                        }
                         try {
-                            const subId = OneSignal.User?.pushSubscription?.id;
-                            if (subId) {
-                                await api.notifications.register(subId, 'onesignal');
-                            }
-                            OneSignal.User?.pushSubscription?.addEventListener('change', async (event: any) => {
-                                const currentId = event?.current?.id;
-                                if (currentId) {
-                                    await api.notifications.register(currentId, 'onesignal');
-                                }
+                            await OneSignal.init({
+                                appId: onesignalAppId,
+                                allowLocalhostAsSecureOrigin: true,
+                                notifyButton: { enable: false }
                             });
-                        } catch (_) {}
-                        console.log('[OneSignal Web] Initialized successfully ✓');
+                            let storedUserId = localStorage.getItem('userId');
+                            if (!storedUserId) {
+                                try {
+                                    const u = localStorage.getItem('user');
+                                    if (u) storedUserId = JSON.parse(u).id;
+                                } catch (_) {}
+                            }
+                            if (storedUserId) {
+                                await OneSignal.login(storedUserId);
+                            }
+                            try {
+                                const subId = OneSignal.User?.pushSubscription?.id;
+                                if (subId) {
+                                    await api.notifications.register(subId, 'onesignal');
+                                }
+                                OneSignal.User?.pushSubscription?.addEventListener('change', async (event: any) => {
+                                    const currentId = event?.current?.id;
+                                    if (currentId) {
+                                        await api.notifications.register(currentId, 'onesignal');
+                                    }
+                                });
+                            } catch (_) {}
+                            console.log('[OneSignal Web] Initialized successfully ✓');
+                        } catch (_) {
+                            // Ignore OneSignal origin/SDK init failures cleanly; VAPID Web Push remains active
+                        }
                     });
                 } catch (osErr) {
                     console.warn('[OneSignal Web] Init failed, proceeding with Web Push:', osErr);

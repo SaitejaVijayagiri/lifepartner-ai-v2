@@ -4,6 +4,7 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils'; // Uses the utils we created
+import { useVisualViewport } from '@/lib/useVisualViewport';
 // Button import is optional if we don't use it in this file directly, but let's keep it clean
 // import { Button } from '@/components/ui/button'; 
 
@@ -19,6 +20,7 @@ interface ModalProps {
 
 export function Modal({ isOpen, onClose, title, description, children, footer, className }: ModalProps) {
     const [mounted, setMounted] = React.useState(false);
+    const { isMobile, viewportHeight, viewportTop } = useVisualViewport();
 
     React.useEffect(() => {
         setMounted(true);
@@ -35,6 +37,12 @@ export function Modal({ isOpen, onClose, title, description, children, footer, c
 
     return createPortal(
         <div 
+            style={isMobile && viewportHeight > 0 ? {
+                top: `${Math.max(0, viewportTop)}px`,
+                height: `${viewportHeight}px`,
+                maxHeight: `${viewportHeight}px`,
+                bottom: 'auto',
+            } : undefined}
             className="fixed inset-0 z-[9999999] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
             onClick={(e) => { e.stopPropagation(); }} // Stop all bubbling
         >
@@ -42,6 +50,7 @@ export function Modal({ isOpen, onClose, title, description, children, footer, c
             <div className="absolute inset-0" onClick={(e) => { e.stopPropagation(); onClose(); }} />
 
             <div
+                style={isMobile && viewportHeight > 0 ? { maxHeight: `${Math.max(240, viewportHeight - 16)}px` } : undefined}
                 className={cn(
                     "relative bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md mx-4 max-h-[90dvh] flex flex-col overflow-hidden border border-gray-100 dark:border-gray-800 animate-in zoom-in-95 duration-200 z-10",
                     className

@@ -401,8 +401,13 @@ export default function FloatingLoveGuru() {
                         const formEl = e.currentTarget.closest('form');
                         [80, 260, 450].forEach((d) => {
                             setTimeout(() => {
+                                if (typeof window !== 'undefined' && isViewportMobile) {
+                                    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+                                }
                                 endOfMessagesRef.current?.scrollIntoView({ behavior: 'auto' });
-                                formEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                                if (!isViewportMobile) {
+                                    formEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                                }
                             }, d);
                         });
                     }}
@@ -459,7 +464,7 @@ export default function FloatingLoveGuru() {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: '100%' }}
                         transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-                        style={isViewportMobile && viewportHeight > 0 ? { top: Math.max(0, viewportTop), height: viewportHeight, maxHeight: viewportHeight, bottom: 'auto' } : undefined}
+                        style={isViewportMobile && viewportHeight > 0 ? { top: Math.max(0, viewportTop), left: 0, right: 0, width: '100%', height: viewportHeight, maxHeight: viewportHeight, bottom: 'auto' } : undefined}
                         className="lg:hidden fixed inset-0 h-[100dvh] z-[2100]"
                     >
                         {chatPanel('h-full')}

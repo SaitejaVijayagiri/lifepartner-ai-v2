@@ -39,6 +39,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsAnimationCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.getcapacitor.BridgeActivity;
@@ -232,37 +233,29 @@ public class MainActivity extends BridgeActivity {
         final View rootContent = findViewById(android.R.id.content);
         if (rootContent != null) {
             ViewCompat.setOnApplyWindowInsetsListener(rootContent, (v, insets) -> {
-                Insets imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime());
-                View decor = getWindow().getDecorView();
-                int[] contentLoc = new int[2];
-                int[] decorLoc = new int[2];
-                v.getLocationOnScreen(contentLoc);
-                decor.getLocationOnScreen(decorLoc);
-                int outerBottom = contentLoc[1] + v.getHeight();
-                int kbTop = (decorLoc[1] + decor.getHeight()) - imeInsets.bottom;
-                int neededBottomPad = (v.getHeight() > 0 && imeInsets.bottom > 0)
-                    ? Math.max(0, outerBottom - kbTop)
-                    : 0;
-                if (v.getPaddingBottom() != neededBottomPad) {
-                    v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), neededBottomPad);
-                }
-                boolean imeOpenNow = imeInsets.bottom > 0;
-                if (imeOpenNow != isImeOpenForBanner) {
-                    isImeOpenForBanner = imeOpenNow;
-                    updateBannerLayout();
-                }
-                try {
-                    if (getBridge() != null && getBridge().getWebView() != null) {
-                        final WebView webView = getBridge().getWebView();
-                        float density = Math.max(1f, getResources().getDisplayMetrics().density);
-                        int cssImeHeight = Math.round(imeInsets.bottom / density);
-                        final String js = "window.__NATIVE_IME_HEIGHT__=" + cssImeHeight
-                            + ";window.dispatchEvent(new CustomEvent('nativeKeyboardChange',{detail:{height:" + cssImeHeight + "}}));";
-                        webView.post(() -> webView.evaluateJavascript(js, null));
-                    }
-                } catch (Exception ignored) {}
+                applyAndNotifyKeyboardInsets(v, insets);
                 return insets;
             });
+            ViewCompat.setWindowInsetsAnimationCallback(
+                rootContent,
+                new WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+                    @NonNull
+                    @Override
+                    public WindowInsetsCompat onProgress(@NonNull WindowInsetsCompat insets, @NonNull List<WindowInsetsAnimationCompat> runningAnimations) {
+                        applyAndNotifyKeyboardInsets(rootContent, insets);
+                        return insets;
+                    }
+
+                    @Override
+                    public void onEnd(@NonNull WindowInsetsAnimationCompat animation) {
+                        super.onEnd(animation);
+                        WindowInsetsCompat latest = ViewCompat.getRootWindowInsets(rootContent);
+                        if (latest != null) {
+                            applyAndNotifyKeyboardInsets(rootContent, latest);
+                        }
+                    }
+                }
+            );
             ViewCompat.requestApplyInsets(rootContent);
         }
 
@@ -294,6 +287,59 @@ public class MainActivity extends BridgeActivity {
 
         // 9. Register Back Pressed Dispatcher Callback for Android 10, 11, 12, 13, 14, 15+ (Gesture & Button)
         setupBackNavigationDispatcher();
+    }
+
+    private void applyAndNotifyKeyboardInsets(View v, WindowInsetsCompat insets) {
+        if (v == null || insets == null) return;
+        Insets imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime());
+        Insets sysInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+        View decor = getWindow().getDecorView();
+        int[] contentLoc = new int[2];
+        int[] decorLoc = new int[2];
+        v.getLocationOnScreen(contentLoc);
+        decor.getLocationOnScreen(decorLoc);
+
+        int neededLeftPad = Math.max(0, (decorLoc[0] + sysInsets.left) - contentLoc[0]);
+        int neededTopPad = Math.max(0, (decorLoc[1] + sysInsets.top) - contentLoc[1]);
+        int neededRightPad = Math.max(0, (contentLoc[0] + v.getWidth()) - ((decorLoc[0] + decor.getWidth()) - sysInsets.right));
+        int outerBottom = contentLoc[1] + v.getHeight();
+        int effectiveBottomInset = Math.max(imeInsets.bottom, sysInsets.bottom);
+        int kbTop = (decorLoc[1] + decor.getHeight()) - effectiveBottomInset;
+        int neededBottomPad = (v.getHeight() > 0 && effectiveBottomInset > 0)
+            ? Math.max(0, outerBottom - kbTop)
+            : 0;
+
+        if (v.getPaddingLeft() != neededLeftPad
+                || v.getPaddingTop() != neededTopPad
+                || v.getPaddingRight() != neededRightPad
+                || v.getPaddingBottom() != neededBottomPad) {
+            v.setPadding(neededLeftPad, neededTopPad, neededRightPad, neededBottomPad);
+        }
+
+        boolean imeOpenNow = imeInsets.bottom > sysInsets.bottom;
+        if (imeOpenNow != isImeOpenForBanner) {
+            isImeOpenForBanner = imeOpenNow;
+            updateBannerLayout();
+        }
+
+        v.post(() -> {
+            try {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    final WebView webView = getBridge().getWebView();
+                    float density = Math.max(1f, getResources().getDisplayMetrics().density);
+                    int effectiveImePx = Math.max(0, imeInsets.bottom - sysInsets.bottom);
+                    int cssImeHeight = imeOpenNow ? Math.max(1, Math.round(effectiveImePx / density)) : 0;
+                    int webHeightPx = webView.getHeight() > 0
+                        ? webView.getHeight()
+                        : Math.max(0, v.getHeight() - neededTopPad - neededBottomPad);
+                    int cssAvailableHeight = Math.round(webHeightPx / density);
+                    final String js = "window.__NATIVE_IME_HEIGHT__=" + cssImeHeight
+                        + ";window.__NATIVE_AVAILABLE_HEIGHT__=" + cssAvailableHeight
+                        + ";window.dispatchEvent(new CustomEvent('nativeKeyboardChange',{detail:{height:" + cssImeHeight + ",availableHeight:" + cssAvailableHeight + "}}));";
+                    webView.evaluateJavascript(js, null);
+                }
+            } catch (Exception ignored) {}
+        });
     }
 
     @Override

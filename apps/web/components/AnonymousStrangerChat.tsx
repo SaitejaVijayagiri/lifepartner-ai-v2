@@ -271,7 +271,7 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
     };
 
     return (
-        <div className="fixed inset-0 z-[99990] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-2 sm:p-4 animate-in fade-in duration-300">
+        <div className="fixed inset-0 z-[99990] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-2 sm:p-4">
             <div 
                 style={isMobile && viewportHeight > 0 ? {
                     height: `${viewportHeight}px`,
@@ -280,6 +280,8 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                     position: 'fixed',
                     left: 0,
                     right: 0,
+                    width: '100%',
+                    maxWidth: '100%',
                     bottom: 'auto',
                     borderRadius: 0,
                 } : undefined}
@@ -513,8 +515,13 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                                     const formEl = e.currentTarget.closest('form');
                                     [80, 260, 450].forEach((delay) => {
                                         setTimeout(() => {
+                                            if (typeof window !== 'undefined' && isMobile) {
+                                                window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+                                            }
                                             scrollToBottom();
-                                            formEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                                            if (!isMobile) {
+                                                formEl?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                                            }
                                         }, delay);
                                     });
                                 }}

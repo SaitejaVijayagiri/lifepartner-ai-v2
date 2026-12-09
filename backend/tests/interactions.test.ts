@@ -188,6 +188,110 @@ describe('Interactions Routes (Prisma)', () => {
             expect(premiumRes.status).toBe(200);
             expect(premiumRes.body.success).toBe(true);
         });
+
+        it('blocks male accounts without a real photo from sending unsolicited interest to female profiles, while allowing men with a real photo', async () => {
+            (prisma.users.findUnique as jest.Mock)
+                .mockResolvedValueOnce({
+                    full_name: 'PhotoLess Guy',
+                    gender: 'Male',
+                    is_premium: false,
+                    avatar_url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=photoless',
+                    profiles: { photos: [], metadata: {} }
+                })
+                .mockResolvedValueOnce({
+                    full_name: 'Priya',
+                    email: 'priya@example.com',
+                    gender: 'Female',
+                    profiles: { metadata: {} }
+                });
+
+            const blockedRes = await request(app)
+                .post('/interactions/interest')
+                .send({ toUserId: 'female-target-1' });
+
+            expect(blockedRes.status).toBe(403);
+            expect(blockedRes.body.error).toBe('Photo Required');
+            expect(blockedRes.body.requiresPhoto).toBe(true);
+            expect(prisma.interactions.upsert).not.toHaveBeenCalled();
+
+            (prisma.users.findUnique as jest.Mock)
+                .mockResolvedValueOnce({
+                    full_name: 'Photo Guy',
+                    gender: 'Male',
+                    is_premium: false,
+                    avatar_url: 'https://cdn.lifepartnerai.in/u/arjun.jpg',
+                    profiles: { photos: ['https://cdn.lifepartnerai.in/u/arjun.jpg'], metadata: {} }
+                })
+                .mockResolvedValueOnce({
+                    full_name: 'Priya',
+                    email: 'priya@example.com',
+                    gender: 'Female',
+                    profiles: { metadata: {} }
+                });
+
+            const allowedRes = await request(app)
+                .post('/interactions/interest')
+                .send({ toUserId: 'female-target-1' });
+
+            expect(allowedRes.status).toBe(200);
+            expect(allowedRes.body.success).toBe(true);
+            expect(prisma.interactions.upsert).toHaveBeenCalled();
+        });
+    });
+
+    describe('GET /interactions/requests smart sorting', () => {
+        it('prioritizes verified real-photo senders first, then photo senders, then photo-less senders', async () => {
+            const now = Date.now();
+            (prisma.interactions.findMany as jest.Mock).mockResolvedValue([
+                {
+                    id: 'req-nophoto',
+                    created_at: new Date(now),
+                    users_interactions_from_user_idTousers: {
+                        id: 'u-nophoto',
+                        full_name: 'Newest NoPhoto',
+                        avatar_url: 'https://api.dicebear.com/7.x/initials/svg?seed=np',
+                        age: 28,
+                        gender: 'Male',
+                        profiles: { photos: [], metadata: {} }
+                    }
+                },
+                {
+                    id: 'req-photo',
+                    created_at: new Date(now - 60_000),
+                    users_interactions_from_user_idTousers: {
+                        id: 'u-photo',
+                        full_name: 'Photo Sender',
+                        avatar_url: 'https://cdn.lifepartnerai.in/u/photo.jpg',
+                        age: 29,
+                        gender: 'Male',
+                        profiles: { photos: ['https://cdn.lifepartnerai.in/u/photo.jpg'], metadata: {} }
+                    }
+                },
+                {
+                    id: 'req-verified',
+                    created_at: new Date(now - 120_000),
+                    users_interactions_from_user_idTousers: {
+                        id: 'u-verified',
+                        full_name: 'Verified Photo Sender',
+                        avatar_url: 'https://cdn.lifepartnerai.in/u/verified.jpg',
+                        age: 30,
+                        gender: 'Male',
+                        profiles: { photos: ['https://cdn.lifepartnerai.in/u/verified.jpg'], metadata: { id_verified: true } }
+                    }
+                }
+            ]);
+
+            const res = await request(app).get('/interactions/requests');
+
+            expect(res.status).toBe(200);
+            expect(res.body.map((r: any) => r.interactionId)).toEqual([
+                'req-verified',
+                'req-photo',
+                'req-nophoto'
+            ]);
+            expect(res.body[0].fromUser.hasValidPhoto).toBe(true);
+            expect(res.body[2].fromUser.hasValidPhoto).toBe(false);
+        });
     });
 
     describe('GET /who-liked-me', () => {

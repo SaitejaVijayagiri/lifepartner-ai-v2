@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Heart, MapPin, Briefcase, X, Check, Bell, MessageCircle, Eye, Sparkles, Phone, Lock } from 'lucide-react';
-import { Notifications } from '@/lib/notifications';
+import { Heart, MapPin, Briefcase, X, Check, Bell, MessageCircle, Eye, Sparkles, Phone, Lock, ShieldCheck, ChevronDown, ChevronUp } from 'lucide-react';
+import { Notifications, promptPushAfterHighIntent } from '@/lib/notifications';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-import { isProfilePhotoBlurred } from '@/lib/utils';
+import { isProfilePhotoBlurred, isPlaceholderPhoto } from '@/lib/utils';
 
 interface RequestsTabProps {
     requests: any[];
@@ -33,6 +33,7 @@ export default function RequestsTab({
     const [actioningIds, setActioningIds] = useState<Set<string>>(new Set());
     const [permissionStatus, setPermissionStatus] = useState<string>('granted');
     const [isEnabling, setIsEnabling] = useState(false);
+    const [showNoPhotoRequests, setShowNoPhotoRequests] = useState(false);
 
     useEffect(() => {
         if (typeof window !== 'undefined' && 'Notification' in window) {
@@ -98,6 +99,7 @@ export default function RequestsTab({
         });
         try {
             await handleAcceptRequest(id);
+            promptPushAfterHighIntent('Get notified the instant matches reply to your messages!');
         } finally {
             setActioningIds(prev => {
                 const next = new Set(prev);
@@ -230,89 +232,136 @@ export default function RequestsTab({
                 </div>
             )}
 
-            {safeRequests.map((req: any) => {
-                if (!req || !req.fromUser) return null;
-                const fromUser = req.fromUser;
-                return (
-                <div key={req.interactionId} className="bg-white dark:bg-gray-800 p-4 sm:p-5 rounded-3xl shadow-sm hover:shadow-xl hover:shadow-indigo-500/10 border border-gray-100 dark:border-gray-700 flex flex-col sm:flex-row items-start sm:items-center gap-4 transition-all duration-300 justify-between group overflow-hidden relative">
-                    {/* Decorative gradient blur */}
-                    <div className="absolute -top-10 -right-10 w-32 h-32 bg-gradient-to-br from-pink-400/10 to-purple-500/10 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity"></div>
-                    
-                    <div
-                        onClick={() => handleInspectProfile(fromUser)}
-                        className={`flex items-center gap-4 w-full sm:w-auto relative z-10 ${onViewProfile ? 'cursor-pointer group/profile' : ''}`}
-                    >
-                    {(() => {
-                        const isPhotoBlurred = isProfilePhotoBlurred(fromUser, currentUser?.id);
-                        return (
-                        <div className="relative shrink-0">
-                            <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden border-2 border-white dark:border-gray-800 shadow-lg shrink-0 group-hover/profile:ring-2 group-hover/profile:ring-indigo-500 transition-all">
-                                <img 
-                                    src={isPhotoBlurred ? '/avatar-fallback.svg' : (fromUser.photoUrl || '/avatar-fallback.svg')} 
-                                    className={`w-full h-full object-cover ${isPhotoBlurred ? 'blur-md scale-110' : ''}`} 
-                                    alt={fromUser.name || 'User'}
-                                    onError={(e) => { 
-                                        const t = e.target as HTMLImageElement; 
-                                        t.onerror = null; 
-                                        t.src = '/avatar-fallback.svg'; 
-                                    }} 
-                                />
-                                {isPhotoBlurred && (
-                                    <div className="absolute inset-0 bg-slate-950/50 flex items-center justify-center">
-                                        <Lock size={16} className="text-white" />
+            {(() => {
+                const validRequests = safeRequests.filter((req: any) => Boolean(req?.fromUser));
+                const hasSenderRealPhoto = (fromUser: any) => {
+                    if (typeof fromUser?.hasValidPhoto === 'boolean') return fromUser.hasValidPhoto;
+                    const primaryPhoto = fromUser?.photoUrl || fromUser?.photos?.[0];
+                    return Boolean(primaryPhoto && !isPlaceholderPhoto(primaryPhoto));
+                };
+                const priorityRequests = validRequests.filter(req => hasSenderRealPhoto(req.fromUser));
+                const photoLessRequests = validRequests.filter(req => !hasSenderRealPhoto(req.fromUser));
+
+                const renderRequestCard = (req: any) => {
+                    const fromUser = req.fromUser;
+                    return (
+                        <div key={req.interactionId} className="bg-white dark:bg-gray-800 p-4 sm:p-5 rounded-3xl shadow-sm hover:shadow-xl hover:shadow-indigo-500/10 border border-gray-100 dark:border-gray-700 flex flex-col sm:flex-row items-start sm:items-center gap-4 transition-all duration-300 justify-between group overflow-hidden relative">
+                            {/* Decorative gradient blur */}
+                            <div className="absolute -top-10 -right-10 w-32 h-32 bg-gradient-to-br from-pink-400/10 to-purple-500/10 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity"></div>
+                            
+                            <div
+                                onClick={() => handleInspectProfile(fromUser)}
+                                className={`flex items-center gap-4 w-full sm:w-auto relative z-10 ${onViewProfile ? 'cursor-pointer group/profile' : ''}`}
+                            >
+                            {(() => {
+                                const isPhotoBlurred = isProfilePhotoBlurred(fromUser, currentUser?.id);
+                                return (
+                                <div className="relative shrink-0">
+                                    <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden border-2 border-white dark:border-gray-800 shadow-lg shrink-0 group-hover/profile:ring-2 group-hover/profile:ring-indigo-500 transition-all">
+                                        <img 
+                                            src={isPhotoBlurred ? '/avatar-fallback.svg' : (fromUser.photoUrl || '/avatar-fallback.svg')} 
+                                            className={`w-full h-full object-cover ${isPhotoBlurred ? 'blur-md scale-110' : ''}`} 
+                                            alt={fromUser.name || 'User'}
+                                            onError={(e) => { 
+                                                const t = e.target as HTMLImageElement; 
+                                                t.onerror = null; 
+                                                t.src = '/avatar-fallback.svg'; 
+                                            }} 
+                                        />
+                                        {isPhotoBlurred && (
+                                            <div className="absolute inset-0 bg-slate-950/50 flex items-center justify-center">
+                                                <Lock size={16} className="text-white" />
+                                            </div>
+                                        )}
                                     </div>
-                                )}
+                                    <div className="absolute -bottom-1 -right-1 bg-gradient-to-br from-rose-400 to-pink-500 text-white p-1.5 rounded-full border-2 border-white dark:border-gray-800 shadow-md">
+                                        <Heart size={12} fill="white" />
+                                    </div>
+                                </div>
+                                );
+                            })()}
+                                <div className="min-w-0">
+                                    <h4 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2 flex-wrap group-hover/profile:text-indigo-600 dark:group-hover/profile:text-indigo-400 transition-colors">
+                                        <span className="truncate">{fromUser.name || 'Someone'}</span>
+                                        {fromUser.age && <span className="text-xs font-bold text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-md shrink-0">{fromUser.age} yrs</span>}
+                                        {fromUser.isVerified && (
+                                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-full shrink-0">
+                                                <ShieldCheck size={11} /> Verified
+                                            </span>
+                                        )}
+                                    </h4>
+                                    <div className="flex flex-col gap-1 mt-1">
+                                        <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
+                                            <MapPin size={14} className="text-indigo-400 shrink-0" />
+                                            <span className="truncate">{typeof fromUser.location === 'string' ? fromUser.location : (fromUser.location?.city || "India")}</span>
+                                        </p>
+                                        {fromUser.career?.profession && (
+                                             <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
+                                                 <Briefcase size={14} className="text-indigo-400 shrink-0" /> 
+                                                 <span className="truncate">{fromUser.career.profession}</span>
+                                             </p>
+                                        )}
+                                        {onViewProfile && (
+                                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                                                <Eye size={12} /> View Full Profile →
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
-                            <div className="absolute -bottom-1 -right-1 bg-gradient-to-br from-rose-400 to-pink-500 text-white p-1.5 rounded-full border-2 border-white dark:border-gray-800 shadow-md">
-                                <Heart size={12} fill="white" />
+                            
+                            <div className="flex gap-2 sm:gap-2.5 w-full sm:w-auto mt-3 sm:mt-0 pt-3 sm:pt-0 border-t sm:border-t-0 border-gray-100 dark:border-gray-700 relative z-10">
+                                <button 
+                                    onClick={() => onDecline(req.interactionId)} 
+                                    disabled={actioningIds.has(req.interactionId)}
+                                    className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-3 bg-gray-50 hover:bg-rose-50 text-gray-600 hover:text-rose-600 dark:bg-gray-800 dark:hover:bg-rose-900/20 border border-gray-200 dark:border-gray-700 dark:text-gray-300 dark:hover:text-rose-400 rounded-2xl text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    <X size={16} strokeWidth={2.5} /> Decline
+                                </button>
+                                <button 
+                                    onClick={() => onAccept(req.interactionId)} 
+                                    disabled={actioningIds.has(req.interactionId)}
+                                    className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-5 py-2.5 sm:py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-2xl text-xs sm:text-sm font-bold shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/40 hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    <Check size={16} strokeWidth={2.5} /> Accept & Chat
+                                </button>
                             </div>
                         </div>
-                        );
-                    })()}
-                        <div className="min-w-0">
-                            <h4 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2 group-hover/profile:text-indigo-600 dark:group-hover/profile:text-indigo-400 transition-colors">
-                                <span className="truncate">{fromUser.name || 'Someone'}</span>
-                                {fromUser.age && <span className="text-xs font-bold text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-md shrink-0">{fromUser.age} yrs</span>}
-                            </h4>
-                            <div className="flex flex-col gap-1 mt-1">
-                                <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
-                                    <MapPin size={14} className="text-indigo-400 shrink-0" />
-                                    <span className="truncate">{typeof fromUser.location === 'string' ? fromUser.location : (fromUser.location?.city || "India")}</span>
-                                </p>
-                                {fromUser.career?.profession && (
-                                     <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
-                                         <Briefcase size={14} className="text-indigo-400 shrink-0" /> 
-                                         <span className="truncate">{fromUser.career.profession}</span>
-                                     </p>
-                                )}
-                                {onViewProfile && (
-                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
-                                        <Eye size={12} /> View Full Profile →
-                                    </span>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div className="flex gap-2 sm:gap-2.5 w-full sm:w-auto mt-3 sm:mt-0 pt-3 sm:pt-0 border-t sm:border-t-0 border-gray-100 dark:border-gray-700 relative z-10">
-                        <button 
-                            onClick={() => onDecline(req.interactionId)} 
-                            disabled={actioningIds.has(req.interactionId)}
-                            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-3 bg-gray-50 hover:bg-rose-50 text-gray-600 hover:text-rose-600 dark:bg-gray-800 dark:hover:bg-rose-900/20 border border-gray-200 dark:border-gray-700 dark:text-gray-300 dark:hover:text-rose-400 rounded-2xl text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            <X size={16} strokeWidth={2.5} /> Decline
-                        </button>
-                        <button 
-                            onClick={() => onAccept(req.interactionId)} 
-                            disabled={actioningIds.has(req.interactionId)}
-                            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-5 py-2.5 sm:py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-2xl text-xs sm:text-sm font-bold shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/40 hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            <Check size={16} strokeWidth={2.5} /> Accept & Chat
-                        </button>
-                    </div>
-                </div>
-            );
-        })}
+                    );
+                };
+
+                return (
+                    <>
+                        {priorityRequests.map(renderRequestCard)}
+                        {photoLessRequests.length > 0 && (
+                            priorityRequests.length === 0 ? (
+                                <div className="space-y-3">
+                                    <div className="flex items-center justify-between px-2 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 text-xs text-amber-800 dark:text-amber-200 font-medium">
+                                        <span>Requests without profile photos ({photoLessRequests.length})</span>
+                                    </div>
+                                    {photoLessRequests.map(renderRequestCard)}
+                                </div>
+                            ) : (
+                                <div className="pt-2 space-y-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowNoPhotoRequests(prev => !prev)}
+                                        className="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-gray-50 dark:bg-gray-800/70 hover:bg-gray-100 dark:hover:bg-gray-800 border border-gray-200/80 dark:border-gray-700 text-xs sm:text-sm font-bold text-gray-600 dark:text-gray-300 transition-all cursor-pointer"
+                                    >
+                                        <span>Requests without profile photos ({photoLessRequests.length})</span>
+                                        {showNoPhotoRequests ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                                    </button>
+                                    {showNoPhotoRequests && (
+                                        <div className="space-y-4">
+                                            {photoLessRequests.map(renderRequestCard)}
+                                        </div>
+                                    )}
+                                </div>
+                            )
+                        )}
+                    </>
+                );
+            })()}
     </div>
 );
 }

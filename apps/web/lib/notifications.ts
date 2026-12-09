@@ -391,7 +391,7 @@ export const Notifications = {
 
             // 2. Initialize OneSignal Web SDK if configured & running on allowed origin
             const osHost = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
-            const isOneSignalOriginAllowed = osHost === 'lifepartnerai.in' || osHost === 'localhost' || osHost === '127.0.0.1';
+            const isOneSignalOriginAllowed = osHost === 'lifepartnerai.in' || osHost === 'www.lifepartnerai.in' || osHost === 'localhost' || osHost === '127.0.0.1';
             if (onesignalAppId && isOneSignalOriginAllowed) {
                 try {
                     const w = window as any;
@@ -572,5 +572,22 @@ export const Notifications = {
         } catch (e) {
             console.error("Failed to unregister push", e);
         }
+    }
+};
+
+/**
+ * Captures or refreshes push notification opt-in right after a high-intent user action
+ * (sending an interest request, accepting a match, or completing onboarding).
+ */
+export const promptPushAfterHighIntent = (reason?: string) => {
+    if (typeof window === 'undefined') return;
+    if (isNativePlatform()) {
+        Notifications.init().catch(() => {});
+        return;
+    }
+    if ('Notification' in window && Notification.permission === 'default') {
+        window.dispatchEvent(new CustomEvent('lp:intent-push', { detail: { reason } }));
+    } else if ('Notification' in window && Notification.permission === 'granted') {
+        Notifications.init().catch(() => {});
     }
 };

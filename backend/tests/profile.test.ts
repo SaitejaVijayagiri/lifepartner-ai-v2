@@ -551,5 +551,60 @@ describe('Profile Routes', () => {
             expect(returnedIds).not.toContain('exclude-sofia');
             expect(returnedIds).toContain('keep-kavya');
         });
+
+        it('never regresses onboarding_completed back to false on a late isDraft save', async () => {
+            // Initial pre-fetch saw onboarding_completed: false (concurrent race),
+            // while inside tx the DB row already committed onboarding_completed: true
+            (prisma.users.findUnique as jest.Mock)
+                .mockResolvedValueOnce({
+                    id: 'my-user-id',
+                    gender: 'Male',
+                    avatar_url: null,
+                    full_name: 'Sougata',
+                    phone: null,
+                    is_premium: false,
+                    coins: 0,
+                    profiles: {
+                        metadata: { onboarding_completed: false },
+                        raw_prompt: '',
+                        photos: []
+                    }
+                })
+                .mockResolvedValueOnce({
+                    id: 'my-user-id',
+                    full_name: 'Sougata',
+                    age: 43,
+                    gender: 'Male',
+                    profiles: {
+                        metadata: { onboarding_completed: true, profile_completed_tracked: true },
+                        raw_prompt: 'Looking for partner',
+                        photos: []
+                    }
+                });
+
+            (prisma.profiles.findUnique as jest.Mock).mockResolvedValueOnce({
+                metadata: { onboarding_completed: true, profile_completed_tracked: true }
+            });
+            (prisma.users.update as jest.Mock).mockResolvedValue({ id: 'my-user-id' });
+            (prisma.profiles.upsert as jest.Mock).mockResolvedValue({ user_id: 'my-user-id' });
+
+            const res = await request(app).put('/profile/me').send({
+                isDraft: true,
+                name: 'Sougata',
+                age: 43,
+                gender: 'Male'
+            });
+
+            expect(res.status).toBe(200);
+            expect(res.body.onboarding_completed).toBe(true);
+            expect(prisma.profiles.upsert).toHaveBeenCalledWith(expect.objectContaining({
+                update: expect.objectContaining({
+                    metadata: expect.objectContaining({
+                        onboarding_completed: true,
+                        profile_completed_tracked: true
+                    })
+                })
+            }));
+        });
     });
 });

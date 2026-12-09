@@ -432,7 +432,8 @@ export default function FloatingLoveGuru() {
                     profile={selectedProfile}
                     currentUser={userBio}
                     onClose={() => setSelectedProfile(null)}
-                    onConnect={() => {
+                    onConnect={(result) => {
+                        if (result?.alreadyHandled) return;
                         handleConnect(selectedProfile.user?.id || selectedProfile.id);
                     }}
                     onChat={() => {

@@ -332,15 +332,17 @@ export default function HomeTab({
                                     <MatchCard
                                         match={m}
                                         priority={idx < 2}
-                                        onConnect={() => {
+                                        onConnect={(result) => {
+                                            const didConnect = Boolean(result?.connected || connectedPartnerIds.has(m.id) || m.match_status === 'received_pending');
                                             if (setMatches) {
                                                 setMatches(prev => (Array.isArray(prev) ? prev.map(item =>
                                                     item.id === m.id
                                                         ? {
                                                             ...item,
-                                                            match_status: (connectedPartnerIds.has(m.id) || item.match_status === 'connected' || item.match_status === 'accepted')
-                                                                ? item.match_status
-                                                                : 'pending'
+                                                            match_status: didConnect
+                                                                ? 'connected'
+                                                                : ((item.match_status === 'connected' || item.match_status === 'accepted') ? item.match_status : 'pending'),
+                                                            ...(didConnect ? { isBlurred: false, incoming_interaction_id: null } : {})
                                                         }
                                                         : item
                                                 ) : []));

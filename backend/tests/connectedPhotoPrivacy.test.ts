@@ -265,4 +265,98 @@ describe('Connected Match Photo Unblurring & Privacy Regression Tests', () => {
 
         invalidateUserMatchCache('viewer-user-id');
     });
+
+    it('returns match_status="received_pending" and incoming_interaction_id on GET /profile/:id and GET /interactions/requests for incoming pending interest', async () => {
+        const senderUuid = '22222222-2222-4222-8222-222222222222';
+
+        (prisma.users.findUnique as jest.Mock).mockImplementation((args: any) => {
+            if (args?.where?.id === senderUuid) {
+                return Promise.resolve({
+                    id: senderUuid,
+                    full_name: 'Arjun Verma',
+                    age: 29,
+                    gender: 'Male',
+                    city: 'Hyderabad',
+                    location_name: 'Hyderabad',
+                    avatar_url: 'https://cdn.example.com/arjun-1.jpg',
+                    is_premium: false,
+                    is_banned: false,
+                    is_deactivated: false,
+                    referral_code: 'ARJUN29',
+                    profiles: {
+                        photos: ['https://cdn.example.com/arjun-1.jpg'],
+                        stories: [],
+                        raw_prompt: 'Tech lead in Hyderabad.',
+                        metadata: { photo_privacy: 'public' }
+                    },
+                    _count: { matches_matches_user_b_idTousers: 2 }
+                });
+            }
+            return Promise.resolve({
+                id: 'viewer-user-id',
+                full_name: 'Kavya',
+                is_premium: true,
+                profiles: { metadata: {} }
+            });
+        });
+
+        // Viewer has NOT sent a request, but Arjun sent a pending request to viewer
+        (prisma.interactions.findUnique as jest.Mock)
+            .mockResolvedValueOnce(null) // sentRequest (viewer -> sender)
+            .mockResolvedValueOnce({ id: 'incoming-req-123', status: 'pending' }); // receivedRequest (sender -> viewer)
+        (prisma.interactions.findFirst as jest.Mock).mockResolvedValueOnce(null);
+        (prisma.matches.findFirst as jest.Mock).mockResolvedValueOnce(null);
+
+        const profileRes = await request(app).get(`/profile/${senderUuid}`);
+        expect(profileRes.status).toBe(200);
+        expect(profileRes.body.match_status).toBe('received_pending');
+        expect(profileRes.body.incoming_interaction_id).toBe('incoming-req-123');
+
+        // Verify outgoing pending request still resolves as 'pending' without incoming_interaction_id
+        (prisma.interactions.findUnique as jest.Mock)
+            .mockResolvedValueOnce({ status: 'pending' }) // sentRequest
+            .mockResolvedValueOnce(null); // receivedRequest
+        (prisma.interactions.findFirst as jest.Mock).mockResolvedValueOnce(null);
+        (prisma.matches.findFirst as jest.Mock).mockResolvedValueOnce(null);
+
+        const sentRes = await request(app).get(`/profile/${senderUuid}`);
+        expect(sentRes.status).toBe(200);
+        expect(sentRes.body.match_status).toBe('pending');
+        expect(sentRes.body.incoming_interaction_id).toBeNull();
+
+        // Verify GET /interactions/requests returns match_status='received_pending' and incoming_interaction_id
+        (prisma.interactions.findMany as jest.Mock).mockResolvedValueOnce([
+            {
+                id: 'incoming-req-123',
+                created_at: new Date(),
+                users_interactions_from_user_idTousers: {
+                    id: senderUuid,
+                    full_name: 'Arjun Verma',
+                    avatar_url: 'https://cdn.example.com/arjun-1.jpg',
+                    city: 'Hyderabad',
+                    district: null,
+                    state: 'Telangana',
+                    location_name: 'Hyderabad, Telangana',
+                    age: 29,
+                    gender: 'Male',
+                    is_verified: true,
+                    is_premium: false,
+                    referral_code: 'ARJUN29',
+                    voice_bio_url: null,
+                    profiles: {
+                        raw_prompt: 'Tech lead',
+                        metadata: { photo_privacy: 'public' },
+                        stories: [],
+                        photos: ['https://cdn.example.com/arjun-1.jpg']
+                    }
+                }
+            }
+        ]);
+
+        const reqsRes = await request(app).get('/interactions/requests');
+        expect(reqsRes.status).toBe(200);
+        expect(reqsRes.body[0].fromUser.match_status).toBe('received_pending');
+        expect(reqsRes.body[0].fromUser.incoming_interaction_id).toBe('incoming-req-123');
+        expect(reqsRes.body[0].fromUser.interactionId).toBe('incoming-req-123');
+    });
 });

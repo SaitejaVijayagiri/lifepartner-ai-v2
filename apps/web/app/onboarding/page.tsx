@@ -136,6 +136,12 @@ export default function OnboardingPage() {
 
             // Collect push notification token for newly onboarded user
             Notifications.init().catch(console.error);
+            try {
+                if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+                    sessionStorage.removeItem('web_push_dismissed_session');
+                    sessionStorage.setItem('lp_show_onboarding_push_hint', '1');
+                }
+            } catch (_) {}
 
             // Minimal delay just to ensure the success animation renders smoothly
             await new Promise(r => setTimeout(r, 400));

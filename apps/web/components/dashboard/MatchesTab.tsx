@@ -1314,14 +1314,16 @@ export default function MatchesTab({
                             <MatchCard
                                 match={match}
                                 priority={idx < 3}
-                                onConnect={() => {
+                                onConnect={(result) => {
+                                    const didConnect = Boolean(result?.connected || connectedPartnerIds.has(match.id) || match.match_status === 'received_pending');
                                     setMatches(prev => (Array.isArray(prev) ? prev.map(m =>
                                         m.id === match.id
                                             ? {
                                                 ...m,
-                                                match_status: (connectedPartnerIds.has(match.id) || m.match_status === 'connected' || m.match_status === 'accepted')
-                                                    ? m.match_status
-                                                    : 'pending'
+                                                match_status: didConnect
+                                                    ? 'connected'
+                                                    : ((m.match_status === 'connected' || m.match_status === 'accepted') ? m.match_status : 'pending'),
+                                                ...(didConnect ? { isBlurred: false, incoming_interaction_id: null } : {})
                                             }
                                             : m
                                     ) : []));

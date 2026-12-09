@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import VideoCallButton from '@/components/VideoCallButton';
 import VerificationBadge from './VerificationBadge';
 import dynamic from 'next/dynamic';
-import { formatLocationString, getProfilePhotoUrl, isProfilePhotoBlurred, isPlaceholderPhoto, hasUserUploadedPhoto } from '@/lib/utils';
+import { formatLocationString, getProfilePhotoUrl, isProfilePhotoBlurred, isPlaceholderPhoto, hasUserUploadedPhoto, buildWhatsAppBiodataShareUrl } from '@/lib/utils';
+import { promptPushAfterHighIntent } from '@/lib/notifications';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 
@@ -18,17 +19,25 @@ const CompatibilityModal = dynamic(() => import('./CompatibilityModal'), { ssr: 
 const StoryModal = dynamic(() => import('./StoryModal'), { ssr: false });
 const ReportModal = dynamic(() => import('./ReportModal'), { ssr: false });
 
+interface ProfileConnectResult {
+    connected?: boolean;
+    partnerId?: string;
+    interactionId?: string;
+    alreadyHandled?: boolean;
+}
+
 interface ProfileModalProps {
     profile: any;
     currentUser?: any;
     onClose: () => void;
-    onConnect?: () => void;
+    onConnect?: (result?: ProfileConnectResult) => void;
+    onDeclineRequest?: (info: { interactionId?: string; partnerId?: string }) => void;
     onChat?: () => void;
     onUpgrade?: () => void;
     isConnectedProp?: boolean;
 }
 
-export default function ProfileModal({ profile: profileProp, currentUser, onClose, onConnect, onChat, onUpgrade, isConnectedProp }: ProfileModalProps) {
+export default function ProfileModal({ profile: profileProp, currentUser, onClose, onConnect, onDeclineRequest, onChat, onUpgrade, isConnectedProp }: ProfileModalProps) {
     const [activeTab, setActiveTab] = useState('ai insight');
     const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
     const [lastInteracted, setLastInteracted] = useState(0);
@@ -47,6 +56,7 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
     const [showReportModal, setShowReportModal] = useState(false);
     const [matchStatus, setMatchStatus] = useState<string | null>(profileProp?.match_status || null);
     const [loadingInterest, setLoadingInterest] = useState(false);
+    const [loadingDecline, setLoadingDecline] = useState(false);
     const [livePrivacy, setLivePrivacy] = useState<{ photo_privacy?: string; isBlurred?: boolean; match_status?: string | null } | null>(null);
     const [liveAstrology, setLiveAstrology] = useState<{ kundli?: any; horoscope?: any; religion?: any } | null>(null);
     const [liveFullProfile, setLiveFullProfile] = useState<any>(null);
@@ -150,6 +160,11 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
 
     const effectiveMatchStatus = livePrivacy?.match_status || matchStatus;
     const isConnected = Boolean(isConnectedProp || effectiveMatchStatus === 'accepted' || effectiveMatchStatus === 'connected');
+    const isIncomingRequest = !isConnected && effectiveMatchStatus === 'received_pending';
+    const isOutgoingPending = !isConnected && effectiveMatchStatus === 'pending';
+    const incomingInteractionId: string | null = isIncomingRequest
+        ? (liveFullProfile?.incoming_interaction_id || profileProp?.incoming_interaction_id || profileProp?.interactionId || null)
+        : null;
     const isPhotoBlurred = isProfilePhotoBlurred(
         {
             ...profile,
@@ -169,11 +184,96 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
         }
     }, [isPhotoBlurred, isFullscreen]);
 
+    const refreshProfileAfterConnect = () => {
+        setLoadingLivePhotos(true);
+        api.profile.getById(profile.id, true)
+            .then((full: any) => {
+                if (full) {
+                    setLiveFullProfile(full);
+                    setLivePrivacy({
+                        photo_privacy: full.photo_privacy || full.photoPrivacy,
+                        isBlurred: Boolean(full.isBlurred),
+                        match_status: full.match_status || 'connected'
+                    });
+                }
+            })
+            .catch(() => {})
+            .finally(() => setLoadingLivePhotos(false));
+    };
+
+    const handleAcceptIncoming = async (e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (!profile?.id || loadingInterest || loadingDecline || isConnected) return;
+
+        setLoadingInterest(true);
+        const prevStatus = matchStatus;
+        try {
+            const res = incomingInteractionId
+                ? await api.interactions.acceptRequest(incomingInteractionId)
+                : await api.interactions.sendInterest(profile.id);
+
+            const resolvedInteractionId = res?.interactionId || incomingInteractionId || undefined;
+            setMatchStatus('connected');
+            setLivePrivacy(prev => prev ? { ...prev, isBlurred: false, match_status: 'connected' } : { isBlurred: false, match_status: 'connected' });
+            refreshProfileAfterConnect();
+            onConnect?.({
+                connected: true,
+                partnerId: profile.id,
+                interactionId: resolvedInteractionId,
+                alreadyHandled: true
+            });
+            toast.success(`Connected with ${profile.name || 'match'}! Opening chat...`);
+            promptPushAfterHighIntent('Never miss a message from your new match!');
+            if (onChat) {
+                onChat();
+            } else {
+                onClose();
+            }
+        } catch (err: any) {
+            setMatchStatus(prevStatus);
+            toast.error(err?.message || "Failed to accept request. Please try again.");
+        } finally {
+            setLoadingInterest(false);
+        }
+    };
+
+    const handleDeclineIncoming = async (e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (!incomingInteractionId) {
+            onClose();
+            return;
+        }
+        if (loadingInterest || loadingDecline) return;
+
+        setLoadingDecline(true);
+        try {
+            await api.interactions.declineRequest(incomingInteractionId);
+            setMatchStatus('declined');
+            setLivePrivacy(prev => prev ? { ...prev, match_status: 'declined' } : { match_status: 'declined' });
+            onDeclineRequest?.({ interactionId: incomingInteractionId, partnerId: profile.id });
+            toast.info("Interest request declined.");
+            onClose();
+        } catch (err) {
+            toast.error("Failed to decline request. Please try again.");
+        } finally {
+            setLoadingDecline(false);
+        }
+    };
+
     const handleConnect = async (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
 
-        if (loadingInterest || matchStatus === 'pending' || isConnectedProp) return;
+        if (isIncomingRequest) {
+            await handleAcceptIncoming(e);
+            return;
+        }
+
+        if (loadingInterest || loadingDecline || isOutgoingPending || isConnected) return;
 
         setLoadingInterest(true);
         const prevStatus = matchStatus;
@@ -181,28 +281,35 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
 
         try {
             const res = await api.interactions.sendInterest(profile.id);
-            if (res?.connected || res?.status === 'connected' || res?.message?.includes('Connected') || res?.message?.includes('mutually') || res?.message?.includes('Already connected')) {
+            const nowConnected = Boolean(
+                res?.connected ||
+                res?.status === 'connected' ||
+                res?.message?.includes('Connected') ||
+                res?.message?.includes('mutually') ||
+                res?.message?.includes('Already connected')
+            );
+            if (nowConnected) {
                 setMatchStatus('connected');
                 setLivePrivacy(prev => prev ? { ...prev, isBlurred: false, match_status: 'connected' } : { isBlurred: false, match_status: 'connected' });
-                setLoadingLivePhotos(true);
-                api.profile.getById(profile.id, true)
-                    .then((full: any) => {
-                        if (full) {
-                            setLiveFullProfile(full);
-                            setLivePrivacy({
-                                photo_privacy: full.photo_privacy || full.photoPrivacy,
-                                isBlurred: Boolean(full.isBlurred),
-                                match_status: full.match_status || 'connected'
-                            });
-                        }
-                    })
-                    .catch(() => {})
-                    .finally(() => setLoadingLivePhotos(false));
+                refreshProfileAfterConnect();
+                onConnect?.({
+                    connected: true,
+                    partnerId: profile.id,
+                    interactionId: res?.interactionId,
+                    alreadyHandled: true
+                });
+                promptPushAfterHighIntent('Never miss a message from your new match!');
+            } else {
+                onConnect?.({
+                    connected: false,
+                    partnerId: profile.id,
+                    alreadyHandled: true
+                });
+                promptPushAfterHighIntent('Turn on alerts so you know right away when they respond!');
             }
-            if (onConnect) onConnect();
-        } catch (err) {
+        } catch (err: any) {
             setMatchStatus(prevStatus);
-            toast.error("Connection failed. Please try again.");
+            toast.error(err?.message || "Connection failed. Please try again.");
         } finally {
             setLoadingInterest(false);
         }
@@ -354,10 +461,34 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
         }
     };
 
-    const isAlreadyConnected = typeof isConnectedProp === 'boolean'
-        ? isConnectedProp
-        : (effectiveMatchStatus === 'accepted' || effectiveMatchStatus === 'connected');
-    const isPendingRequest = effectiveMatchStatus === 'pending';
+    const handleShareWhatsApp = (e?: React.MouseEvent) => {
+        if (e) {
+            e.stopPropagation();
+            e.preventDefault();
+        }
+        let refParam = '';
+        try {
+            const uStr = localStorage.getItem('user');
+            const parsed = uStr ? JSON.parse(uStr) : null;
+            if (parsed?.referral_code) refParam = `&ref=${encodeURIComponent(parsed.referral_code)}`;
+        } catch (_) {}
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.lifepartnerai.in';
+        const familyBiodataUrl = `${origin}/profile/${displayProfileId || profile.id}?family=1&utm_source=whatsapp_biodata${refParam}`;
+        const waUrl = buildWhatsAppBiodataShareUrl({
+            name: profile.name,
+            age: profile.age,
+            profession: profile.career?.profession || profile.profession,
+            education: profile.career?.education,
+            location: formatLocationString(profile.location),
+            religion: profile.religion?.religion || profile.religion?.faith,
+            url: familyBiodataUrl
+        });
+        if (typeof window !== 'undefined') {
+            window.open(waUrl, '_blank', 'noopener,noreferrer');
+        }
+    };
+
+    const isAlreadyConnected = isConnected;
 
     const renderActionBar = (className: string) => (
         <div className={className}>
@@ -367,26 +498,53 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                     <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-widest">Connected</span>
                 </div>
             )}
+            {isIncomingRequest && (
+                <div className="flex items-center justify-center gap-1.5 mb-1.5 py-0.5 px-3 rounded-full bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 w-max mx-auto">
+                    <span className="text-[10px] font-bold text-rose-700 dark:text-rose-300 uppercase tracking-widest">💖 Sent You an Interest Request</span>
+                </div>
+            )}
             <div className="flex gap-3">
-                <Button variant="outline" className="flex-1 h-11 sm:h-12 rounded-xl border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 font-bold hover:bg-gray-100 dark:hover:bg-gray-800" onClick={onClose}>
-                    {isAlreadyConnected ? 'Close' : 'Skip'}
-                </Button>
-                {isAlreadyConnected ? (
-                    <Button className="flex-[2] h-11 sm:h-12 rounded-xl bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white font-bold shadow-lg shadow-emerald-500/30" onClick={() => { onClose(); onChat?.(); }}>
-                        💬 Chat Now
-                    </Button>
-                ) : isPendingRequest ? (
-                    <Button disabled className="flex-[2] h-11 sm:h-12 rounded-xl bg-emerald-600 text-white font-bold shadow-lg opacity-80 cursor-not-allowed">
-                        ✓ Request Sent
-                    </Button>
+                {isIncomingRequest ? (
+                    <>
+                        <Button
+                            variant="outline"
+                            disabled={loadingDecline || loadingInterest}
+                            className="flex-1 h-11 sm:h-12 rounded-xl border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 font-bold hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
+                            onClick={handleDeclineIncoming}
+                        >
+                            {loadingDecline ? 'Declining...' : (incomingInteractionId ? 'Decline' : 'Skip')}
+                        </Button>
+                        <Button
+                            disabled={loadingInterest || loadingDecline}
+                            className="flex-[2] h-11 sm:h-12 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold shadow-lg shadow-indigo-500/30"
+                            onClick={handleAcceptIncoming}
+                        >
+                            {loadingInterest ? 'Connecting...' : '✓ Accept & Chat'}
+                        </Button>
+                    </>
                 ) : (
-                    <Button
-                        disabled={loadingInterest}
-                        className="flex-[2] h-11 sm:h-12 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-lg shadow-indigo-500/30 dark:shadow-indigo-500/10"
-                        onClick={handleConnect}
-                    >
-                        {loadingInterest ? 'Sending...' : '✨ Send Interest'}
-                    </Button>
+                    <>
+                        <Button variant="outline" className="flex-1 h-11 sm:h-12 rounded-xl border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 font-bold hover:bg-gray-100 dark:hover:bg-gray-800" onClick={onClose}>
+                            {isAlreadyConnected ? 'Close' : 'Skip'}
+                        </Button>
+                        {isAlreadyConnected ? (
+                            <Button className="flex-[2] h-11 sm:h-12 rounded-xl bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white font-bold shadow-lg shadow-emerald-500/30" onClick={() => { if (onChat) { onChat(); } else { onClose(); } }}>
+                                💬 Chat Now
+                            </Button>
+                        ) : isOutgoingPending ? (
+                            <Button disabled className="flex-[2] h-11 sm:h-12 rounded-xl bg-emerald-600 text-white font-bold shadow-lg opacity-80 cursor-not-allowed">
+                                ✓ Request Sent
+                            </Button>
+                        ) : (
+                            <Button
+                                disabled={loadingInterest}
+                                className="flex-[2] h-11 sm:h-12 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-lg shadow-indigo-500/30 dark:shadow-indigo-500/10"
+                                onClick={handleConnect}
+                            >
+                                {loadingInterest ? 'Sending...' : '✨ Send Interest'}
+                            </Button>
+                        )}
+                    </>
                 )}
             </div>
         </div>
@@ -425,6 +583,15 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                                 <Flag size={15} />
                             </button>
                         )}
+                        <button
+                            type="button"
+                            onClick={handleShareWhatsApp}
+                            className="p-2 rounded-full bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 active:scale-95 transition-all cursor-pointer"
+                            aria-label="Share Biodata on WhatsApp"
+                            title="Share Biodata on WhatsApp"
+                        >
+                            <MessageCircle size={15} />
+                        </button>
                         <button
                             type="button"
                             onClick={handleShareProfile}
@@ -758,6 +925,15 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                                         <span>🕉️</span> {effectiveKundli.score}/36 Guna
                                     </button>
                                 )}
+                                <button
+                                    type="button"
+                                    onClick={handleShareWhatsApp}
+                                    className="p-1 px-3 rounded-full bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+                                    title="Share Family Biodata on WhatsApp"
+                                >
+                                    <MessageCircle size={13} />
+                                    <span>WhatsApp</span>
+                                </button>
                                 <button
                                     type="button"
                                     onClick={handleShareProfile}

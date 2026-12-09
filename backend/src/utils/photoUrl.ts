@@ -134,11 +134,18 @@ export const isPhotoPrivacyShieldEnabled = (meta: any): boolean => {
 
 /**
  * Resolves mutual interaction status, prioritizing established connections ('accepted' / 'connected')
- * over one-sided pending or rejected requests.
+ * over one-sided pending or declined requests, and distinguishing outgoing ('pending') from
+ * incoming ('received_pending') interest requests so the UI renders "Accept & Chat" instead of "Request Sent".
  */
 export const resolveMatchStatus = (sentStatus?: string | null, receivedStatus?: string | null): string | null => {
     if (sentStatus === 'connected' || sentStatus === 'accepted' || receivedStatus === 'connected' || receivedStatus === 'accepted') {
         return sentStatus === 'accepted' || receivedStatus === 'accepted' ? 'accepted' : 'connected';
+    }
+    if (sentStatus === 'pending') {
+        return 'pending';
+    }
+    if (receivedStatus === 'pending') {
+        return 'received_pending';
     }
     return sentStatus || receivedStatus || null;
 };

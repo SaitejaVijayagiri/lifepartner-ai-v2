@@ -196,12 +196,17 @@ export default function RequestVerificationButton({ className = '' }: RequestVer
         }
         setSubmitting(true);
         try {
-            await api.verification.request(previewDataUrl);
-            setStatus('PENDING');
+            const res = await api.verification.request(previewDataUrl);
+            const isInstantApproved = Boolean(res?.isVerified || res?.status === 'APPROVED');
+            setStatus(isInstantApproved ? 'APPROVED' : 'PENDING');
             stopCamera();
             setModalOpen(false);
             setPreviewDataUrl('');
-            toast.success('Live selfie submitted! Our safety team will review it shortly.');
+            toast.success(
+                isInstantApproved
+                    ? (res?.message || 'Selfie verified instantly! Your blue trust badge is now active.')
+                    : (res?.message || 'Live selfie submitted! Our safety team will review it shortly.')
+            );
         } catch (e: any) {
             toast.error(e?.message || 'Selfie verification submission failed');
         } finally {

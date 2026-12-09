@@ -65,12 +65,37 @@ export default function LandingPageClient() {
   const [signupOtp, setSignupOtp] = useState('');
   const [otpLoading, setOtpLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [featuredMenPreview, setFeaturedMenPreview] = useState<any[]>([]);
+  const [loadingMenPreview, setLoadingMenPreview] = useState(false);
 
   // Quick Match Finder State (keep quickGender unset until chosen so landing CTAs never prefill Male by default)
   const [quickGender, setQuickGender] = useState('');
   const [quickLookingFor, setQuickLookingFor] = useState('Female');
   const [quickIntent, setQuickIntent] = useState<'dating' | 'matrimony'>('matrimony');
   const [quickCountry, setQuickCountry] = useState('Worldwide');
+
+  useEffect(() => {
+    if (signupForm.gender !== 'Female' || featuredMenPreview.length > 0 || loadingMenPreview) return;
+    let cancelled = false;
+    setLoadingMenPreview(true);
+    api.profile.getPublicFeatured()
+      .then((res: any) => {
+        if (cancelled) return;
+        const pool = [...(res?.topRow || []), ...(res?.bottomRow || [])];
+        const menMap = new Map<string, any>();
+        for (const p of pool) {
+          if (p?.id && String(p?.gender || '').toLowerCase() === 'male' && !menMap.has(p.id)) {
+            menMap.set(p.id, p);
+          }
+        }
+        setFeaturedMenPreview(Array.from(menMap.values()).slice(0, 3));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingMenPreview(false);
+      });
+    return () => { cancelled = true; };
+  }, [signupForm.gender, featuredMenPreview.length, loadingMenPreview]);
 
   useEffect(() => {
     try {
@@ -696,9 +721,53 @@ export default function LandingPageClient() {
                           <div className="flex items-start gap-2">
                             <Crown size={15} className="text-amber-500 fill-amber-500 shrink-0 mt-0.5" />
                             <span>
-                              <strong>Queen VIP Safety Active:</strong> Free Unlimited Chat (with photo or selfie check) • AI Anti-Creep &amp; Scam Shield • Zero Phone Leaks.
+                              <strong>Queen VIP Safety Active:</strong> Real-Photo Shield (photo-less men cannot message you first) • Instant AI Selfie Check • Zero Phone Leaks.
                             </span>
                           </div>
+                          {featuredMenPreview.length > 0 && (
+                            <div className="pt-1.5 border-t border-pink-200/70 dark:border-pink-800/50 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-700 dark:text-pink-300">
+                                  Preview: Verified &amp; Multi-Photo Men
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setQuickGender('Female');
+                                    setQuickLookingFor('Male');
+                                    setHeroTab('search');
+                                  }}
+                                  className="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 hover:underline cursor-pointer"
+                                >
+                                  Filter Men →
+                                </button>
+                              </div>
+                              <div className="grid grid-cols-3 gap-1.5">
+                                {featuredMenPreview.map((m: any) => (
+                                  <Link
+                                    key={m.id}
+                                    href={`/profile/${m.id}`}
+                                    className="flex items-center gap-1.5 p-1.5 rounded-xl bg-white/85 dark:bg-gray-900/80 border border-pink-100 dark:border-pink-800/60 hover:border-pink-300 transition-all min-w-0"
+                                  >
+                                    <img
+                                      src={m.photoUrl}
+                                      alt={m.name || 'Match'}
+                                      className="w-7 h-7 rounded-full object-cover shrink-0 border border-pink-200"
+                                    />
+                                    <div className="min-w-0 leading-tight">
+                                      <p className="text-[10px] font-bold text-gray-900 dark:text-white truncate flex items-center gap-0.5">
+                                        <span className="truncate">{String(m.name || 'Member').split(' ')[0]}</span>
+                                        {m.isVerified && <ShieldCheck size={10} className="text-blue-500 shrink-0" />}
+                                      </p>
+                                      <p className="text-[9px] text-gray-500 dark:text-gray-400 truncate">
+                                        {m.age ? `${m.age}y` : ''} {m.profession || m.location}
+                                      </p>
+                                    </div>
+                                  </Link>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                           <label className="flex items-center justify-between gap-2 pt-1.5 border-t border-pink-200/70 dark:border-pink-800/50 cursor-pointer select-none">
                             <span className="font-bold text-rose-800 dark:text-pink-200 flex items-center gap-1.5">
                               <Lock size={12} className="text-rose-600 dark:text-pink-400 shrink-0" />

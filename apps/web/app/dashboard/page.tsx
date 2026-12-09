@@ -2633,10 +2633,22 @@ function DashboardContent() {
                         : ((!matchedConn?.partner?.isBlurred && matchedConn?.partner?.photoUrl && matchedConn.partner.photoUrl !== '/avatar-fallback.svg')
                             ? matchedConn.partner.photoUrl
                             : (selectedProfile.photoUrl || latestMatch?.photoUrl));
+                const resolvedProfileStatus = (() => {
+                    if (isPartnerConnected) return 'connected';
+                    if (latestMatch?.match_status === 'connected' || latestMatch?.match_status === 'accepted') return latestMatch.match_status;
+                    if (selectedProfile.match_status === 'connected' || selectedProfile.match_status === 'accepted') return selectedProfile.match_status;
+                    if (selectedProfile.match_status === 'received_pending' || latestMatch?.match_status === 'received_pending') return 'received_pending';
+                    return latestMatch?.match_status || selectedProfile.match_status || null;
+                })();
+                const resolvedIncomingInteractionId =
+                    resolvedProfileStatus === 'received_pending'
+                        ? (selectedProfile.incoming_interaction_id || selectedProfile.interactionId || latestMatch?.incoming_interaction_id || null)
+                        : null;
                 const profileToShow = {
                     ...(latestMatch || {}),
                     ...selectedProfile,
-                    match_status: latestMatch?.match_status || selectedProfile.match_status || (isPartnerConnected ? 'connected' : null),
+                    match_status: resolvedProfileStatus,
+                    ...(resolvedIncomingInteractionId ? { incoming_interaction_id: resolvedIncomingInteractionId } : {}),
                     isBlurred: isPartnerConnected ? false : (latestMatch ? Boolean(latestMatch.isBlurred) : Boolean(selectedProfile.isBlurred)),
                     photos: preferredPhotos,
                     ...(preferredPhotoUrl ? { photoUrl: preferredPhotoUrl } : {}),
@@ -2646,22 +2658,43 @@ function DashboardContent() {
                         profile={profileToShow}
                         currentUser={currentUser}
                         onClose={() => handleCloseProfile(false)}
-                        onConnect={() => {
-                            // Mark this match as pending unless already mutually connected
+                        onConnect={(result) => {
+                            const didConnect = Boolean(
+                                result?.connected ||
+                                isPartnerConnected ||
+                                profileToShow.match_status === 'received_pending'
+                            );
                             setMatches(prev => prev.map(m =>
                                 m.id === profileToShow.id
                                     ? {
                                         ...m,
-                                        match_status: (m.match_status === 'connected' || m.match_status === 'accepted' || isPartnerConnected)
-                                            ? (m.match_status || 'connected')
-                                            : 'pending'
+                                        match_status: didConnect
+                                            ? 'connected'
+                                            : ((m.match_status === 'connected' || m.match_status === 'accepted') ? m.match_status : 'pending'),
+                                        ...(didConnect ? { isBlurred: false, incoming_interaction_id: null } : {})
                                     }
                                     : m
                             ));
+                            if (didConnect) {
+                                fetchRequests();
+                                refreshCounts();
+                            }
                             fetchConnections();
                             // Invalidate localStorage cache so next fetch returns fresh status & photos
                             api.profile.invalidate(profileToShow.id);
-                            toast.success(isPartnerConnected ? `Connected with ${profileToShow.name}!` : `Interest sent to ${profileToShow.name}!`);
+                            if (!didConnect) {
+                                toast.success(`Interest sent to ${profileToShow.name}!`);
+                            }
+                        }}
+                        onDeclineRequest={() => {
+                            setMatches(prev => prev.map(m =>
+                                m.id === profileToShow.id
+                                    ? { ...m, match_status: 'declined', incoming_interaction_id: null }
+                                    : m
+                            ));
+                            fetchRequests();
+                            refreshCounts();
+                            api.profile.invalidate(profileToShow.id);
                         }}
                         isConnectedProp={isPartnerConnected}
                         onChat={() => {

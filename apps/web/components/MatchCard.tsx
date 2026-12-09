@@ -12,6 +12,7 @@ import KundliModal from './KundliModal';
 import ReportModal from './ReportModal';
 import { getReligionSymbol } from '@/lib/religionUtils';
 import { formatLocationString, getProfilePhotoUrl, filterActive24hStories, filterHighlights, isProfilePhotoBlurred, isPlaceholderPhoto, hasUserUploadedPhoto } from '@/lib/utils';
+import { promptPushAfterHighIntent } from '@/lib/notifications';
 import { trackImageFailure } from '@/lib/analytics';
 import dynamic from 'next/dynamic';
 
@@ -22,7 +23,7 @@ const RewardedAdModal = dynamic(() => import('./RewardedAdModal'), { ssr: false 
 interface MatchCardProps {
     match: any;
     priority?: boolean;
-    onConnect?: () => void;
+    onConnect?: (result?: { connected?: boolean; partnerId?: string }) => void;
     onViewProfile?: () => void;
     onStoryClick?: () => void;
     onShowKundli?: (data: any) => void;
@@ -97,7 +98,8 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
     // Derived states
     const isConnected = typeof isConnectedProp === 'boolean' ? isConnectedProp : (matchStatus === 'accepted' || matchStatus === 'connected');
     const isPhotoBlurred = isProfilePhotoBlurred({ ...match, match_status: matchStatus }, currentUser, isConnected);
-    const isRequestSent = matchStatus === 'pending';
+    const isIncomingRequest = !isConnected && matchStatus === 'received_pending';
+    const isRequestSent = !isConnected && matchStatus === 'pending';
     const hasLiked = isLiked;
 
     const toast = useToast();
@@ -490,7 +492,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
         };
     }, [currentPhotoIndex, resolvedPhotos, isHovered, isViewportSettled, isPhotoBlurred, effectiveHasUploadedPhoto]);
 
-    // 1. Handle "Send Interest" (Primary Action)
+    // 1. Handle "Send Interest" or "Accept & Chat" (Primary Action)
     const handleConnect = async (e: React.MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
@@ -500,29 +502,43 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
 
         setLoading(true);
         const prevStatus = matchStatus;
+        const wasIncoming = isIncomingRequest;
 
-        // Optimistic: Update Status Only
-        setMatchStatus('pending');
+        // Optimistic: Update Status Only when sending a fresh request
+        if (!wasIncoming) {
+            setMatchStatus('pending');
+        }
 
         try {
-            const res = await api.interactions.sendInterest(match.id);
-            if (res?.connected || res?.status === 'connected' || res?.message?.includes('Connected') || res?.message?.includes('mutually') || res?.message?.includes('Already connected')) {
+            const res = wasIncoming && match?.incoming_interaction_id
+                ? await api.interactions.acceptRequest(match.incoming_interaction_id)
+                : await api.interactions.sendInterest(match.id);
+            const nowConnected = Boolean(
+                wasIncoming ||
+                res?.connected ||
+                res?.status === 'connected' ||
+                res?.message?.includes('Connected') ||
+                res?.message?.includes('mutually') ||
+                res?.message?.includes('Already connected')
+            );
+            if (nowConnected) {
                 setMatchStatus('connected');
                 hydratedPhotoIdRef.current = null;
                 try { localStorage.removeItem('matches_cache_v2'); } catch (_) {}
                 toast.success(`🎉 You and ${match.name || 'your match'} are connected! Opening chat...`);
+                promptPushAfterHighIntent('Get alerted the instant your new match replies!');
+                onConnect?.({ connected: true, partnerId: match.id });
                 if (onChat) {
                     onChat();
-                } else if (onConnect) {
-                    onConnect();
                 }
             } else {
                 toast.success(`Interest sent to ${match.name || 'match'}!`);
-                if (onConnect) onConnect();
+                promptPushAfterHighIntent('Turn on alerts so you know right away when they accept!');
+                onConnect?.({ connected: false, partnerId: match.id });
             }
-        } catch (err) {
+        } catch (err: any) {
             setMatchStatus(prevStatus);
-            toast.error("Connection failed. Please try again.");
+            toast.error(err?.message || (wasIncoming ? "Failed to accept request. Please try again." : "Connection failed. Please try again."));
         } finally {
             setLoading(false);
         }
@@ -579,6 +595,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
             });
 
             toast.success("Direct Message sent!");
+            promptPushAfterHighIntent('Turn on alerts to know right away when they reply!');
             setShowDMModal(false);
             setMatchStatus('connected'); // Immediately mark as connected in UI
             
@@ -587,7 +604,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                 updateUser?.({ free_direct_messages: res.remaining });
             }
             
-            if (onConnect) onConnect(); // Trigger refresh if parent cares
+            onConnect?.({ connected: true, partnerId: match.id }); // Trigger refresh if parent cares
         } catch (err: any) {
             toast.error(err.message || "Failed to send Direct Message");
         } finally {
@@ -882,10 +899,14 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                                         disabled={loading || isRequestSent}
                                         className={`flex-1 h-11 font-black uppercase tracking-wider text-xs border-0 shadow-2xl transition-transform active:scale-95 ${isRequestSent
                                             ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white hover:opacity-95'
-                                            : 'bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white hover:opacity-95'
+                                            : isIncomingRequest
+                                                ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white hover:opacity-95'
+                                                : 'bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white hover:opacity-95'
                                             }`}
                                     >
-                                        {loading ? 'Sending...' : (isRequestSent ? '✓ Request Sent' : '✨ Send Interest')}
+                                        {loading
+                                            ? (isIncomingRequest ? 'Connecting...' : 'Sending...')
+                                            : (isRequestSent ? '✓ Request Sent' : isIncomingRequest ? '✓ Accept & Chat' : '✨ Send Interest')}
                                     </Button>
                                     {!isRequestSent && (
                                         <Button
@@ -1385,11 +1406,15 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                                     disabled={loading || isRequestSent}
                                     className={`flex-1 h-11 font-black uppercase tracking-wider text-xs border-0 shadow-2xl transition-transform active:scale-95 ${isRequestSent
                                         ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white hover:opacity-95'
-                                        : 'bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white hover:opacity-95'
+                                        : isIncomingRequest
+                                            ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white hover:opacity-95'
+                                            : 'bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white hover:opacity-95'
                                         }`}
                                     style={{ opacity: 1 }}
                                 >
-                                    {loading ? 'Sending...' : (isRequestSent ? '✓ Request Sent' : '✨ Send Interest')}
+                                    {loading
+                                        ? (isIncomingRequest ? 'Connecting...' : 'Sending...')
+                                        : (isRequestSent ? '✓ Request Sent' : isIncomingRequest ? '✓ Accept & Chat' : '✨ Send Interest')}
                                 </Button>
                                 {!isRequestSent && (
                                     <Button

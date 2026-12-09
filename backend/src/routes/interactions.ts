@@ -8,7 +8,7 @@ import { trackFeatureActivity } from '../services/featureAnalytics';
 import { upsertBetaTesters } from '../services/betaTesters';
 import { sanitizePhotoUrl, extractPhotosList, hasValidPhoto, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, areUsersConnected, getBlockedUserIdSet } from '../utils/photoUrl';
 import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
-import { isFemaleUser } from '../utils/gender';
+import { isFemaleUser, normalizeGender } from '../utils/gender';
 import { analyzeMessageSafety } from '../utils/contentFilter';
 import { matchCache, invalidateUserMatchCache } from './matches'; // Import to invalidate match cache on interest send
 import { mergeStoriesHelper } from './profile';
@@ -118,6 +118,18 @@ const getLocationString = (u: any) => {
     return locStr;
 };
 
+const hasUploadedRealPhoto = (record: any): boolean => {
+    const meta = (record?.profiles?.metadata as any) || {};
+    return extractPhotosList(record?.profiles, meta, record?.avatar_url).some(hasValidPhoto);
+};
+
+const requiresMalePhotoForFemaleOutreach = (sender: any, target: any): boolean => {
+    const senderMeta = (sender?.profiles?.metadata as any) || {};
+    const targetMeta = (target?.profiles?.metadata as any) || {};
+    const senderGender = normalizeGender(sender?.gender) ?? normalizeGender(senderMeta?.gender);
+    return senderGender === 'Male' && isFemaleUser(target, targetMeta) && !hasUploadedRealPhoto(sender);
+};
+
 router.get('/requests', authenticateToken, async (req: any, res) => {
     try {
         const userId = req.user.userId;
@@ -171,6 +183,7 @@ router.get('/requests', authenticateToken, async (req: any, res) => {
             const meta: any = fromUser.profiles?.metadata || {};
             const isIdVerified = approvedVerifiedIds.has(fromUser.id) || hasMetadataIdVerification(meta);
             const rawPhotoList = extractPhotosList(fromUser.profiles, meta, fromUser.avatar_url);
+            const hasRealPhoto = rawPhotoList.some(hasValidPhoto) || hasValidPhoto(fromUser.avatar_url);
             const sanitizedPhotos = rawPhotoList.map((p: string) => sanitizePhotoUrl(p, fromUser.full_name || fromUser.id)).filter(Boolean);
             const mainPhoto = sanitizePhotoUrl(
                 (sanitizedPhotos.length > 0 ? sanitizedPhotos[0] : null) || (fromUser.avatar_url && fromUser.avatar_url.trim() ? fromUser.avatar_url : null),
@@ -198,6 +211,7 @@ router.get('/requests', authenticateToken, async (req: any, res) => {
                     age: fromUser.age,
                     gender: fromUser.gender,
                     isVerified: isIdVerified,
+                    hasValidPhoto: hasRealPhoto,
                     isPremium: fromUser.is_premium ?? false,
                     photoUrl: mainPhoto,
                     photos: finalPhotos,
@@ -226,7 +240,9 @@ router.get('/requests', authenticateToken, async (req: any, res) => {
                     interests: hobbiesList,
                     dob: meta.dob || null,
                     reels: meta.reels || [],
-                    match_status: 'pending',
+                    match_status: 'received_pending',
+                    incoming_interaction_id: r.id,
+                    interactionId: r.id,
                     photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
                     isBlurred: isPhotoPrivacyShieldEnabled(meta) && fromUser.id !== userId,
                     managed_by: meta.managed_by || meta.managedBy || 'Self',
@@ -241,7 +257,17 @@ router.get('/requests', authenticateToken, async (req: any, res) => {
                 entry.fromUser.reels = [];
             }
             return entry;
-        }).filter(Boolean);
+        }).filter(Boolean)
+            .sort((a: any, b: any) => {
+                const tier = (entry: any) => {
+                    if (entry?.fromUser?.hasValidPhoto && entry?.fromUser?.isVerified) return 2;
+                    if (entry?.fromUser?.hasValidPhoto) return 1;
+                    return 0;
+                };
+                const tierDiff = tier(b) - tier(a);
+                if (tierDiff !== 0) return tierDiff;
+                return (new Date(b?.timestamp || 0).getTime() || 0) - (new Date(a?.timestamp || 0).getTime() || 0);
+            });
 
         res.json(formattedRequests);
     } catch (e) {
@@ -568,7 +594,15 @@ router.post('/interest', authenticateToken, async (req: any, res) => {
             });
             const target = await prisma.users.findUnique({
                 where: { id: toUserId },
-                select: { full_name: true, email: true, is_banned: true, is_deactivated: true, deactivated_until: true }
+                select: {
+                    full_name: true,
+                    email: true,
+                    gender: true,
+                    is_banned: true,
+                    is_deactivated: true,
+                    deactivated_until: true,
+                    profiles: { select: { metadata: true } }
+                }
             });
 
             const targetDeactivated = target?.is_deactivated && (!target.deactivated_until || new Date(target.deactivated_until) > new Date());
@@ -790,6 +824,14 @@ router.post('/interest', authenticateToken, async (req: any, res) => {
             }
         }
 
+        if (requiresMalePhotoForFemaleOutreach(user, target)) {
+            return res.status(403).json({
+                error: "Photo Required",
+                requiresPhoto: true,
+                message: "Please upload at least 1 real profile photo before sending interest to women on LifePartner AI."
+            });
+        }
+
         // UPSERT Interaction (only runs if no existing/opposite request is connected or pending)
         const interaction = await prisma.interactions.upsert({
             where: {
@@ -915,8 +957,13 @@ router.post('/interest', authenticateToken, async (req: any, res) => {
         invalidateUserMatchCache(toUserId);
 
         } finally {
-            // Clear debounce lock after 2 seconds
-            setTimeout(() => interestDebounceCache.delete(debounceKey), 2000);
+            // Release rejected attempts immediately so users can retry right after resolving; keep 2s lock on successful sends
+            if (res.statusCode >= 400) {
+                interestDebounceCache.delete(debounceKey);
+            } else {
+                const timer = setTimeout(() => interestDebounceCache.delete(debounceKey), 2000);
+                timer.unref?.();
+            }
         }
     } catch (e) {
         console.error("Send Interest Error", e);
@@ -946,7 +993,14 @@ router.post('/direct', authenticateToken, async (req: any, res) => {
             }),
             prisma.users.findUnique({
                 where: { id: toUserId },
-                select: { id: true, is_banned: true, is_deactivated: true, deactivated_until: true }
+                select: {
+                    id: true,
+                    gender: true,
+                    is_banned: true,
+                    is_deactivated: true,
+                    deactivated_until: true,
+                    profiles: { select: { metadata: true } }
+                }
             })
         ]);
         if (block) return res.status(403).json({ error: "You cannot message this user." });
@@ -964,7 +1018,7 @@ router.post('/direct', authenticateToken, async (req: any, res) => {
                 free_direct_messages: true,
                 avatar_url: true,
                 gender: true,
-                profiles: { select: { metadata: true } }
+                profiles: { select: { photos: true, metadata: true } }
             }
         });
 
@@ -987,7 +1041,15 @@ router.post('/direct', authenticateToken, async (req: any, res) => {
 
         // Quota & cold-DM safety verification check before processing message body
         if (!isAlreadyConnected) {
-            const hasRealPhoto = Boolean(user.avatar_url && !user.avatar_url.includes('dicebear') && user.avatar_url.trim() !== '');
+            if (requiresMalePhotoForFemaleOutreach(user, targetUser)) {
+                return res.status(403).json({
+                    error: "Photo Required",
+                    requiresPhoto: true,
+                    message: "Please upload at least 1 real profile photo before messaging women on LifePartner AI."
+                });
+            }
+
+            const hasRealPhoto = hasUploadedRealPhoto(user);
             const senderIdVerified = await isUserIdVerified(userId, (user.profiles?.metadata as any) || {});
             const hasVerifiedFemaleVip = isFemale && (hasRealPhoto || senderIdVerified);
 

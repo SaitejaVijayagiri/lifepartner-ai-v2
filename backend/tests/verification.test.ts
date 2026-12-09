@@ -15,8 +15,25 @@ jest.mock('../src/prisma', () => ({
             findUnique: jest.fn(),
             update: jest.fn(),
         },
+        profiles: {
+            findUnique: jest.fn(),
+            upsert: jest.fn(),
+        },
         $transaction: jest.fn((callback) => callback(require('../src/prisma').prisma)),
     }
+}));
+
+const mockValidateProfilePhoto = jest.fn().mockResolvedValue({ isValid: true, isProhibited: false });
+jest.mock('../src/services/moderation', () => ({
+    ModerationService: {
+        validateProfilePhoto: (...args: any[]) => mockValidateProfilePhoto(...args),
+    }
+}));
+
+const mockCallGeminiGenerate = jest.fn();
+jest.mock('../src/utils/geminiClient', () => ({
+    isGeminiConfigured: jest.fn(() => true),
+    callGeminiGenerate: (...args: any[]) => mockCallGeminiGenerate(...args),
 }));
 
 // Mock Auth
@@ -78,6 +95,58 @@ describe('Verification Routes', () => {
             expect(res.status).toBe(400);
             expect(res.body.error).toContain('already verified');
             expect(prisma.verification_requests.create).not.toHaveBeenCalled();
+        });
+
+        it('auto-approves verification immediately when Gemini confirms a genuine live selfie matching the profile photo', async () => {
+            const origFetch = global.fetch;
+            const prevFlag = process.env.ENABLE_AI_VERIFICATION_IN_TESTS;
+            process.env.ENABLE_AI_VERIFICATION_IN_TESTS = 'true';
+            (global as any).fetch = jest.fn().mockResolvedValue({
+                ok: true,
+                headers: { get: () => 'image/jpeg' },
+                arrayBuffer: async () => Buffer.from('fake-profile-photo-bytes'),
+            });
+
+            try {
+                (prisma.verification_requests.findFirst as jest.Mock).mockResolvedValue(null);
+                (prisma.verification_requests.create as jest.Mock).mockResolvedValue({ id: 'v-auto-1' });
+                (prisma.users.findUnique as jest.Mock).mockResolvedValue({
+                    avatar_url: 'https://cdn.example.org/profile-face.jpg',
+                    profiles: { photos: ['https://cdn.example.org/profile-face.jpg'] }
+                });
+                ((prisma as any).profiles.findUnique as jest.Mock).mockResolvedValue({ metadata: {} });
+                ((prisma as any).profiles.upsert as jest.Mock).mockResolvedValue({});
+                mockValidateProfilePhoto.mockResolvedValue({ isValid: true, isProhibited: false });
+                mockCallGeminiGenerate.mockResolvedValue({
+                    text: JSON.stringify({
+                        isGenuineCapture: true,
+                        faceMatchesProfile: true,
+                        docType: 'LIVE_SELFIE',
+                        summary: 'Same person clear live selfie.'
+                    })
+                });
+
+                const res = await request(app)
+                    .post('/verification/request')
+                    .send({ documentUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==' });
+
+                expect(res.status).toBe(200);
+                expect(res.body.status).toBe('APPROVED');
+                expect(res.body.isVerified).toBe(true);
+                expect(prisma.verification_requests.create).toHaveBeenCalledWith(expect.objectContaining({
+                    data: expect.objectContaining({
+                        status: 'APPROVED'
+                    })
+                }));
+                expect(prisma.users.update).toHaveBeenCalledWith(expect.objectContaining({
+                    data: { is_verified: true }
+                }));
+                expect((prisma as any).profiles.upsert).toHaveBeenCalled();
+            } finally {
+                (global as any).fetch = origFetch;
+                if (prevFlag === undefined) delete process.env.ENABLE_AI_VERIFICATION_IN_TESTS;
+                else process.env.ENABLE_AI_VERIFICATION_IN_TESTS = prevFlag;
+            }
         });
     });
 

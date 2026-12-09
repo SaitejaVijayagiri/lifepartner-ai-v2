@@ -32,8 +32,6 @@ function RegisterForm() {
     const toast = useToast();
 
     useEffect(() => {
-        growthTracker.trackRegistrationStarted();
-
         const interval = setInterval(() => {
             setActiveTestimonial(prev => (prev + 1) % TESTIMONIALS.length);
         }, 5000);
@@ -164,6 +162,7 @@ function RegisterForm() {
                 return;
             }
             setLoading(true);
+            growthTracker.trackRegistrationStarted(form.gender || undefined);
             // Save pending demographic details so they survive OTP flow
             localStorage.setItem('pendingUserGender', form.gender);
             localStorage.setItem('pendingUserAge', String(parsedAge));
@@ -515,6 +514,7 @@ function RegisterForm() {
                                 <button
                                     type="button"
                                     onClick={() => {
+                                        growthTracker.trackRegistrationStarted('Female');
                                         setForm({ ...form, gender: 'Female', looking_for: form.looking_for || 'Male' });
                                         localStorage.setItem('pendingUserGender', 'Female');
                                     }}
@@ -531,6 +531,7 @@ function RegisterForm() {
                                 <button
                                     type="button"
                                     onClick={() => {
+                                        growthTracker.trackRegistrationStarted('Male');
                                         setForm({ ...form, gender: 'Male', looking_for: form.looking_for || 'Female' });
                                         localStorage.setItem('pendingUserGender', 'Male');
                                     }}
@@ -664,6 +665,7 @@ function RegisterForm() {
                         <button
                             type="button"
                             onClick={() => {
+                                growthTracker.trackRegistrationStarted(form.gender || undefined);
                                 const selectedGender = form.gender || '';
                                 const selectedAge = form.age || localStorage.getItem('pendingUserAge') || '';
                                 if (selectedGender) {

@@ -12,6 +12,46 @@ import { trackFeatureActivity } from '../services/featureAnalytics';
 
 const router = express.Router();
 
+/**
+ * Persists identity verification outcome onto the user and profile metadata and clears match caches.
+ */
+async function syncIdVerificationStatus(tx: any, targetUserId: string, approved: boolean) {
+    matchCache.clear();
+
+    if (approved && tx?.users && typeof tx.users.update === 'function') {
+        await tx.users.update({
+            where: { id: targetUserId },
+            data: { is_verified: true }
+        });
+    }
+
+    const profilesModel = tx?.profiles;
+    if (profilesModel && typeof profilesModel.findUnique === 'function' && typeof profilesModel.upsert === 'function') {
+        const existingProfile = await profilesModel.findUnique({
+            where: { user_id: targetUserId },
+            select: { metadata: true }
+        });
+        const existingMeta = (existingProfile?.metadata as Record<string, any>) || {};
+        await profilesModel.upsert({
+            where: { user_id: targetUserId },
+            create: {
+                user_id: targetUserId,
+                metadata: {
+                    id_verified: approved,
+                    id_verified_at: approved ? new Date().toISOString() : null
+                }
+            },
+            update: {
+                metadata: {
+                    ...existingMeta,
+                    id_verified: approved,
+                    id_verified_at: approved ? new Date().toISOString() : null
+                }
+            }
+        });
+    }
+}
+
 // 1. Submit Verification Request (requires genuine selfie / ID image or valid uploaded document URL)
 router.post('/request', authenticateToken, async (req: any, res) => {
     try {
@@ -41,6 +81,7 @@ router.post('/request', authenticateToken, async (req: any, res) => {
 
         let storedDocUrl = cleanDoc;
         let aiPrecheckNote: string | null = null;
+        let aiAutoApproved = false;
 
         // If the client uploaded a base64 selfie/ID image, validate safety/face via Gemini Vision & upload to R2
         if (ImageOptimizer.isBase64(cleanDoc)) {
@@ -52,7 +93,7 @@ router.post('/request', authenticateToken, async (req: any, res) => {
             }
             aiPrecheckNote = 'AI Vision pre-check passed (real face detected, safety clear).';
 
-            if (isGeminiConfigured() && !process.env.JEST_WORKER_ID) {
+            if (isGeminiConfigured() && (!process.env.JEST_WORKER_ID || process.env.ENABLE_AI_VERIFICATION_IN_TESTS === 'true')) {
                 try {
                     let mimeType = 'image/jpeg';
                     let rawB64 = cleanDoc;
@@ -129,6 +170,9 @@ router.post('/request', authenticateToken, async (req: any, res) => {
                             ? (parsed.faceMatchesProfile ? ' • Profile face match: YES' : ' • Profile face match: UNCERTAIN/NO')
                             : '';
                         aiPrecheckNote = `AI Live Selfie Check (${parsed.docType}${matchTag}): ${parsed.summary}`;
+                        if (parsed.isGenuineCapture === true && parsed.faceMatchesProfile === true && parsed.docType === 'LIVE_SELFIE') {
+                            aiAutoApproved = true;
+                        }
                     }
                 } catch (aiErr: any) {
                     console.warn('[verification] AI authenticity pre-check skipped:', aiErr?.message || aiErr);
@@ -145,17 +189,51 @@ router.post('/request', authenticateToken, async (req: any, res) => {
             }
         }
 
-        await prisma.verification_requests.create({
-            data: {
-                user_id: userId,
-                document_url: storedDocUrl,
-                status: 'PENDING',
-                ...(aiPrecheckNote ? { admin_notes: aiPrecheckNote } : {})
-            }
-        });
+        if (aiAutoApproved) {
+            await prisma.$transaction(async (tx) => {
+                await tx.verification_requests.create({
+                    data: {
+                        user_id: userId,
+                        document_url: storedDocUrl,
+                        status: 'APPROVED',
+                        ...(aiPrecheckNote ? { admin_notes: aiPrecheckNote } : {})
+                    }
+                });
+                await syncIdVerificationStatus(tx, userId, true);
+            });
+        } else {
+            await prisma.verification_requests.create({
+                data: {
+                    user_id: userId,
+                    document_url: storedDocUrl,
+                    status: 'PENDING',
+                    ...(aiPrecheckNote ? { admin_notes: aiPrecheckNote } : {})
+                }
+            });
+        }
 
-        trackFeatureActivity('selfie_verification', { userId, req, action: 'submit_selfie', throttleMs: 5_000 }).catch(() => {});
-        res.json({ success: true, message: 'Verification submitted! Our safety team will review it shortly.' });
+        trackFeatureActivity('selfie_verification', {
+            userId,
+            req,
+            action: aiAutoApproved ? 'auto_approved_selfie' : 'submit_selfie',
+            throttleMs: 5_000
+        }).catch(() => {});
+
+        res.json(
+            aiAutoApproved
+                ? {
+                      success: true,
+                      status: 'APPROVED',
+                      isVerified: true,
+                      message: 'Selfie verified instantly! Your blue trust badge is now active.'
+                  }
+                : {
+                      success: true,
+                      status: 'PENDING',
+                      isVerified: false,
+                      message: 'Verification submitted! Our safety team will review it shortly.'
+                  }
+        );
     } catch (e) {
         console.error(e);
         res.status(500).json({ error: 'Server error' });
@@ -252,42 +330,7 @@ router.post('/admin/:id/resolve', authenticateToken, adminAuth, async (req, res)
             });
 
             if (updatedRequest.user_id) {
-                matchCache.clear();
-                const targetUserId = updatedRequest.user_id as string;
-
-                if (status === 'APPROVED') {
-                    await tx.users.update({
-                        where: { id: targetUserId },
-                        data: { is_verified: true }
-                    });
-                }
-
-                // Sync true ID verification flag in profiles.metadata (safe against partial test mocks)
-                const profilesModel = (tx as any)?.profiles;
-                if (profilesModel && typeof profilesModel.findUnique === 'function' && typeof profilesModel.upsert === 'function') {
-                    const existingProfile = await profilesModel.findUnique({
-                        where: { user_id: targetUserId },
-                        select: { metadata: true }
-                    });
-                    const existingMeta = (existingProfile?.metadata as Record<string, any>) || {};
-                    await profilesModel.upsert({
-                        where: { user_id: targetUserId },
-                        create: {
-                            user_id: targetUserId,
-                            metadata: {
-                                id_verified: status === 'APPROVED',
-                                id_verified_at: status === 'APPROVED' ? new Date().toISOString() : null
-                            }
-                        },
-                        update: {
-                            metadata: {
-                                ...existingMeta,
-                                id_verified: status === 'APPROVED',
-                                id_verified_at: status === 'APPROVED' ? new Date().toISOString() : null
-                            }
-                        }
-                    });
-                }
+                await syncIdVerificationStatus(tx, updatedRequest.user_id as string, status === 'APPROVED');
             }
         });
 

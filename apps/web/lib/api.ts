@@ -274,7 +274,12 @@ async function executeFetchAPI(endpoint: string, options: RequestInit, retries: 
         throw new Error('Session Expired. Please login again.');
     }
 
-    if (!res.ok) throw new Error(data.error || `API Request Failed: ${res.status}`);
+    if (!res.ok) {
+        const apiErr: any = new Error(data.message || data.error || `API Request Failed: ${res.status}`);
+        apiErr.code = data.error;
+        apiErr.data = data;
+        throw apiErr;
+    }
     return data;
 }
 

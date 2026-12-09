@@ -550,6 +550,7 @@ function formatRadarMemberPayload(
         isOnline: boolean;
         isConnected: boolean;
         isWaved: boolean;
+        incomingInteractionId?: string | null;
         isIdVerified: boolean;
         latestActivityHint?: unknown;
     }
@@ -596,7 +597,16 @@ function formatRadarMemberPayload(
         isOnline: options.isOnline,
         isConnected: options.isConnected,
         isWaved: options.isWaved,
-        match_status: options.isConnected ? 'connected' : options.isWaved ? 'pending' : null,
+        match_status: options.isConnected
+            ? 'connected'
+            : options.isWaved
+                ? 'pending'
+                : options.incomingInteractionId
+                    ? 'received_pending'
+                    : null,
+        incoming_interaction_id: (!options.isConnected && !options.isWaved && options.incomingInteractionId)
+            ? options.incomingInteractionId
+            : null,
         last_seen_at: resolvedLastSeenAt,
         created_at: u.created_at ? new Date(u.created_at).toISOString() : null,
         isNewToday: isWithinHours(u.created_at, 24),
@@ -792,12 +802,13 @@ router.get('/online-now', authenticateToken, async (req: any, res) => {
             ? await Promise.all([
                 prisma.interactions.findMany({
                     where: {
+                        type: 'REQUEST',
                         OR: [
                             { from_user_id: userId, to_user_id: { in: allRadarIds } },
                             { to_user_id: userId, from_user_id: { in: allRadarIds } }
                         ]
                     },
-                    select: { from_user_id: true, to_user_id: true, status: true }
+                    select: { id: true, from_user_id: true, to_user_id: true, status: true }
                 }),
                 getApprovedVerificationUserIds(allRadarIds)
             ])
@@ -805,22 +816,30 @@ router.get('/online-now', authenticateToken, async (req: any, res) => {
 
         const connectedIds = new Set<string>();
         const pendingSentIds = new Set<string>();
+        const pendingReceivedMap = new Map<string, string>();
         for (const conn of (Array.isArray(radarInteractions) ? radarInteractions : [])) {
             const partnerId = conn.from_user_id === userId ? conn.to_user_id : conn.from_user_id;
             if (!partnerId) continue;
             if (conn.status === 'accepted' || conn.status === 'connected') {
                 connectedIds.add(partnerId);
-            } else if (conn.status === 'pending' && conn.from_user_id === userId) {
-                pendingSentIds.add(partnerId);
+            } else if (conn.status === 'pending') {
+                if (conn.from_user_id === userId) {
+                    pendingSentIds.add(partnerId);
+                } else if (conn.to_user_id === userId && conn.id) {
+                    pendingReceivedMap.set(partnerId, conn.id);
+                }
             }
         }
 
         const buildMember = (u: any, isOnline: boolean) => {
             const meta = (u.profiles?.metadata as any) || {};
+            const isConnected = connectedIds.has(u.id);
+            const isWaved = pendingSentIds.has(u.id);
             return formatRadarMemberPayload(u, userId, targetGender, {
                 isOnline,
-                isConnected: connectedIds.has(u.id),
-                isWaved: pendingSentIds.has(u.id),
+                isConnected,
+                isWaved,
+                incomingInteractionId: (!isConnected && !isWaved) ? (pendingReceivedMap.get(u.id) || null) : null,
                 isIdVerified: approvedIds.has(u.id) || hasMetadataIdVerification(meta),
                 latestActivityHint: activityHintMap.get(u.id)
             });
@@ -1027,7 +1046,7 @@ router.get('/ai-perfect-match', authenticateToken, async (req: any, res) => {
                 ? prisma.interactions.findFirst({ where: { from_user_id: userId, to_user_id: bestCandidate.id, type: 'REQUEST' }, select: { status: true } })
                 : Promise.resolve(null),
             typeof prisma.interactions?.findFirst === 'function'
-                ? prisma.interactions.findFirst({ where: { from_user_id: bestCandidate.id, to_user_id: userId, type: 'REQUEST' }, select: { status: true } })
+                ? prisma.interactions.findFirst({ where: { from_user_id: bestCandidate.id, to_user_id: userId, type: 'REQUEST' }, select: { id: true, status: true } })
                 : Promise.resolve(null),
             areUsersConnected(prisma, userId, bestCandidate.id)
         ]);
@@ -1069,6 +1088,7 @@ router.get('/ai-perfect-match', authenticateToken, async (req: any, res) => {
             isOnline: isUserOnline(bestCandidate.id),
             isVerified: bestIsVerified,
             match_status: bestMatchStatus,
+            incoming_interaction_id: bestMatchStatus === 'received_pending' ? (bestReceivedReq?.id || null) : null,
             photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
             isBlurred: bestIsBlurred,
             rotationDate: todayDateStr
@@ -1407,7 +1427,7 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
                     },
                     interactions_interactions_from_user_idTousers: {
                         where: { to_user_id: userId, type: 'REQUEST' },
-                        select: { status: true }
+                        select: { id: true, status: true }
                     },
                     _count: {
                         select: {
@@ -1564,11 +1584,14 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
                 score += 5;
             }
 
-            // 7. Live Online Presence Boost
+            // 7. Live Online & Recent Activity Presence Boost
             const isCandidateOnline = isUserOnline(c.id);
+            const candidateLatestActivity = resolveLatestActivityAt(meta.last_seen_at, meta.last_active_at, c.created_at);
             if (isCandidateOnline) {
                 score += 25;
                 reasons.push("⚡ Active Online Now");
+            } else if (isWithinHours(candidateLatestActivity, 48)) {
+                reasons.push("🟢 Active Recently");
             }
 
             // Cap & floor intermediate score
@@ -1722,6 +1745,7 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
                 total_likes: c._count.matches_matches_user_b_idTousers || 0,
                 total_gifts: giftMap.get(c.id) || 0,
                 match_status: matchStatus,
+                incoming_interaction_id: matchStatus === 'received_pending' ? (receivedRequest?.id || null) : null,
                 is_liked: matchRecord?.is_liked || false,
                 isVerified: isIdVerified,
                 isPremium: c.is_premium || false,
@@ -1766,6 +1790,19 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
             };
         }));
 
+        const isFemaleViewer = myGender === 'female';
+        const getActivityRankBonus = (m: any): number => {
+            if (isFemaleViewer) {
+                if (m.isOnline) return 14;
+                if (isWithinHours(m.last_seen_at, 48)) return 10;
+                if (isWithinHours(m.last_seen_at, 24 * 7)) return 4;
+                return -4;
+            }
+            if (m.isOnline) return 3;
+            if (isWithinHours(m.last_seen_at, 48)) return 2;
+            return 0;
+        };
+
         if (scope === 'nearby') {
             const getRegionTier = (m: any): number => {
                 const candLoc = m?.location_data && typeof m.location_data === 'object' ? m.location_data : {};
@@ -1790,16 +1827,16 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
                 const tierB = getPhotoTier(b);
                 if (tierA !== tierB) return tierB - tierA;
 
-                if (a.isOnline && !b.isOnline) return -1;
-                if (!a.isOnline && b.isOnline) return 1;
+                const actDiff = getActivityRankBonus(b) - getActivityRankBonus(a);
+                if (actDiff !== 0) return actDiff;
                 if ((b.score || 0) !== (a.score || 0)) return (b.score || 0) - (a.score || 0);
                 return String(a.id).localeCompare(String(b.id));
             });
         } else {
             // Smart Compatibility + Photo Quality Ranking:
             // Keep profiles WITH real photos strictly above profiles WITHOUT photos (Tier 0),
-            // then rank by composite compatibility + photo tier + verified + online bonuses so
-            // high-compatibility matches across age, astrology, location, expectations & hobbies lead.
+            // then rank by composite compatibility + photo tier + verified + active bonuses so
+            // active, responsive, high-compatibility matches lead (especially for female viewers).
             matches.sort((a, b) => {
                 const tierA = getPhotoTier(a);
                 const tierB = getPhotoTier(b);
@@ -1809,8 +1846,9 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
                     return hasPhotoB - hasPhotoA;
                 }
 
-                const rankA = (a.score || 0) + (tierA >= 3 ? 6 : tierA === 2 ? 3 : 0) + (a.isOnline ? 3 : 0) + (a.isVerified ? 2 : 0);
-                const rankB = (b.score || 0) + (tierB >= 3 ? 6 : tierB === 2 ? 3 : 0) + (b.isOnline ? 3 : 0) + (b.isVerified ? 2 : 0);
+                const verifiedWeight = isFemaleViewer ? 6 : 2;
+                const rankA = (a.score || 0) + (tierA >= 3 ? 6 : tierA === 2 ? 3 : 0) + getActivityRankBonus(a) + (a.isVerified ? verifiedWeight : 0);
+                const rankB = (b.score || 0) + (tierB >= 3 ? 6 : tierB === 2 ? 3 : 0) + getActivityRankBonus(b) + (b.isVerified ? verifiedWeight : 0);
                 if (rankB !== rankA) {
                     return rankB - rankA;
                 }
@@ -2077,7 +2115,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                     },
                     interactions_interactions_from_user_idTousers: {
                         where: { to_user_id: userId, type: 'REQUEST' },
-                        select: { status: true }
+                        select: { id: true, status: true }
                     },
                     _count: {
                         select: {
@@ -2785,6 +2823,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 dob: meta.dob || null,
                 stories: redactStoriesIfBlurred(mergeStoriesHelper((c.profiles?.stories as any[]) || [], (meta.stories as any[]) || []), isBlurred),
                 match_status: matchStatus,
+                incoming_interaction_id: matchStatus === 'received_pending' ? (receivedRequest?.id || null) : null,
                 is_liked: matchRecord?.is_liked || false,
                 isVerified: isIdVerified,
                 isPremium: c.is_premium || false,
@@ -2819,22 +2858,34 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                     ],
                     type: 'REQUEST'
                 },
-                select: { from_user_id: true, to_user_id: true, status: true }
+                select: { id: true, from_user_id: true, to_user_id: true, status: true }
             })
         ]);
 
         const likeMap = new Map(likes.map(l => [l.user_b_id, l.is_liked]));
-        const interactionMap = new Map();
+        const sentStatusMap = new Map<string, string>();
+        const receivedReqMap = new Map<string, { id?: string; status: string }>();
         interactions.forEach(i => {
-            const partnerId = i.from_user_id === userId ? i.to_user_id : i.from_user_id;
-            interactionMap.set(partnerId, i.status);
+            if (i.from_user_id === userId && i.to_user_id) {
+                sentStatusMap.set(i.to_user_id, i.status || '');
+            } else if (i.to_user_id === userId && i.from_user_id) {
+                receivedReqMap.set(i.from_user_id, { id: i.id, status: i.status || '' });
+            }
         });
 
-        const finalMatchesWithStatus = finalMatches.map(m => ({
-            ...m,
-            match_status: interactionMap.get(m.id) || null,
-            is_liked: likeMap.get(m.id) || false
-        }));
+        const finalMatchesWithStatus = finalMatches.map(m => {
+            const received = receivedReqMap.get(m.id);
+            let resolvedStatus = resolveMatchStatus(sentStatusMap.get(m.id), received?.status);
+            if (connectedUserIds.has(m.id) && resolvedStatus !== 'accepted' && resolvedStatus !== 'connected') {
+                resolvedStatus = 'connected';
+            }
+            return {
+                ...m,
+                match_status: resolvedStatus,
+                incoming_interaction_id: resolvedStatus === 'received_pending' ? (received?.id || null) : null,
+                is_liked: likeMap.get(m.id) || false
+            };
+        });
 
         // Optional runtime online / multi-photo filter flags
         const runtimeFilteredAi = finalMatchesWithStatus.filter(m => {

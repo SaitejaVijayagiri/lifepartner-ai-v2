@@ -314,5 +314,37 @@ export function formatChatMessagePreview(rawText: string | null | undefined, max
     return formatted;
 }
 
+/**
+ * Builds a clean WhatsApp share intent URL with a formatted matrimony/dating biodata summary.
+ */
+export function buildWhatsAppBiodataShareUrl({
+    name,
+    age,
+    profession,
+    education,
+    location,
+    religion,
+    url
+}: {
+    name?: string;
+    age?: string | number | null;
+    profession?: string;
+    education?: string;
+    location?: string;
+    religion?: string;
+    url: string;
+}): string {
+    const chips = [
+        age ? `${age} yrs` : '',
+        profession || '',
+        education || '',
+        location || '',
+        religion || ''
+    ].filter(Boolean);
+    const displayName = (name || 'this verified profile').trim();
+    const text = `✨ Take a look at ${displayName}${chips.length > 0 ? ` (${chips.join(' • ')})` : ''} on LifePartner AI:\n${url}`;
+    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+}
+
 
 

@@ -210,5 +210,35 @@ describe('Repeat-Report Auto-Quarantine & Women Cold-DM Guard', () => {
             expect(res.body).toEqual({ success: true, remaining: 'Unlimited' });
             expect(prisma.messages.create).toHaveBeenCalled();
         });
+
+        it('blocks photo-less Male accounts from sending cold direct messages to Female recipients', async () => {
+            (prisma.users.findUnique as jest.Mock)
+                .mockResolvedValueOnce({
+                    id: 'female-recipient-1',
+                    gender: 'Female',
+                    is_banned: false,
+                    is_deactivated: false,
+                    deactivated_until: null,
+                    profiles: { metadata: {} }
+                })
+                .mockResolvedValueOnce({
+                    full_name: 'Anonymous Male',
+                    is_premium: false,
+                    free_direct_messages: 3,
+                    avatar_url: null,
+                    gender: 'Male',
+                    profiles: { photos: [], metadata: {} },
+                });
+
+            const res = await request(app)
+                .post('/interactions/direct')
+                .set('x-test-user-id', 'photoless-male')
+                .send({ toUserId: 'female-recipient-1', text: 'Hey let us talk' });
+
+            expect(res.status).toBe(403);
+            expect(res.body.error).toBe('Photo Required');
+            expect(res.body.requiresPhoto).toBe(true);
+            expect(prisma.messages.create).not.toHaveBeenCalled();
+        });
     });
 });

@@ -13,6 +13,7 @@ interface WebPushPromptProps {
 export default function WebPushPrompt({ onDismiss }: WebPushPromptProps) {
     const [show, setShow] = useState(false);
     const [isSubscribing, setIsSubscribing] = useState(false);
+    const [promptSubtitle, setPromptSubtitle] = useState('Never miss a match or video call.');
 
     useEffect(() => {
         // Do not show on Native Android/iOS (Push is handled natively automatically)
@@ -25,6 +26,13 @@ export default function WebPushPrompt({ onDismiss }: WebPushPromptProps) {
             if (typeof window !== 'undefined' && 'Notification' in window) {
                 if (Notification.permission === 'default') {
                     // Check session storage so we don't annoy them repeatedly within the same session
+                    const fromOnboarding = sessionStorage.getItem('lp_show_onboarding_push_hint') === '1';
+                    if (fromOnboarding) {
+                        sessionStorage.removeItem('lp_show_onboarding_push_hint');
+                        setPromptSubtitle('Your profile is live! Turn on alerts for incoming match requests.');
+                        setShow(true);
+                        return;
+                    }
                     const dismissed = sessionStorage.getItem('web_push_dismissed_session');
                     if (!dismissed) {
                         setShow(true);
@@ -36,7 +44,24 @@ export default function WebPushPrompt({ onDismiss }: WebPushPromptProps) {
             }
         }, 1500);
 
-        return () => clearTimeout(timer);
+        const handleIntentPush = (e: Event) => {
+            if (typeof window === 'undefined' || !('Notification' in window)) return;
+            if (Notification.permission !== 'default') return;
+            const intentDismissed = sessionStorage.getItem('web_push_intent_dismissed_session');
+            if (intentDismissed) return;
+            const detail = (e as CustomEvent)?.detail;
+            if (detail?.reason) {
+                setPromptSubtitle(String(detail.reason));
+            }
+            setShow(true);
+        };
+
+        window.addEventListener('lp:intent-push', handleIntentPush);
+
+        return () => {
+            clearTimeout(timer);
+            window.removeEventListener('lp:intent-push', handleIntentPush);
+        };
     }, []);
 
     const handleEnable = async () => {
@@ -54,6 +79,9 @@ export default function WebPushPrompt({ onDismiss }: WebPushPromptProps) {
 
     const handleDismiss = () => {
         try {
+            if (sessionStorage.getItem('web_push_dismissed_session')) {
+                sessionStorage.setItem('web_push_intent_dismissed_session', 'true');
+            }
             sessionStorage.setItem('web_push_dismissed_session', 'true');
         } catch (_) {}
         setShow(false);
@@ -77,7 +105,7 @@ export default function WebPushPrompt({ onDismiss }: WebPushPromptProps) {
                 </div>
                 <div>
                     <h3 className="font-bold text-gray-900 dark:text-white text-lg leading-tight">Turn on Notifications</h3>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">Never miss a match or video call.</p>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">{promptSubtitle}</p>
                 </div>
             </div>
 

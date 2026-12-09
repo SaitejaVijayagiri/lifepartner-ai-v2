@@ -593,6 +593,62 @@ describe('Matches Routes', () => {
         });
     });
 
+    describe('GET /matches/recommendations active priority for female viewers', () => {
+        it('ranks recently active verified male profiles ahead of inactive profiles with identical base compatibility', async () => {
+            const { isUserOnline } = require('../src/socket');
+            (isUserOnline as jest.Mock).mockReturnValue(false);
+
+            try {
+                const now = Date.now();
+                const active6hAgo = new Date(now - 6 * 3600 * 1000).toISOString();
+                const stale20dAgo = new Date(now - 20 * 24 * 3600 * 1000).toISOString();
+
+                (prisma.users.findUnique as jest.Mock).mockResolvedValue({
+                    id: 'my-user-id',
+                    gender: 'Female',
+                    age: 27,
+                    profiles: { metadata: {} }
+                });
+                (prisma.$queryRaw as jest.Mock).mockResolvedValue([{ id: 'male-stale' }, { id: 'male-active' }]);
+                (prisma.users.findMany as jest.Mock).mockResolvedValue([
+                    {
+                        id: 'male-stale',
+                        full_name: 'Stale Unverified',
+                        age: 28,
+                        gender: 'Male',
+                        avatar_url: 'https://cdn.example.com/stale.jpg',
+                        created_at: new Date(stale20dAgo),
+                        profiles: { photos: ['https://cdn.example.com/stale.jpg'], metadata: { last_seen_at: stale20dAgo } },
+                        matches_matches_user_b_idTousers: [],
+                        _count: { matches_matches_user_b_idTousers: 0 },
+                        interactions_interactions_to_user_idTousers: [],
+                        interactions_interactions_from_user_idTousers: []
+                    },
+                    {
+                        id: 'male-active',
+                        full_name: 'Active Verified',
+                        age: 28,
+                        gender: 'Male',
+                        avatar_url: 'https://cdn.example.com/active.jpg',
+                        created_at: new Date(stale20dAgo),
+                        profiles: { photos: ['https://cdn.example.com/active.jpg'], metadata: { id_verified: true, last_seen_at: active6hAgo } },
+                        matches_matches_user_b_idTousers: [],
+                        _count: { matches_matches_user_b_idTousers: 0 },
+                        interactions_interactions_to_user_idTousers: [],
+                        interactions_interactions_from_user_idTousers: []
+                    }
+                ]);
+
+                const res = await request(app).get('/matches/recommendations');
+                expect(res.status).toBe(200);
+                expect(res.body.matches.map((m: any) => m.id)).toEqual(['male-active', 'male-stale']);
+                expect(res.body.matches[0].match_reasons).toContain('🟢 Active Recently');
+            } finally {
+                (isUserOnline as jest.Mock).mockReturnValue(true);
+            }
+        });
+    });
+
     describe('GET /matches/ai-perfect-match', () => {
         it('should return a daily rotated top soulmate with rotation date and AI dimensions', async () => {
             (prisma.users.findUnique as jest.Mock).mockResolvedValue({

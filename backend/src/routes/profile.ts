@@ -1094,6 +1094,7 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
         const requesterId = req.user?.userId;
         let isRequesterPremium = false;
         let matchStatus: string | null = null;
+        let incomingInteractionId: string | null = null;
         let isLiked = false;
         let requesterUser: any = null;
 
@@ -1126,7 +1127,7 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
                             type: 'REQUEST'
                         }
                     },
-                    select: { status: true }
+                    select: { id: true, status: true }
                 }),
                 prisma.matches.findUnique({
                     where: {
@@ -1144,6 +1145,9 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
             matchStatus = resolveMatchStatus(sentRequest?.status, receivedRequest?.status);
             if (areConnected && matchStatus !== 'accepted' && matchStatus !== 'connected') {
                 matchStatus = 'connected';
+            }
+            if (matchStatus === 'received_pending' && receivedRequest?.id) {
+                incomingInteractionId = receivedRequest.id;
             }
             isLiked = matchRecord?.is_liked || false;
         }
@@ -1283,6 +1287,7 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
                 return redactStoriesIfBlurred(visible, isBlurred);
             })(),
             match_status: matchStatus,
+            incoming_interaction_id: incomingInteractionId,
             is_liked: isLiked,
             isOnline: isUserOnline(user.id),
             photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
@@ -1638,6 +1643,26 @@ router.put('/me', authenticateToken, async (req: any, res) => {
 
         try {
             await prisma.$transaction(async (tx) => {
+                // Re-read inside tx so an in-flight/late intermediate draft save can NEVER regress a completed profile
+                let latestDbMeta: any = existingMeta;
+                if (typeof tx.profiles?.findUnique === 'function') {
+                    const freshProf = await tx.profiles.findUnique({
+                        where: { user_id: userId },
+                        select: { metadata: true }
+                    });
+                    if (freshProf?.metadata) {
+                        latestDbMeta = freshProf.metadata as any;
+                    }
+                }
+                const txOnboardingCompleted = isDraftSave
+                    ? Boolean(latestDbMeta?.onboarding_completed === true || existingMeta?.onboarding_completed === true)
+                    : true;
+                const txMetaToSave = {
+                    ...newMeta,
+                    onboarding_completed: txOnboardingCompleted,
+                    profile_completed_tracked: Boolean(latestDbMeta?.profile_completed_tracked || newMeta.profile_completed_tracked)
+                };
+
                 const isFemaleUser = normalizeGender(finalGender) === 'Female';
                 // 2. Update Core User Info
                 await tx.users.update({
@@ -1681,12 +1706,12 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                     create: {
                         user_id: userId,
                         raw_prompt: resolvedRawPrompt || "",
-                        metadata: newMeta,
+                        metadata: txMetaToSave,
                         photos: finalPhotos.length > 0 ? finalPhotos : existingPhotos
                     },
                     update: {
                         raw_prompt: resolvedRawPrompt,
-                        metadata: newMeta,
+                        metadata: txMetaToSave,
                         updated_at: new Date(),
                         photos: finalPhotos.length > 0 ? finalPhotos : (existingPhotos.length > 0 ? existingPhotos : undefined)
                     }
@@ -1768,10 +1793,11 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                 throttleMs: 5 * 60_000
             }).catch(() => {});
 
+            const finalOnboardingCompleted = Boolean((updatedUser?.profiles?.metadata as any)?.onboarding_completed ?? resolvedOnboardingCompleted);
             res.json({
                 success: true,
                 message: "Profile saved",
-                onboarding_completed: resolvedOnboardingCompleted,
+                onboarding_completed: finalOnboardingCompleted,
                 profile: profileData
             });
 

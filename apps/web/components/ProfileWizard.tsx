@@ -107,6 +107,8 @@ function parseHobbiesList(interests: any, hobbiesStr: any): string[] {
 export default function ProfileWizard({ onComplete }: { onComplete: (data: any) => void }) {
     const toast = useToast();
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const draftSavePromiseRef = useRef<Promise<any> | null>(null);
+    const isCompletingRef = useRef(false);
     const [currentStep, setCurrentStep] = useState(0);
     const [isGenderLocked, setIsGenderLocked] = useState(false);
     const [partnerMinAge, setPartnerMinAge] = useState<string>('');
@@ -379,9 +381,9 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
         const parsedLng = data.lng !== undefined && data.lng !== '' ? parseFloat(String(data.lng)) : undefined;
 
         // Progressive draft auto-save on steps 1–3 so details survive drop-offs without prematurely completing onboarding
-        if (step !== 'photos') {
+        if (step !== 'photos' && !isCompletingRef.current) {
             try {
-                api.profile.updateProfile({
+                const draftReq = api.profile.updateProfile({
                     isDraft: true,
                     name: data.name,
                     age: parseInt(data.age, 10),
@@ -441,12 +443,18 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                     managed_by: data.managed_by || 'Self',
                     photo_privacy: data.photo_privacy || (data.gender === 'Female' ? 'blurred_until_accept' : 'public')
                 }).catch((e: any) => console.warn('Intermediate profile draft auto-save:', e?.message));
+                draftSavePromiseRef.current = draftReq;
             } catch (_) {}
         }
 
         if (currentStep < STEPS.length - 1) {
             setCurrentStep(s => s + 1);
         } else {
+            isCompletingRef.current = true;
+            if (draftSavePromiseRef.current) {
+                await draftSavePromiseRef.current.catch(() => {});
+                draftSavePromiseRef.current = null;
+            }
             onComplete({
                 ...data,
                 interests: normalizedHobbies,
@@ -489,8 +497,13 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
 
     const stepId = STEPS[currentStep].id;
     const selectedHobbiesList = parseHobbiesList(data.interests, data.hobbies);
-    const handleSkipAction = () => {
+    const handleSkipAction = async () => {
         if (stepId === 'photos') {
+            isCompletingRef.current = true;
+            if (draftSavePromiseRef.current) {
+                await draftSavePromiseRef.current.catch(() => {});
+                draftSavePromiseRef.current = null;
+            }
             if (data.gender === 'Female' && (!data.photos || data.photos.length === 0)) {
                 toast.info('Photo skipped — add a photo & quick selfie check anytime from Profile to unlock unlimited direct chat.');
             }

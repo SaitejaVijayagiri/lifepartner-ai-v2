@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
-import { ArrowLeft, MapPin, Briefcase, GraduationCap, Heart, Star, CheckCircle, Shield, Share2, Trash2, Copy, Check } from 'lucide-react';
+import { ArrowLeft, MapPin, Briefcase, GraduationCap, Heart, Star, CheckCircle, Shield, Share2, Trash2, Copy, Check, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/Toast';
@@ -11,7 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useSocket } from '@/context/SocketContext';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { formatLocationString, getProfilePhotoUrl, isProfilePhotoBlurred } from '@/lib/utils';
+import { formatLocationString, getProfilePhotoUrl, isProfilePhotoBlurred, buildWhatsAppBiodataShareUrl } from '@/lib/utils';
 
 const StoryModal = dynamic(() => import('./StoryModal'), { ssr: false });
 
@@ -69,12 +69,18 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
     const [isLiked, setIsLiked] = useState<boolean>(profile?.is_liked || false);
     const [likeCount, setLikeCount] = useState<number>(profile?.total_likes || 0);
     const [loadingInterest, setLoadingInterest] = useState<boolean>(false);
+    const [loadingDecline, setLoadingDecline] = useState<boolean>(false);
     const [loadingLike, setLoadingLike] = useState<boolean>(false);
     const [activeHighlightSet, setActiveHighlightSet] = useState<any>(null);
     const [copiedId, setCopiedId] = useState(false);
 
     const effectiveMatchStatus = matchStatus || profile?.match_status || null;
     const isConnected = effectiveMatchStatus === 'accepted' || effectiveMatchStatus === 'connected';
+    const isIncomingRequest = !isConnected && effectiveMatchStatus === 'received_pending';
+    const isOutgoingPending = !isConnected && effectiveMatchStatus === 'pending';
+    const incomingInteractionId: string | null = isIncomingRequest
+        ? (profile?.incoming_interaction_id || profile?.interactionId || null)
+        : null;
     const isPhotoBlurred = profile
         ? isProfilePhotoBlurred({ ...profile, match_status: effectiveMatchStatus }, user, isConnected)
         : false;
@@ -102,14 +108,69 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
         }
     }, [profile]);
 
+    const handleAcceptIncoming = async () => {
+        if (!profile || loadingInterest || loadingDecline || isConnected) return;
+        setLoadingInterest(true);
+        const prevStatus = matchStatus;
+        try {
+            if (incomingInteractionId) {
+                await api.interactions.acceptRequest(incomingInteractionId);
+            } else {
+                await api.interactions.sendInterest(profile.id);
+            }
+            setMatchStatus('connected');
+            const fresh = await api.profile.getById(profileId, true).catch(() => null);
+            if (fresh) setProfile(fresh);
+            toast.success(`Connected with ${profile.name}! Opening chat...`);
+            router.push('/dashboard?tab=connections');
+        } catch (err: any) {
+            setMatchStatus(prevStatus);
+            toast.error(err.message || "Failed to accept request");
+        } finally {
+            setLoadingInterest(false);
+        }
+    };
+
+    const handleDeclineIncoming = async () => {
+        if (!profile || !incomingInteractionId || loadingDecline || loadingInterest) return;
+        setLoadingDecline(true);
+        try {
+            await api.interactions.declineRequest(incomingInteractionId);
+            setMatchStatus('declined');
+            toast.info("Interest request declined.");
+        } catch (err: any) {
+            toast.error(err.message || "Failed to decline request");
+        } finally {
+            setLoadingDecline(false);
+        }
+    };
+
     const handleSendInterest = async () => {
-        if (!profile || loadingInterest || matchStatus === 'pending') return;
+        if (!profile || loadingInterest || loadingDecline || isOutgoingPending || isConnected) return;
+        if (isIncomingRequest) {
+            await handleAcceptIncoming();
+            return;
+        }
         setLoadingInterest(true);
         const prevStatus = matchStatus;
         setMatchStatus('pending');
         try {
-            await api.interactions.sendInterest(profile.id);
-            toast.success(`Interest request sent to ${profile.name}!`);
+            const res = await api.interactions.sendInterest(profile.id);
+            const nowConnected = Boolean(
+                res?.connected ||
+                res?.status === 'connected' ||
+                res?.message?.includes('Connected') ||
+                res?.message?.includes('mutually') ||
+                res?.message?.includes('Already connected')
+            );
+            if (nowConnected) {
+                setMatchStatus('connected');
+                const fresh = await api.profile.getById(profileId, true).catch(() => null);
+                if (fresh) setProfile(fresh);
+                toast.success(`Connected with ${profile.name}!`);
+            } else {
+                toast.success(`Interest request sent to ${profile.name}!`);
+            }
         } catch (err: any) {
             setMatchStatus(prevStatus);
             toast.error(err.message || "Failed to send interest request");
@@ -172,6 +233,25 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
             }
         } catch (err) {
             console.error("Share failed:", err);
+        }
+    };
+
+    const handleWhatsAppShare = () => {
+        const activeRef = (user as any)?.referral_code || profile?.referral_code;
+        const refSuffix = activeRef ? `&ref=${encodeURIComponent(activeRef)}` : '';
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.lifepartnerai.in';
+        const familyBiodataUrl = `${origin}/profile/${profileId}?family=1&utm_source=whatsapp_biodata${refSuffix}`;
+        const waUrl = buildWhatsAppBiodataShareUrl({
+            name: profile.name,
+            age: profile.age,
+            profession: profile.career?.profession || profile.profession || '',
+            education: profile.career?.education || '',
+            location: formatLocationString(profile.location) || '',
+            religion: profile.religion?.religion || profile.religion?.faith || '',
+            url: familyBiodataUrl
+        });
+        if (typeof window !== 'undefined') {
+            window.open(waUrl, '_blank', 'noopener,noreferrer');
         }
     };
 
@@ -386,24 +466,44 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
                                  <div className="pt-8 flex gap-4 w-full">
                                     {user ? (
                                         <>
-                                            {matchStatus === 'accepted' || matchStatus === 'connected' ? (
+                                            {isConnected ? (
                                                 <Button
                                                     onClick={() => router.push('/dashboard?tab=connections')}
                                                     className="flex-1 h-12 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white shadow-lg shadow-emerald-500/20 rounded-xl font-bold text-base"
                                                 >
                                                     💬 Message
                                                 </Button>
+                                            ) : isIncomingRequest ? (
+                                                <>
+                                                    <Button
+                                                        onClick={handleAcceptIncoming}
+                                                        disabled={loadingInterest || loadingDecline}
+                                                        className="flex-1 h-12 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-lg shadow-indigo-500/20 rounded-xl font-bold text-base"
+                                                    >
+                                                        {loadingInterest ? 'Connecting...' : '✓ Accept & Chat'}
+                                                    </Button>
+                                                    {incomingInteractionId && (
+                                                        <Button
+                                                            variant="outline"
+                                                            onClick={handleDeclineIncoming}
+                                                            disabled={loadingDecline || loadingInterest}
+                                                            className="h-12 px-4 rounded-xl border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:text-rose-600 hover:border-rose-200 font-bold"
+                                                        >
+                                                            {loadingDecline ? '...' : 'Decline'}
+                                                        </Button>
+                                                    )}
+                                                </>
                                             ) : (
                                                 <Button
-                                                    disabled={loadingInterest || matchStatus === 'pending'}
+                                                    disabled={loadingInterest || isOutgoingPending}
                                                     onClick={handleSendInterest}
                                                     className={`flex-1 h-12 font-bold text-base rounded-xl shadow-lg transition-all ${
-                                                        matchStatus === 'pending'
+                                                        isOutgoingPending
                                                             ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                                                             : 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-indigo-200 dark:shadow-none'
                                                     }`}
                                                 >
-                                                    {loadingInterest ? 'Sending...' : (matchStatus === 'pending' ? '✓ Request Sent' : '✨ Send Interest')}
+                                                    {loadingInterest ? 'Sending...' : (isOutgoingPending ? '✓ Request Sent' : '✨ Send Interest')}
                                                 </Button>
                                             )}
                                             <Button
@@ -425,6 +525,10 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
                                             </Button>
                                         </Link>
                                     )}
+                                    <Button variant="outline" onClick={handleWhatsAppShare} className="h-12 px-3.5 rounded-xl border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 font-bold gap-1.5 shrink-0" title="Share Family Biodata on WhatsApp">
+                                        <MessageCircle size={18} />
+                                        <span className="hidden sm:inline text-sm">WhatsApp</span>
+                                    </Button>
                                     <Button variant="outline" onClick={handleShare} className="h-12 w-12 rounded-xl border-gray-200 dark:border-gray-700 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400" title="Share Profile">
                                         <Share2 size={20} />
                                     </Button>

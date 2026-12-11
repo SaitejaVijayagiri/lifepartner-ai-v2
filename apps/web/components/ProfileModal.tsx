@@ -3,12 +3,14 @@
 import { getZodiacSymbol } from '@/lib/religionUtils';
 
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { X, ArrowLeft, Heart, MessageCircle, MoreVertical, MapPin, Briefcase, GraduationCap, Globe, Shield, Star, Coins, Play, Sparkles, Trash2, Copy, Check, Share2, Flag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import VideoCallButton from '@/components/VideoCallButton';
 import VerificationBadge from './VerificationBadge';
 import dynamic from 'next/dynamic';
 import { formatLocationString, getProfilePhotoUrl, isProfilePhotoBlurred, isPlaceholderPhoto, hasUserUploadedPhoto, buildWhatsAppBiodataShareUrl } from '@/lib/utils';
+import { notifyIfPhotoRequired } from '@/lib/photoRequirement';
 import { promptPushAfterHighIntent } from '@/lib/notifications';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
@@ -52,6 +54,7 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
     const fsSwipeStartXRef = useRef<number>(0);
 
     const toast = useToast();
+    const router = useRouter();
     const [copiedId, setCopiedId] = useState(false);
     const [showReportModal, setShowReportModal] = useState(false);
     const [matchStatus, setMatchStatus] = useState<string | null>(profileProp?.match_status || null);
@@ -233,7 +236,9 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
             }
         } catch (err: any) {
             setMatchStatus(prevStatus);
-            toast.error(err?.message || "Failed to accept request. Please try again.");
+            if (!notifyIfPhotoRequired(err, toast, () => { onClose(); router.push('/dashboard?tab=profile'); })) {
+                toast.error(err?.message || "Failed to accept request. Please try again.");
+            }
         } finally {
             setLoadingInterest(false);
         }
@@ -309,7 +314,9 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
             }
         } catch (err: any) {
             setMatchStatus(prevStatus);
-            toast.error(err?.message || "Connection failed. Please try again.");
+            if (!notifyIfPhotoRequired(err, toast, () => { onClose(); router.push('/dashboard?tab=profile'); })) {
+                toast.error(err?.message || "Connection failed. Please try again.");
+            }
         } finally {
             setLoadingInterest(false);
         }

@@ -14,9 +14,11 @@ import WomenSafetyBanner from '@/components/WomenSafetyBanner';
 import GlobalOverviewBanner from '@/components/GlobalOverviewBanner';
 import GooglePlayTesterCard from '@/components/GooglePlayTesterCard';
 import { useLanguage } from '@/context/LanguageContext';
+import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import { api, getApiUrl, restorePersistentAuthSession } from '@/lib/api';
 import { detectVisitorGeo, VisitorGeo } from '@/lib/geoDetect';
+import { normalizeCountryName } from '@/lib/locationAutofill';
 import { isNativePlatform, Notifications, startGoogleOAuthFlow } from '@/lib/notifications';
 import NativeAppGate from '@/components/NativeAppGate';
 import { growthTracker } from '@/lib/growthTracker';
@@ -28,6 +30,7 @@ const ConnectionWorkflowSection = dynamic(() => import('@/components/ConnectionW
 
 export default function LandingPageClient() {
   const { t } = useLanguage();
+  const { login: authLogin } = useAuth();
   const router = useRouter();
   const toast = useToast();
 
@@ -231,29 +234,19 @@ export default function LandingPageClient() {
         localStorage.removeItem('lifepartner_onboarding_data');
         localStorage.removeItem('lifepartner_onboarding_step');
         localStorage.removeItem('onboarding_completed');
-        localStorage.setItem('userId', res.userId);
-        localStorage.setItem('token', res.token);
-        localStorage.setItem('user', JSON.stringify({
-          id: res.userId,
-          name: signupForm.full_name.trim(),
-          gender: signupForm.gender,
-          age: ageNum,
-          is_premium: Boolean(res.user?.is_premium ?? signupForm.gender === 'Female'),
-          onboarding_completed: false
-        }));
-        if (typeof window !== 'undefined') {
-          const bridge = (window as any).AndroidBridge || (window as any).androidBridge;
-          if (bridge) {
-            if (typeof bridge.loginUser === 'function') bridge.loginUser(res.userId);
-            if (typeof bridge.setAuthToken === 'function') bridge.setAuthToken(res.token);
-          }
-        }
-        Notifications.init().catch(() => {});
         toast.success(signupForm.gender === 'Female'
           ? "Welcome Queen! 👑 Your Free VIP & Women-First Safety tools are active!"
           : "Account created successfully! Welcome 🎉"
         );
-        router.replace('/onboarding');
+        authLogin({
+          id: res.userId,
+          name: signupForm.full_name.trim(),
+          email: signupForm.email.trim(),
+          gender: signupForm.gender,
+          age: ageNum,
+          is_premium: Boolean(res.user?.is_premium ?? signupForm.gender === 'Female'),
+          onboarding_completed: false
+        }, res.token, true);
       }
     } catch (err: any) {
       console.error("Instant registration error:", err);
@@ -283,26 +276,16 @@ export default function LandingPageClient() {
         localStorage.removeItem('lifepartner_onboarding_data');
         localStorage.removeItem('lifepartner_onboarding_step');
         localStorage.removeItem('onboarding_completed');
-        localStorage.setItem('userId', res.userId);
-        localStorage.setItem('token', res.token);
-        localStorage.setItem('user', JSON.stringify({
+        toast.success("Email verified! Welcome to LifePartner AI 🎉");
+        authLogin({
           id: res.userId,
           name: signupForm.full_name.trim(),
+          email: signupForm.email.trim(),
           gender: signupForm.gender,
           age: parseInt(signupForm.age, 10) || 24,
           is_premium: Boolean(res.user?.is_premium ?? signupForm.gender === 'Female'),
           onboarding_completed: false
-        }));
-        if (typeof window !== 'undefined') {
-          const bridge = (window as any).AndroidBridge || (window as any).androidBridge;
-          if (bridge) {
-            if (typeof bridge.loginUser === 'function') bridge.loginUser(res.userId);
-            if (typeof bridge.setAuthToken === 'function') bridge.setAuthToken(res.token);
-          }
-        }
-        Notifications.init().catch(() => {});
-        toast.success("Email verified! Welcome to LifePartner AI 🎉");
-        router.replace('/onboarding');
+        }, res.token, true);
       }
     } catch (err: any) {
       toast.error(err.message || "Invalid OTP code. Please check and try again.");
@@ -964,9 +947,9 @@ export default function LandingPageClient() {
                       >
                         <option value="Worldwide">Worldwide (190+ Countries)</option>
                         <option value="India">India 🇮🇳</option>
-                        <option value="USA">USA &amp; Canada 🇺🇸🇨🇦</option>
-                        <option value="UK">United Kingdom &amp; Europe 🇬🇧🇪🇺</option>
-                        <option value="UAE">UAE &amp; Gulf 🇦🇪</option>
+                        <option value="United States">USA &amp; Canada 🇺🇸🇨🇦</option>
+                        <option value="United Kingdom">United Kingdom &amp; Europe 🇬🇧🇪🇺</option>
+                        <option value="United Arab Emirates">UAE &amp; Gulf 🇦🇪</option>
                         <option value="Australia">Australia 🇦🇺</option>
                         <option value="Singapore">Singapore 🇸🇬</option>
                         <option value="Japan">Japan 🇯🇵</option>
@@ -989,7 +972,7 @@ export default function LandingPageClient() {
                     }
                     onClick={() => {
                       if (quickCountry && quickCountry !== 'Worldwide') {
-                        localStorage.setItem('pendingUserCountry', quickCountry);
+                        localStorage.setItem('pendingPartnerCountry', normalizeCountryName(quickCountry));
                       }
                     }}
                   >

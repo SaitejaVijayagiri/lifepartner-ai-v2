@@ -10,12 +10,15 @@ export interface DetectedLocation {
 
 const COUNTRY_CODE_TO_LABEL: Record<string, string> = {
     IN: 'India',
+    IND: 'India',
     US: 'United States',
+    USA: 'United States',
     GB: 'United Kingdom',
     UK: 'United Kingdom',
     CA: 'Canada',
     AU: 'Australia',
     AE: 'United Arab Emirates',
+    UAE: 'United Arab Emirates',
     SA: 'Saudi Arabia',
     SG: 'Singapore',
     MY: 'Malaysia',
@@ -71,6 +74,11 @@ export function normalizeCountryName(rawName?: string, countryCode?: string, fal
 
     const cleaned = String(rawName || '').replace(/\s*\(the\)\s*/gi, '').trim();
     if (!cleaned) return fallback;
+
+    const cleanedUpper = cleaned.toUpperCase().replace(/\./g, '');
+    if (COUNTRY_CODE_TO_LABEL[cleanedUpper]) {
+        return COUNTRY_CODE_TO_LABEL[cleanedUpper];
+    }
 
     for (const [pattern, label] of COUNTRY_NAME_ALIASES) {
         if (pattern.test(cleaned)) return label;

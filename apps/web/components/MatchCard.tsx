@@ -4,6 +4,8 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Mail, Share2, Sparkles, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
+import { useRouter } from 'next/navigation';
+import { notifyIfPhotoRequired } from '@/lib/photoRequirement';
 import { api, fetchAPI } from '@/lib/api';
 import { useSocket } from '@/context/SocketContext';
 import { useAuth } from '@/context/AuthContext';
@@ -103,6 +105,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
     const hasLiked = isLiked;
 
     const toast = useToast();
+    const router = useRouter();
     const [isPlaying, setIsPlaying] = useState(false); // Audio State
     const [showKundli, setShowKundli] = useState(false); // Modal State
     const kundliScore = match?.kundli?.score;
@@ -538,7 +541,9 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
             }
         } catch (err: any) {
             setMatchStatus(prevStatus);
-            toast.error(err?.message || (wasIncoming ? "Failed to accept request. Please try again." : "Connection failed. Please try again."));
+            if (!notifyIfPhotoRequired(err, toast, () => router.push('/dashboard?tab=profile'))) {
+                toast.error(err?.message || (wasIncoming ? "Failed to accept request. Please try again." : "Connection failed. Please try again."));
+            }
         } finally {
             setLoading(false);
         }
@@ -606,7 +611,9 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
             
             onConnect?.({ connected: true, partnerId: match.id }); // Trigger refresh if parent cares
         } catch (err: any) {
-            toast.error(err.message || "Failed to send Direct Message");
+            if (!notifyIfPhotoRequired(err, toast, () => router.push('/dashboard?tab=profile'))) {
+                toast.error(err.message || "Failed to send Direct Message");
+            }
         } finally {
             setSendingDM(false);
         }

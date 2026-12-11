@@ -17,6 +17,7 @@ interface User {
     coins?: number;
     gender?: string | null;
     age?: number | null;
+    onboarding_completed?: boolean;
 }
 
 interface AuthContextType {
@@ -138,6 +139,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                             freshProfile.onboarding_completed === true ||
                             (freshProfile.onboarding_completed !== false && freshProfile.gender && freshProfile.age && (freshProfile.city || freshProfile.location?.city))
                         );
+                        const hydratedUser = { ...updatedUser, onboarding_completed: hasCompletedOnboarding };
+                        setUser(hydratedUser);
+                        try {
+                            localStorage.setItem('user', JSON.stringify(hydratedUser));
+                        } catch (_) {}
                         setNeedsOnboarding(!hasCompletedOnboarding);
                         if (!hasCompletedOnboarding) {
                             try {
@@ -213,17 +219,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     useEffect(() => {
         if (!needsOnboarding || !pathname) return;
+        if (user?.onboarding_completed === true || (typeof window !== 'undefined' && localStorage.getItem('onboarding_completed') === 'true')) {
+            setNeedsOnboarding(false);
+            return;
+        }
         if (!pathname.startsWith('/onboarding') && !pathname.startsWith('/register') && !pathname.startsWith('/login') && !pathname.startsWith('/auth/callback')) {
             router.replace('/onboarding');
         }
-    }, [needsOnboarding, pathname, router]);
+    }, [needsOnboarding, user?.onboarding_completed, pathname, router]);
 
     const login = useCallback((userData: User, token: string, requiresOnboarding?: boolean) => {
+        const userWithOnboarding = { ...userData, onboarding_completed: !requiresOnboarding };
         localStorage.setItem('token', token);
-        cacheSessionBackup({ token, userId: userData.id, user: userData });
-        localStorage.setItem('user', JSON.stringify(userData));
-        localStorage.setItem('userId', userData.id);
-        setUser(userData);
+        cacheSessionBackup({ token, userId: userWithOnboarding.id, user: userWithOnboarding });
+        localStorage.setItem('user', JSON.stringify(userWithOnboarding));
+        localStorage.setItem('userId', userWithOnboarding.id);
+        setUser(userWithOnboarding);
         setNeedsOnboarding(Boolean(requiresOnboarding));
 
         if (typeof window !== 'undefined') {
@@ -269,10 +280,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, [router]);
 
     const updateUser = useCallback((updates: Partial<User>) => {
+        if (updates.onboarding_completed === true) {
+            setNeedsOnboarding(false);
+            try { localStorage.setItem('onboarding_completed', 'true'); } catch (_) {}
+        } else if (updates.onboarding_completed === false) {
+            setNeedsOnboarding(true);
+            try { localStorage.removeItem('onboarding_completed'); } catch (_) {}
+        }
         setUser(prev => {
             if (!prev) return null;
             const updated = { ...prev, ...updates };
-            localStorage.setItem('user', JSON.stringify(updated));
+            try { localStorage.setItem('user', JSON.stringify(updated)); } catch (_) {}
             return updated;
         });
     }, []);

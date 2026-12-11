@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, restorePersistentAuthSession } from '@/lib/api';
+import { resolveAuthenticatedRedirectPath } from '@/lib/onboardingUtils';
 import { Notifications, startGoogleOAuthFlow, cacheSessionBackup } from '@/lib/notifications';
 import { Eye, EyeOff, ArrowLeft, Sparkles } from 'lucide-react';
 
@@ -16,18 +17,28 @@ export default function LoginPage() {
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
 
-    // Auto-redirect if already logged in
+    // Auto-redirect if already logged in (respecting incomplete onboarding state)
     useEffect(() => {
         let cancelled = false;
+        const resolveDestination = () => {
+            try {
+                return resolveAuthenticatedRedirectPath(
+                    localStorage.getItem('onboarding_completed'),
+                    localStorage.getItem('user')
+                );
+            } catch (_) {
+                return '/onboarding';
+            }
+        };
         const userId = localStorage.getItem('userId');
         const token = localStorage.getItem('token');
         if (userId && token && token !== 'null') {
-            router.replace('/dashboard');
+            router.replace(resolveDestination());
             return;
         }
         restorePersistentAuthSession().then((restored) => {
             if (!cancelled && (restored?.token || restored?.userId)) {
-                router.replace('/dashboard');
+                router.replace(resolveDestination());
             }
         }).catch(() => {});
         return () => { cancelled = true; };

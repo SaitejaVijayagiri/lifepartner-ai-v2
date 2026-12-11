@@ -3,10 +3,11 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '@/lib/api';
 import { motion, AnimatePresence } from 'framer-motion';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Sparkles, Heart, User, Flag, Lock } from 'lucide-react';
 import ProfileModal from './ProfileModal';
 import { useToast } from '@/components/ui/Toast';
+import { notifyIfPhotoRequired } from '@/lib/photoRequirement';
 import { useVisualViewport } from '@/lib/useVisualViewport';
 
 interface MatchCandidate {
@@ -31,6 +32,7 @@ interface MessageItem {
 
 export default function FloatingLoveGuru() {
     const pathname = usePathname();
+    const router = useRouter();
     const toast = useToast();
     const { isMobile: isViewportMobile, isKeyboardOpen, viewportHeight, viewportTop } = useVisualViewport();
     const [isOpen, setIsOpen] = useState(false);
@@ -228,7 +230,15 @@ export default function FloatingLoveGuru() {
             await api.interactions.sendInterest(userId);
             toast.success("💖 Connection request sent!");
         } catch (e: any) {
-            toast.info("Connection request already sent or active!");
+            if (notifyIfPhotoRequired(e, toast, () => { setIsOpen(false); router.push('/dashboard?tab=profile'); })) {
+                return;
+            }
+            const msg = String(e?.message || '');
+            if (/already|pending|connected/i.test(msg)) {
+                toast.info(msg);
+            } else {
+                toast.error(msg || 'Could not send connection request.');
+            }
         }
     };
 

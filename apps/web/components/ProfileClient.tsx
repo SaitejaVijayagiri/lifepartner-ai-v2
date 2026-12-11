@@ -7,6 +7,7 @@ import { ArrowLeft, MapPin, Briefcase, GraduationCap, Heart, Star, CheckCircle, 
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/Toast';
+import { notifyIfPhotoRequired } from '@/lib/photoRequirement';
 import { useAuth } from '@/context/AuthContext';
 import { useSocket } from '@/context/SocketContext';
 import Link from 'next/link';
@@ -125,7 +126,9 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
             router.push('/dashboard?tab=connections');
         } catch (err: any) {
             setMatchStatus(prevStatus);
-            toast.error(err.message || "Failed to accept request");
+            if (!notifyIfPhotoRequired(err, toast, () => router.push('/dashboard?tab=profile'))) {
+                toast.error(err.message || "Failed to accept request");
+            }
         } finally {
             setLoadingInterest(false);
         }
@@ -173,7 +176,9 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
             }
         } catch (err: any) {
             setMatchStatus(prevStatus);
-            toast.error(err.message || "Failed to send interest request");
+            if (!notifyIfPhotoRequired(err, toast, () => router.push('/dashboard?tab=profile'))) {
+                toast.error(err.message || "Failed to send interest request");
+            }
         } finally {
             setLoadingInterest(false);
         }

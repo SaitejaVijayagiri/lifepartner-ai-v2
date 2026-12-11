@@ -2,10 +2,12 @@
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useRouter } from 'next/navigation';
 import { Radio, Sparkles, Send, Heart, Flame, MessageCircle, Zap, HelpCircle, X, ShieldCheck, Clock, RefreshCw, Eye } from 'lucide-react';
 import { useSocket } from '@/context/SocketContext';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
+import { notifyIfPhotoRequired } from '@/lib/photoRequirement';
 import { isProfilePhotoBlurred, isPlaceholderPhoto } from '@/lib/utils';
 import { growthTracker } from '@/lib/growthTracker';
 
@@ -84,6 +86,7 @@ export default function LiveSinglesRadar({
 }: LiveSinglesRadarProps) {
     const { socket, onlineUsers = [] } = useSocket() as any;
     const toast = useToast();
+    const router = useRouter();
     const [wavedIds, setWavedIds] = useState<Set<string>>(new Set());
     const [fetchedOnlineMembers, setFetchedOnlineMembers] = useState<any[]>([]);
     const [fetchedActiveTodayMembers, setFetchedActiveTodayMembers] = useState<any[]>([]);
@@ -358,35 +361,38 @@ export default function LiveSinglesRadar({
 
         if (wavedIds.has(mId)) return;
 
-        // Optimistically record wave
+        // Track wave attempt optimistically, then persist before broadcasting/notifying
         setWavedIds(prev => new Set(prev).add(mId));
         const name = match.name || match.full_name || 'your match';
 
-        if (isLive) {
-            toast.success(`👋 Live Wave sent to ${name}! They are online right now.`);
-        } else {
-            toast.success(`👋 Wave sent to ${name}! They'll see your wave when they check notifications.`);
-        }
-
-        // 1. Emit live real-time wave over websocket if recipient is online
-        growthTracker.trackFeature('live_radar', isLive ? 'wave_live_user' : 'wave_active_user', {}, 15_000);
-        try {
-            if (socket && socket.connected) {
-                socket.emit('live_wave', {
-                    toUserId: mId,
-                    senderName: currentUser?.full_name || currentUser?.name || 'Someone',
-                    senderPhoto: currentUser?.photoUrl || currentUser?.avatar_url || ''
-                });
-            }
-        } catch (sockErr) {
-            console.error('[LiveSinglesRadar] socket emit failed', sockErr);
-        }
-
-        // 2. Persist interest connect request to DB
         try {
             await api.interactions.sendInterest(mId);
-        } catch (err) {
-            // Soft fail
+            growthTracker.trackFeature('live_radar', isLive ? 'wave_live_user' : 'wave_active_user', {}, 15_000);
+            try {
+                if (socket && socket.connected) {
+                    socket.emit('live_wave', {
+                        toUserId: mId,
+                        senderName: currentUser?.full_name || currentUser?.name || 'Someone',
+                        senderPhoto: currentUser?.photoUrl || currentUser?.avatar_url || ''
+                    });
+                }
+            } catch (sockErr) {
+                console.error('[LiveSinglesRadar] socket emit failed', sockErr);
+            }
+            if (isLive) {
+                toast.success(`👋 Live Wave sent to ${name}! They are online right now.`);
+            } else {
+                toast.success(`👋 Wave sent to ${name}! They'll see your wave when they check notifications.`);
+            }
+        } catch (err: any) {
+            setWavedIds(prev => {
+                const next = new Set(prev);
+                next.delete(mId);
+                return next;
+            });
+            if (!notifyIfPhotoRequired(err, toast, () => router.push('/dashboard?tab=profile'))) {
+                toast.error(err?.message || 'Could not send wave. Please try again.');
+            }
         }
     };
 

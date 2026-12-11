@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Sparkles, Heart, Compass, CheckCircle2, MessageCircle, ArrowRight, Star, ShieldCheck, Flame } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
+import { notifyIfPhotoRequired } from '@/lib/photoRequirement';
 import { isProfilePhotoBlurred } from '@/lib/utils';
 
 interface AISoulmateSpotlightProps {
@@ -24,6 +26,7 @@ export default function AISoulmateSpotlight({
     const [isConnecting, setIsConnecting] = useState(false);
     const [isConnected, setIsConnected] = useState(false);
     const toast = useToast();
+    const router = useRouter();
 
     useEffect(() => {
         const todayDateStr = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
@@ -99,8 +102,10 @@ export default function AISoulmateSpotlight({
                     }
                 });
             }
-        } catch (err) {
-            toast.error("Failed to connect. Please try again.");
+        } catch (err: any) {
+            if (!notifyIfPhotoRequired(err, toast, () => router.push('/dashboard?tab=profile'))) {
+                toast.error(err?.message || "Failed to connect. Please try again.");
+            }
         } finally {
             setIsConnecting(false);
         }

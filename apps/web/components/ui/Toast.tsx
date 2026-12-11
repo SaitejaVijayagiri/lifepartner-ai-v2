@@ -4,21 +4,27 @@ import { useState, useEffect, useMemo } from 'react';
 
 export type ToastType = 'success' | 'error' | 'info';
 
+export interface ToastAction {
+    label: string;
+    onClick: () => void;
+}
+
 interface ToastMessage {
     id: string;
     message: string;
     type: ToastType;
+    action?: ToastAction;
 }
 
 const ToastContext = {
-    add: (message: string, type: ToastType) => { },
+    add: (message: string, type: ToastType, action?: ToastAction) => { },
 };
 
 export const useToast = () => {
     return useMemo(() => ({
-        success: (msg: string) => ToastContext.add(msg, 'success'),
-        error: (msg: string) => ToastContext.add(msg, 'error'),
-        info: (msg: string) => ToastContext.add(msg, 'info'),
+        success: (msg: string, action?: ToastAction) => ToastContext.add(msg, 'success', action),
+        error: (msg: string, action?: ToastAction) => ToastContext.add(msg, 'error', action),
+        info: (msg: string, action?: ToastAction) => ToastContext.add(msg, 'info', action),
     }), []);
 };
 
@@ -26,12 +32,12 @@ export function Toaster() {
     const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
     useEffect(() => {
-        ToastContext.add = (message, type) => {
+        ToastContext.add = (message, type, action) => {
             const id = Math.random().toString(36).substring(7);
-            setToasts((prev) => [...prev, { id, message, type }]);
+            setToasts((prev) => [...prev, { id, message, type, action }]);
             setTimeout(() => {
                 setToasts((prev) => prev.filter((t) => t.id !== id));
-            }, 3000);
+            }, action ? 6500 : 3000);
         };
     }, []);
 
@@ -56,6 +62,19 @@ export function Toaster() {
                             {toast.type === 'info' && 'Info'}
                         </p>
                         <p className="text-sm text-gray-600 dark:text-gray-300">{toast.message}</p>
+                        {toast.action && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const handler = toast.action?.onClick;
+                                    setToasts((prev) => prev.filter((t) => t.id !== toast.id));
+                                    handler?.();
+                                }}
+                                className="mt-2 inline-flex items-center px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                            >
+                                {toast.action.label}
+                            </button>
+                        )}
                     </div>
                 </div>
             ))}

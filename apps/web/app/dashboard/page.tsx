@@ -12,7 +12,8 @@ import { useTheme } from 'next-themes';
 import { Bell, BellOff, Search, Sparkles, Filter, Briefcase, MapPin, Ruler, Heart, Video, Users, MessageCircle, User, Check, X, Coins, LogOut, Clock, Zap, Rocket, Crown, Lock, Eye, Trash2, Coffee, Moon, Sun, Calendar, ShieldAlert, Home, Radio, Ban } from 'lucide-react';
 
 import { Notifications, isNativePlatform } from '@/lib/notifications';
-import { filterActive24hStories } from '@/lib/utils';
+import { filterActive24hStories, hasUserUploadedPhoto } from '@/lib/utils';
+import { isProfileOnboardingComplete } from '@/lib/onboardingUtils';
 import dynamic from 'next/dynamic';
 import { NotificationBell } from '@/components/NotificationBell';
 import ProfileView from '@/components/ProfileView';
@@ -809,11 +810,9 @@ function DashboardContent() {
                 }
 
                 const profile = profileResult.value;
-                const isCompleted = Boolean(
-                    profile?.onboarding_completed === true ||
-                    (localStorage.getItem('onboarding_completed') === 'true' && profile?.gender && profile?.age && (profile?.photos?.length > 0 || profile?.photoUrl))
-                );
+                const isCompleted = isProfileOnboardingComplete(profile, hasUserUploadedPhoto(profile));
                 if (!isCompleted) {
+                    try { localStorage.removeItem('onboarding_completed'); } catch (_) {}
                     router.push('/onboarding');
                     return;
                 }

@@ -8,7 +8,8 @@ import { api, clearPersistentAuthStorage } from '@/lib/api';
 import { MapPin, LogOut, Sparkles, ShieldCheck, Check } from 'lucide-react';
 import { RELIGION_OPTIONS, ZODIAC_OPTIONS } from '@/lib/religionUtils';
 import { detectVisitorGeo } from '@/lib/geoDetect';
-import { detectGpsOrIpLocation, fetchIpAutoLocation } from '@/lib/locationAutofill';
+import { detectGpsOrIpLocation, fetchIpAutoLocation, normalizeCountryName } from '@/lib/locationAutofill';
+import { mergeIpAutoLocation, buildSerializableOnboardingDraft } from '@/lib/onboardingUtils';
 import { compressProfilePhotos, MAX_PROFILE_PHOTOS } from '@/lib/imageUpload';
 import RequestVerificationButton from '@/components/RequestVerificationButton';
 
@@ -172,10 +173,13 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
             const pendingGender = localStorage.getItem('pendingUserGender');
             const pendingAge = localStorage.getItem('pendingUserAge');
             const pendingName = localStorage.getItem('pendingUserName');
-            const pendingCountry = localStorage.getItem('pendingUserCountry');
+            const pendingCountryRaw = localStorage.getItem('pendingUserCountry');
+            const pendingCountry = pendingCountryRaw ? normalizeCountryName(pendingCountryRaw) : '';
+            const pendingPartnerCountry = localStorage.getItem('pendingPartnerCountry');
             const pendingPhotoPrivacy = localStorage.getItem('pendingPhotoPrivacy');
             const detectedGeo = detectVisitorGeo();
-            const resolvedCountry = pendingCountry || (detectedGeo.country !== 'Worldwide' ? detectedGeo.country : 'India');
+            const detectedGeoCountry = detectedGeo.country !== 'Worldwide' ? normalizeCountryName(detectedGeo.country) : 'India';
+            const resolvedCountry = pendingCountry || detectedGeoCountry || 'India';
             const detectedTzCity = detectedGeo.city && detectedGeo.city !== 'Global Singles' ? detectedGeo.city : '';
 
             let u: any = {};
@@ -196,27 +200,15 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                 gender: u.gender || validPendingGender || savedGender || prev.gender || '',
                 age: prev.age || (u.age && u.age >= 18 ? String(u.age) : '') || pendingAge || '',
                 city: prev.city || detectedTzCity,
-                country: prev.country && prev.country !== 'India' ? prev.country : resolvedCountry,
+                country: (prev.country && prev.country !== 'India') ? normalizeCountryName(prev.country) : resolvedCountry,
+                partnerLocation: prev.partnerLocation || (pendingPartnerCountry ? normalizeCountryName(pendingPartnerCountry) : ''),
                 photo_privacy: prev.photo_privacy || pendingPhotoPrivacy || (validPendingGender === 'Female' || u.gender === 'Female' ? 'blurred_until_accept' : '')
             }));
 
             // Silent IP-based live location auto-fill for new profiles (no intrusive OS permission popup)
             fetchIpAutoLocation().then((ipLoc) => {
                 if (!ipLoc) return;
-                setData((prev: any) => {
-                    if (prev.city && String(prev.city).trim() && prev.city !== detectedTzCity) {
-                        return prev;
-                    }
-                    return {
-                        ...prev,
-                        city: prev.city && prev.city !== detectedTzCity ? prev.city : (ipLoc.city || prev.city || ''),
-                        district: prev.district || ipLoc.district || '',
-                        state: prev.state || ipLoc.state || '',
-                        country: (prev.country && prev.country !== 'India') ? prev.country : (ipLoc.country || prev.country || 'India'),
-                        lat: prev.lat || (ipLoc.lat !== undefined ? String(ipLoc.lat) : ''),
-                        lng: prev.lng || (ipLoc.lng !== undefined ? String(ipLoc.lng) : ''),
-                    };
-                });
+                setData((prev: any) => mergeIpAutoLocation(prev, ipLoc, detectedTzCity));
             }).catch(() => {});
 
             api.profile.getMe().then((me: any) => {
@@ -305,7 +297,8 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
         try {
             const currentUid = localStorage.getItem('userId');
             if (currentUid) localStorage.setItem(UID_STORAGE_KEY, currentUid);
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+            const serializableData = buildSerializableOnboardingDraft(data);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(serializableData));
         } catch (e) {
             console.error('Failed to save onboarding data', e);
         }

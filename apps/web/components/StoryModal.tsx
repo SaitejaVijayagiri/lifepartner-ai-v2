@@ -8,6 +8,7 @@ import { useSocket } from '@/context/SocketContext';
 import StoryMusicSticker from './StoryMusicSticker';
 import { MUSIC_CATALOG } from './StoryMusicStudio';
 import { useToast } from '@/components/ui/Toast';
+import { notifyIfPhotoRequired } from '@/lib/photoRequirement';
 import { useVisualViewport } from '@/lib/useVisualViewport';
 
 interface Story {
@@ -1752,7 +1753,9 @@ const StoryModal = ({
         } catch (error: any) {
             console.error('Failed to send reply:', error);
             setIsSending(false);
-            toast.error(error.message || 'Failed to send reply. Please try again.');
+            if (!notifyIfPhotoRequired(error, toast, () => { onClose(); router.push('/dashboard?tab=profile'); })) {
+                toast.error(error.message || 'Failed to send reply. Please try again.');
+            }
         }
     }
 

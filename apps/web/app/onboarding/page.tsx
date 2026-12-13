@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { api } from '@/lib/api';
+import { api, restorePersistentAuthSession } from '@/lib/api';
 import ProfileWizard from '@/components/ProfileWizard';
 import { useToast } from '@/components/ui/Toast';
 import { Sparkles } from 'lucide-react';
@@ -14,15 +14,23 @@ export default function OnboardingPage() {
     const toast = useToast();
     const [authChecking, setAuthChecking] = useState(true);
 
-    // Check if user is authenticated
+    // Check if user is authenticated (restoring from native/cookie storage if localStorage was cleared)
     useEffect(() => {
-        const userId = localStorage.getItem('userId');
-        if (!userId) {
-            // Not authenticated, redirect to register
-            router.push('/register');
-        } else {
-            setAuthChecking(false);
-        }
+        let cancelled = false;
+        (async () => {
+            let userId = typeof window !== 'undefined' ? localStorage.getItem('userId') : null;
+            if (!userId) {
+                const restored = await restorePersistentAuthSession().catch(() => null);
+                userId = restored?.userId || localStorage.getItem('userId');
+            }
+            if (cancelled) return;
+            if (!userId) {
+                router.push('/register');
+            } else {
+                setAuthChecking(false);
+            }
+        })();
+        return () => { cancelled = true; };
     }, [router]);
 
     const handleWizardComplete = async (data: any) => {

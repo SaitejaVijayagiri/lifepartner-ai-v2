@@ -15,6 +15,44 @@ import { normalizeReferralCodeInput, resolveReferrerId } from '../utils/referral
 
 const DEFAULT_GOOGLE_CLIENT_ID = '326304538770-5tskm10njnb8e5kkh1gdp4as7sb7km9b.apps.googleusercontent.com';
 
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_LOCK_WINDOW_MS = 10 * 60 * 1000;
+const otpFailureMap = new Map<string, { count: number; lockedUntil: number }>();
+
+function generateSecureOtp(): string {
+    return crypto.randomInt(100000, 1000000).toString();
+}
+
+function getOtpLockRemainingSec(key: string): number {
+    const entry = otpFailureMap.get(key);
+    if (!entry) return 0;
+    const remainingMs = entry.lockedUntil - Date.now();
+    if (remainingMs <= 0) {
+        if (entry.lockedUntil > 0) otpFailureMap.delete(key);
+        return 0;
+    }
+    return Math.ceil(remainingMs / 1000);
+}
+
+function recordOtpFailure(key: string): number {
+    if (otpFailureMap.size > 5000) {
+        const now = Date.now();
+        for (const [k, v] of otpFailureMap.entries()) {
+            if (v.lockedUntil > 0 && v.lockedUntil <= now) otpFailureMap.delete(k);
+        }
+        if (otpFailureMap.size > 5000) otpFailureMap.clear();
+    }
+    const current = otpFailureMap.get(key) || { count: 0, lockedUntil: 0 };
+    const nextCount = current.count + 1;
+    const lockedUntil = nextCount >= OTP_MAX_ATTEMPTS ? Date.now() + OTP_LOCK_WINDOW_MS : 0;
+    otpFailureMap.set(key, { count: nextCount, lockedUntil });
+    return lockedUntil > 0 ? Math.ceil(OTP_LOCK_WINDOW_MS / 1000) : 0;
+}
+
+function clearOtpFailures(key: string): void {
+    otpFailureMap.delete(key);
+}
+
 async function generateUniqueReferralCode(tx: any, rawName?: string | null): Promise<string> {
     const safeName = rawName || 'LP';
     const baseName = safeName.replace(/[^a-zA-Z]/g, '').substring(0, 4).toUpperCase() || 'LP';
@@ -130,8 +168,10 @@ router.post('/register', async (req, res) => {
                 console.log(`♻️ Self-Healing / Idempotent Registration for user: ${email || phone}`);
 
                 const passwordHash = existingUser.password_hash;
-                const resolvedGender = cleanGender || normalizeGender(existingUser.gender) || existingUser.gender || null;
-                const resolvedAge = validAge || existingUser.age || null;
+                // Preserve existing normalized gender so idempotent retries cannot escalate privileges or flip gender to Female VIP
+                const existingGenderNormalized = normalizeGender(existingUser.gender) || (existingUser.gender ? String(existingUser.gender).trim() : null);
+                const resolvedGender = existingGenderNormalized || cleanGender || null;
+                const resolvedAge = existingUser.age || validAge || null;
                 const isFemale = normalizeGender(resolvedGender) === 'Female';
 
                 let existingProf: any = null;
@@ -148,8 +188,8 @@ router.post('/register', async (req, res) => {
                 const updatedUser = await prisma.users.update({
                     where: { id: existingUser.id },
                     data: {
-                        email: email || existingUser.email,
-                        phone: phone || existingUser.phone,
+                        email: existingUser.email || email,
+                        phone: existingUser.phone || phone,
                         password_hash: passwordHash,
                         full_name: full_name || existingUser.full_name,
                         age: resolvedAge,
@@ -163,7 +203,7 @@ router.post('/register', async (req, res) => {
                         ...(retryReferredById ? { referred_by: retryReferredById } : {}),
                         ...(isFemale ? { free_direct_messages: 999999, is_premium: true, coins: Math.max(existingUser.coins || 0, 100) } : {})
                     },
-                    select: { id: true, full_name: true, gender: true, age: true, is_premium: true, coins: true }
+                    select: { id: true, email: true, full_name: true, gender: true, age: true, is_premium: true, coins: true }
                 });
 
                 // Ensure profile row exists and has gender/age/country synced WITHOUT falsely skipping full onboarding
@@ -263,7 +303,7 @@ router.post('/register', async (req, res) => {
                     coins: isFemale ? 100 : 0,
                     is_premium: isFemale ? true : false
                 },
-                select: { id: true, full_name: true, gender: true, age: true, is_premium: true, coins: true }
+                select: { id: true, email: true, full_name: true, gender: true, age: true, is_premium: true, coins: true }
             });
 
             // Initialize profile row immediately so joins, recommendations, and campaigns never omit this user
@@ -314,8 +354,8 @@ router.post('/register', async (req, res) => {
             metadata: { method: 'email_password', platform: registerPlatform }
         }).catch(() => {});
         recordDailyUserActive(newUser.id, registerPlatform, 'register', cleanGender || newUser.gender).catch(() => {});
-        if (registerPlatform === 'android' && newUser.email) {
-            autoEnrollAndroidTester({ email: newUser.email, name: newUser.full_name }).catch(() => {});
+        if (registerPlatform === 'android' && (newUser.email || targetEmail)) {
+            autoEnrollAndroidTester({ email: newUser.email || targetEmail, name: newUser.full_name }).catch(() => {});
         }
 
         const token = generateToken(newUser.id);
@@ -378,14 +418,25 @@ router.post('/verify-otp', async (req, res) => {
         if (!user) return res.status(404).json({ error: "User not found" });
         if (user.is_banned) return res.status(403).json({ error: "Your account is banned." });
 
+        const otpLockKey = `verify:${normalizedEmail}`;
+        const lockRemaining = getOtpLockRemainingSec(otpLockKey);
+        if (lockRemaining > 0) {
+            return res.status(429).json({ error: `Too many invalid OTP attempts. Please try again in ${lockRemaining}s.` });
+        }
+
         // Validate OTP strictly (never bypass based on is_verified alone)
         const submittedOtp = typeof otp === 'string' || typeof otp === 'number' ? String(otp).trim() : '';
         if (!submittedOtp || !user.otp_code || String(user.otp_code).trim() !== submittedOtp) {
+            const lockedFor = recordOtpFailure(otpLockKey);
+            if (lockedFor > 0) {
+                return res.status(429).json({ error: `Too many invalid OTP attempts. Please try again in ${lockedFor}s.` });
+            }
             return res.status(400).json({ error: "Invalid OTP" });
         }
         if (user.otp_expires_at && new Date().getTime() > new Date(user.otp_expires_at).getTime()) {
             return res.status(400).json({ error: "OTP Expired" });
         }
+        clearOtpFailures(otpLockKey);
 
         // Update User
         const wasAlreadyVerified = Boolean(user.is_verified);
@@ -570,8 +621,9 @@ router.post('/resend-otp', async (req, res) => {
         if (user.is_verified) return res.json({ message: "User already verified" });
 
         // 2. Generate New OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp = generateSecureOtp();
         const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
+        clearOtpFailures(`verify:${emailNormalized}`);
 
         // 3. Update DB
         await prisma.users.update({
@@ -644,8 +696,9 @@ router.post('/forgot-password', async (req, res) => {
         }
 
         // 2. Generate OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp = generateSecureOtp();
         const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
+        clearOtpFailures(`reset:${emailNormalized}`);
 
         // 3. Save OTP (Re-using otp_code fields)
         await prisma.users.update({
@@ -714,8 +767,16 @@ router.post('/reset-password', async (req, res) => {
     try {
         const { email, otp, newPassword } = req.body;
         if (!email || !otp || !newPassword) return res.status(400).json({ error: "Missing fields" });
+        if (typeof newPassword !== 'string' || newPassword.length < 6) {
+            return res.status(400).json({ error: "Password must be at least 6 characters long" });
+        }
 
         const emailNormalized = email.trim().toLowerCase();
+        const resetLockKey = `reset:${emailNormalized}`;
+        const resetLockSec = getOtpLockRemainingSec(resetLockKey);
+        if (resetLockSec > 0) {
+            return res.status(429).json({ error: `Too many invalid reset OTP attempts. Please try again in ${resetLockSec}s.` });
+        }
 
         // 1. Validate User & OTP (case-insensitive email)
         const user = await prisma.users.findFirst({
@@ -725,8 +786,15 @@ router.post('/reset-password', async (req, res) => {
 
         if (!user) return res.status(400).json({ error: "Invalid request" });
 
-        if (user.otp_code !== otp) return res.status(400).json({ error: "Invalid OTP" });
+        if (!user.otp_code || String(user.otp_code).trim() !== String(otp).trim()) {
+            const lockedFor = recordOtpFailure(resetLockKey);
+            if (lockedFor > 0) {
+                return res.status(429).json({ error: `Too many invalid reset OTP attempts. Please try again in ${lockedFor}s.` });
+            }
+            return res.status(400).json({ error: "Invalid OTP" });
+        }
         if (user.otp_expires_at && new Date().getTime() > user.otp_expires_at.getTime()) return res.status(400).json({ error: "OTP Expired" });
+        clearOtpFailures(resetLockKey);
 
         // 2. Hash New Password
         const salt = await bcrypt.genSalt(10);

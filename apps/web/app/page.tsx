@@ -1,8 +1,9 @@
 import { Metadata } from 'next';
-import { headers } from 'next/headers';
 import LandingPageClient from '@/components/LandingPageClient';
-import NativeAppGate from '@/components/NativeAppGate';
 import { HOME_FAQS } from '@/lib/homeSeoData';
+
+// Enable ISR / Vercel Edge CDN caching on '/' while native launches are routed in middleware.ts
+export const revalidate = 3600;
 
 // 1. GENERATE METADATA FOR GLOBAL BROWSER RANKINGS (Server Side)
 export const metadata: Metadata = {
@@ -74,25 +75,7 @@ export const metadata: Metadata = {
   }
 };
 
-export default async function LandingPage({
-  searchParams
-}: {
-  searchParams?: { [key: string]: string | string[] | undefined };
-}) {
-  let isNativeApp = false;
-  try {
-    const headersList = headers();
-    const userAgent = headersList.get('user-agent') || '';
-    isNativeApp =
-      searchParams?.app === 'native' ||
-      searchParams?.mode === 'standalone' ||
-      /LifePartnerApp|Capacitor/i.test(userAgent);
-  } catch (_) {}
-
-  if (isNativeApp) {
-    return <NativeAppGate />;
-  }
-
+export default async function LandingPage() {
   // Structured Data for Search Crawlers
   const jsonLdOrg = {
     "@context": "https://schema.org",

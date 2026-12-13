@@ -273,4 +273,90 @@ describe('Auth Routes (Integration)', () => {
             expect(res.body.token).toBeTruthy();
         });
     });
+
+    describe('Security & Privilege-Escalation Guards', () => {
+        it('prevents idempotent /register retry from flipping Male account gender to Female VIP', async () => {
+            const bcrypt = require('bcrypt');
+            const existingHash = await bcrypt.hash('secret123', 4);
+
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue({
+                id: 'male-user-1',
+                email: 'rahul@example.com',
+                phone: '9876543210',
+                full_name: 'Rahul Verma',
+                gender: 'Male',
+                age: 28,
+                password_hash: existingHash,
+                is_verified: false,
+                is_banned: false,
+                is_premium: false,
+                coins: 0,
+                referred_by: null
+            });
+            (prisma.users.update as jest.Mock).mockResolvedValue({
+                id: 'male-user-1',
+                email: 'rahul@example.com',
+                full_name: 'Rahul Verma',
+                gender: 'Male',
+                age: 28,
+                is_premium: false,
+                coins: 0
+            });
+
+            const res = await request(app)
+                .post('/auth/register')
+                .send({
+                    email: 'rahul@example.com',
+                    password: 'secret123',
+                    full_name: 'Rahul Verma',
+                    gender: 'Female'
+                });
+
+            expect(res.status).toBe(200);
+            expect(res.body.user.gender).toBe('Male');
+            expect(res.body.user.is_premium).toBe(false);
+            const updateArg = (prisma.users.update as jest.Mock).mock.calls[0][0].data;
+            expect(updateArg.gender).toBe('Male');
+            expect(updateArg.free_direct_messages).toBeUndefined();
+            expect(updateArg.is_premium).toBeUndefined();
+        });
+
+        it('rejects reset-password shorter than 6 characters', async () => {
+            const res = await request(app)
+                .post('/auth/reset-password')
+                .send({
+                    email: 'user@example.com',
+                    otp: '123456',
+                    newPassword: '123'
+                });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toContain('at least 6 characters');
+            expect(prisma.users.update).not.toHaveBeenCalled();
+        });
+
+        it('locks out verify-otp after 5 consecutive invalid attempts', async () => {
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue({
+                id: 'otp-user-1',
+                email: 'locked@example.com',
+                otp_code: '654321',
+                otp_expires_at: new Date(Date.now() + 60000),
+                is_verified: false,
+                is_banned: false
+            });
+
+            for (let i = 0; i < 4; i++) {
+                const wrong = await request(app)
+                    .post('/auth/verify-otp')
+                    .send({ email: 'locked@example.com', otp: '000000' });
+                expect(wrong.status).toBe(400);
+            }
+
+            const lockedRes = await request(app)
+                .post('/auth/verify-otp')
+                .send({ email: 'locked@example.com', otp: '000000' });
+            expect(lockedRes.status).toBe(429);
+            expect(lockedRes.body.error).toContain('Too many invalid OTP attempts');
+        });
+    });
 });

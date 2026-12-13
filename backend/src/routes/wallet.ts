@@ -185,21 +185,27 @@ router.post('/spark/claim', authenticateToken, async (req: any, res) => {
         const userId = req.user.userId;
         const todayStr = new Date().toISOString().split('T')[0];
 
-        const profile = await prisma.profiles.findUnique({
-            where: { user_id: userId },
-            select: { metadata: true }
-        });
-
-        const meta: any = profile?.metadata || {};
-        if (meta.last_spark_claimed_date === todayStr) {
-            return res.json({ success: true, alreadyClaimed: true, message: "Today's spark reward already claimed" });
-        }
-
         const SPARK_COINS = 15;
-        await prisma.$transaction(async (tx) => {
-            await tx.users.update({
+        const outcome = await prisma.$transaction(async (tx) => {
+            // Serialize concurrent reward claims for the same user in PostgreSQL
+            if (typeof (tx as any).$executeRaw === 'function') {
+                await (tx as any).$executeRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+            }
+
+            const profile = await tx.profiles.findUnique({
+                where: { user_id: userId },
+                select: { metadata: true }
+            });
+
+            const meta: any = (profile?.metadata && typeof profile.metadata === 'object') ? profile.metadata : {};
+            if (meta.last_spark_claimed_date === todayStr) {
+                return { alreadyClaimed: true, newBalance: 0 };
+            }
+
+            const updatedUser = await tx.users.update({
                 where: { id: userId },
-                data: { coins: { increment: SPARK_COINS } }
+                data: { coins: { increment: SPARK_COINS } },
+                select: { coins: true }
             });
 
             const updatedMeta = { ...meta, last_spark_claimed_date: todayStr };
@@ -219,18 +225,19 @@ router.post('/spark/claim', authenticateToken, async (req: any, res) => {
                     status: 'SUCCESS'
                 }
             });
+
+            return { alreadyClaimed: false, newBalance: updatedUser?.coins || 0 };
         });
 
-        const updatedUser = await prisma.users.findUnique({
-            where: { id: userId },
-            select: { coins: true }
-        });
+        if (outcome.alreadyClaimed) {
+            return res.json({ success: true, alreadyClaimed: true, message: "Today's spark reward already claimed" });
+        }
 
         trackFeatureActivity('monetization', { userId, req, action: 'claim_daily_spark', throttleMs: 60_000 }).catch(() => {});
         return res.json({
             success: true,
             coinsAwarded: SPARK_COINS,
-            newBalance: updatedUser?.coins || 0,
+            newBalance: outcome.newBalance,
             message: `🎉 +${SPARK_COINS} coins added to your wallet!`
         });
     } catch (e: any) {
@@ -258,6 +265,11 @@ router.post('/ad-reward', authenticateToken, async (req: any, res) => {
         const DM_PER_AD = 1;
 
         const outcome = await prisma.$transaction(async (tx) => {
+            // Serialize concurrent ad reward claims for the same user in PostgreSQL
+            if (typeof (tx as any).$executeRaw === 'function') {
+                await (tx as any).$executeRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+            }
+
             const profile = await tx.profiles.findUnique({
                 where: { user_id: userId },
                 select: { metadata: true }

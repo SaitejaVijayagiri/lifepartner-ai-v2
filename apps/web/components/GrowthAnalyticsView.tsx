@@ -113,6 +113,7 @@ export default function GrowthAnalyticsView({ initialMetrics }: GrowthAnalyticsV
     const acquisition = metrics?.acquisition || {};
     const retention = metrics?.retention || {};
     const timeSeries = metrics?.timeSeries || [];
+    const monthlyTrends: any[] = Array.isArray(metrics?.monthlyTrends) ? metrics.monthlyTrends : [];
 
     // Funnel Chart Data
     const funnelChartData = [
@@ -455,6 +456,110 @@ export default function GrowthAnalyticsView({ initialMetrics }: GrowthAnalyticsV
                     </CardContent>
                 </Card>
             </div>
+
+            {/* 5.25 Month-over-Month Growth & Health Trajectory */}
+            {monthlyTrends.length > 0 && (
+                <Card className="rounded-3xl border-slate-200 dark:border-slate-800 shadow-sm">
+                    <CardHeader>
+                        <CardTitle className="text-base font-bold flex items-center justify-between">
+                            <span className="flex items-center gap-2">
+                                <Calendar className="w-4 h-4 text-indigo-500" />
+                                Month-over-Month Trajectory
+                            </span>
+                            <Badge variant="outline" className="text-[11px] font-normal">
+                                Last {monthlyTrends.length} Months
+                            </Badge>
+                        </CardTitle>
+                        <CardDescription className="text-xs">
+                            Honest monthly progression across signups, active users (MAU), messaging, accepted connections, site views, and revenue.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                        <div className="h-[240px] w-full">
+                            {isMounted ? (
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={monthlyTrends} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                                        <XAxis dataKey="month" tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
+                                        <YAxis tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
+                                        <Tooltip
+                                            contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', color: '#fff', fontSize: '12px' }}
+                                        />
+                                        <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
+                                        <Bar dataKey="newUsers" name="New Signups" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                                        <Bar dataKey="mau" name="Active Users (MAU)" fill="#10b981" radius={[4, 4, 0, 0]} />
+                                        <Bar dataKey="requestsAccepted" name="Accepted Matches" fill="#ec4899" radius={[4, 4, 0, 0]} />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            ) : (
+                                <div className="h-full flex items-center justify-center text-xs text-gray-400">Loading monthly chart...</div>
+                            )}
+                        </div>
+
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                                <thead>
+                                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-400">
+                                        <th className="py-2 pr-3">Month</th>
+                                        <th className="py-2 px-2 text-right">Signups</th>
+                                        <th className="py-2 px-2 text-right">Female</th>
+                                        <th className="py-2 px-2 text-right">MAU</th>
+                                        <th className="py-2 px-2 text-right">Messages</th>
+                                        <th className="py-2 px-2 text-right">Accepted</th>
+                                        <th className="py-2 px-2 text-right">Views</th>
+                                        <th className="py-2 pl-2 text-right">Revenue (₹)</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                                    {monthlyTrends.map((m: any) => (
+                                        <tr key={m.month} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                                            <td className="py-2 pr-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                                                {m.month}
+                                                {m.isPartialMonth && (
+                                                    <span className="ml-1.5 text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                                                        MTD
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="py-2 px-2 text-right font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                                                {m.newUsers}
+                                                {m.momUsersPct !== null && (
+                                                    <span className={`ml-1 text-[10px] ${m.momUsersPct >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
+                                                        ({m.momUsersPct >= 0 ? '+' : ''}{m.momUsersPct}%)
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="py-2 px-2 text-right text-pink-600 dark:text-pink-400 font-medium">{m.femaleUsers}</td>
+                                            <td className="py-2 px-2 text-right font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                                                {m.mau}
+                                                {m.momMauPct !== null && (
+                                                    <span className={`ml-1 text-[10px] ${m.momMauPct >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
+                                                        ({m.momMauPct >= 0 ? '+' : ''}{m.momMauPct}%)
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="py-2 px-2 text-right text-slate-700 dark:text-slate-300">
+                                                {m.messagesSent}
+                                                <span className="text-[10px] text-slate-400 ml-1">({m.activeChatters}u)</span>
+                                            </td>
+                                            <td className="py-2 px-2 text-right text-indigo-600 dark:text-indigo-400 font-medium">{m.requestsAccepted}</td>
+                                            <td className="py-2 px-2 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                                {(m.siteViews || 0).toLocaleString()}
+                                                {m.momViewsPct !== null && (
+                                                    <span className={`ml-1 text-[10px] ${m.momViewsPct >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
+                                                        ({m.momViewsPct >= 0 ? '+' : ''}{m.momViewsPct}%)
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="py-2 pl-2 text-right font-bold text-slate-900 dark:text-white">₹{(m.revenueInr || 0).toLocaleString()}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
 
             {/* 5.5 Feature Activity Tracking & Product Improvement Insights */}
             <div className="space-y-6 pt-2">

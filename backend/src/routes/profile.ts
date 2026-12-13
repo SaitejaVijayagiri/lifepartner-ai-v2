@@ -1154,9 +1154,12 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
 
         const meta: any = user.profiles?.metadata || {};
 
-        // Contact Info Logic: Only mutually connected Premium matches may view contact details
+        // Contact Info & Precise Location Privacy:
+        // - Exact contact details require mutually connected Premium status
+        // - Exact GPS coordinates require self or mutual connection; DOB requires authenticated session
         const isMutuallyConnected = matchStatus === 'accepted' || matchStatus === 'connected';
         const canViewContact = Boolean(isRequesterPremium && isMutuallyConnected && requesterId !== user.id);
+        const canViewExactLocation = Boolean(requesterId && (requesterId === user.id || isMutuallyConnected));
 
         const contactInfo = canViewContact ? {
             email: user.email,
@@ -1229,8 +1232,8 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
                 district: meta?.location?.district || user.district || "",
                 state: meta?.location?.state || user.state || "",
                 country: meta?.location?.country || "India",
-                lat: meta?.location?.lat,
-                lng: meta?.location?.lng,
+                lat: canViewExactLocation ? (meta?.location?.lat ?? null) : null,
+                lng: canViewExactLocation ? (meta?.location?.lng ?? null) : null,
                 live_enabled: meta?.location?.live_enabled !== false && meta?.location?.live_enabled !== 'false'
             },
             city: meta?.location?.city || user.city || user.location_name || "",
@@ -1270,7 +1273,7 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
             partnerPreferences: meta.partnerPreferences || {},
             motherTongue: meta.motherTongue || "",
             maritalStatus: meta.maritalStatus || "",
-            dob: meta.dob || null,
+            dob: requesterId ? (meta.dob || null) : null,
             interests: Array.isArray(meta.interests) && meta.interests.length > 0
                 ? meta.interests
                 : (typeof meta.lifestyle?.hobbies === 'string'

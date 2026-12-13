@@ -11,6 +11,7 @@ jest.mock('../src/prisma', () => ({
         },
         transactions: {
             create: jest.fn(),
+            findFirst: jest.fn(),
             findMany: jest.fn(), // For check if processed
         },
         $transaction: jest.fn((callback) => callback(require('../src/prisma').prisma)),
@@ -84,6 +85,63 @@ describe('Wallet & Payments', () => {
 
             expect(res.status).toBe(200);
             expect(res.body.payment_session_id).toBe('sess_123');
+        });
+
+        it('rejects negative or zero amounts and ignores untrusted Origin headers', async () => {
+            const badRes = await request(app).post('/payments/create-order').send({
+                amount: -50,
+                phone: '9999999999'
+            });
+            expect(badRes.status).toBe(400);
+
+            (global.fetch as jest.Mock).mockResolvedValue({
+                ok: true,
+                json: async () => ({ payment_session_id: 'sess_safe' })
+            });
+
+            const res = await request(app)
+                .post('/payments/create-order')
+                .set('Origin', 'https://evil-phish.example')
+                .send({ amount: 100, phone: '9999999999' });
+
+            expect(res.status).toBe(200);
+            const sentBody = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+            expect(sentBody.order_meta.return_url).toMatch(/^https:\/\/www\.lifepartnerai\.in\//);
+        });
+    });
+
+    describe('POST /payments/verify & CORS enforcement', () => {
+        it('rejects verification when Cashfree order belongs to another user', async () => {
+            (global.fetch as jest.Mock)
+                .mockResolvedValueOnce({
+                    json: async () => ([{ payment_status: 'SUCCESS', payment_amount: '499', cf_payment_id: 'cf-1' }])
+                })
+                .mockResolvedValueOnce({
+                    json: async () => ({ customer_details: { customer_id: 'someone-elses-user-id' } })
+                });
+
+            const res = await request(app)
+                .post('/payments/verify')
+                .send({ orderId: 'order_other_user_1' });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toContain('Order does not belong');
+            expect(prisma.users.update).not.toHaveBeenCalled();
+            expect(prisma.transactions.create).not.toHaveBeenCalled();
+        });
+
+        it('blocks untrusted lookalike origins in CORS middleware', async () => {
+            const badCorsRes = await request(app)
+                .get('/healthz')
+                .set('Origin', 'https://evil-lifepartnerai.in');
+            expect(badCorsRes.status).toBe(200);
+            expect(badCorsRes.headers['access-control-allow-origin']).toBeUndefined();
+
+            const goodCorsRes = await request(app)
+                .get('/healthz')
+                .set('Origin', 'https://www.lifepartnerai.in');
+            expect(goodCorsRes.status).toBe(200);
+            expect(goodCorsRes.headers['access-control-allow-origin']).toBe('https://www.lifepartnerai.in');
         });
     });
 });

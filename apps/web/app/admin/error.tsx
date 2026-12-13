@@ -23,7 +23,10 @@ export default function AdminErrorBoundary({
     const loadTestersEmergency = async () => {
         try {
             setLoadingTesters(true);
-            const res = await fetch('/api/testers');
+            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+            const res = await fetch('/api/testers', {
+                headers: token ? { Authorization: `Bearer ${token}` } : {}
+            });
             if (res.ok) {
                 const data = await res.json();
                 if (Array.isArray(data?.testers)) {
@@ -35,6 +38,21 @@ export default function AdminErrorBoundary({
         } finally {
             setLoadingTesters(false);
         }
+    };
+
+    const handleExportCsv = () => {
+        if (testers.length === 0) return;
+        const csvRows = [
+            'Email,Name,Status,DateRegistered',
+            ...testers.map(t => `"${(t.email || '').replace(/"/g, '""')}","${(t.name || '').replace(/"/g, '""')}","${t.status || 'pending'}","${t.createdAt || ''}"`)
+        ];
+        const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'google_play_testers.csv';
+        link.click();
+        URL.revokeObjectURL(url);
     };
 
     const handleCopyEmails = () => {
@@ -95,14 +113,14 @@ export default function AdminErrorBoundary({
                                 <span>{copiedAll ? 'Copied All!' : `Copy (${testers.length}) Emails`}</span>
                             </button>
 
-                            <a
-                                href="/api/testers?format=csv"
-                                download="google_play_testers.csv"
-                                className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 font-bold text-xs shadow-sm flex items-center gap-1.5"
+                            <button
+                                onClick={handleExportCsv}
+                                disabled={testers.length === 0}
+                                className="px-3 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 font-bold text-xs shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                             >
                                 <Download size={14} />
                                 <span>Export CSV</span>
-                            </a>
+                            </button>
                         </div>
                     </div>
 

@@ -9,7 +9,7 @@ const nextConfig = {
         cpus: 1,
     },
     typescript: {
-        ignoreBuildErrors: true,
+        ignoreBuildErrors: false,
     },
     eslint: {
         ignoreDuringBuilds: true,
@@ -92,10 +92,6 @@ const nextConfig = {
             {
                 source: '/(.*)',
                 headers: [
-                    {
-                        key: 'Access-Control-Allow-Origin',
-                        value: '*',
-                    },
                     {
                         key: 'X-Content-Type-Options',
                         value: 'nosniff',

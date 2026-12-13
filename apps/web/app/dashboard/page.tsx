@@ -2369,6 +2369,13 @@ function DashboardContent() {
                                         </div>
                                     </div>
 
+                                    {/* User Experience Rating & Drop-Off Feedback Card */}
+                                    <AppExperienceFeedback
+                                        userId={currentUser.id}
+                                        userName={currentUser.name}
+                                        variant="card"
+                                    />
+
                                     {/* Account Settings Section */}
                                     <div className="mt-8 bg-white dark:bg-gray-800 p-6 rounded-2xl border border-gray-100 dark:border-gray-700/60 shadow-sm space-y-6">
                                         <div>

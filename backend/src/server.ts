@@ -1,6 +1,7 @@
 // MUST be first: load env vars before any imports read process.env
 import dotenv from 'dotenv';
 dotenv.config();
+import crypto from 'crypto';
 
 // Global Process Safety Guards (installed early to catch any startup exceptions)
 process.on('unhandledRejection', (reason, promise) => {
@@ -14,10 +15,13 @@ process.on('uncaughtException', (err) => {
 // SECURITY: Strict TLS certificate verification is enforced in production.
 // Do NOT disable NODE_TLS_REJECT_UNAUTHORIZED globally as it opens outbound HTTPS calls to MITM attacks.
 
-// SECURITY: Fail fast if critical secrets are missing — prevents running with insecure defaults
+// SECURITY: Fail fast in production if critical secrets are missing — never run with a static hardcoded fallback
 if (!process.env.JWT_SECRET) {
-    console.error('🚨 CRITICAL WARNING: JWT_SECRET environment variable is not set! Using fallback secret to allow server boot.');
-    process.env.JWT_SECRET = 'temporary_lifepartner_jwt_secret_dev_production_fallback_2026';
+    if (process.env.NODE_ENV === 'production' && !process.env.JEST_WORKER_ID) {
+        throw new Error('CRITICAL SECURITY ERROR: JWT_SECRET environment variable must be set in production.');
+    }
+    console.warn('⚠️ JWT_SECRET not set in non-production environment; using ephemeral random secret for this process.');
+    process.env.JWT_SECRET = crypto.randomBytes(32).toString('hex');
 }
 
 import express from 'express';
@@ -124,14 +128,39 @@ const ALLOWED_ORIGINS = [
     ...(process.env.EXTRA_ALLOWED_ORIGINS ? process.env.EXTRA_ALLOWED_ORIGINS.split(',').map(o => o.trim()) : [])
 ];
 
+function isAllowedOrigin(origin?: string): boolean {
+    if (!origin) return true;
+    if (ALLOWED_ORIGINS.includes(origin)) return true;
+    try {
+        const parsed = new URL(origin);
+        if (parsed.protocol === 'https:') {
+            if (parsed.hostname === 'lifepartnerai.in' || parsed.hostname.endsWith('.lifepartnerai.in')) {
+                return true;
+            }
+            if (parsed.hostname.endsWith('.vercel.app')) {
+                return true;
+            }
+        }
+        if (
+            process.env.NODE_ENV !== 'production' &&
+            parsed.protocol === 'http:' &&
+            (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+        ) {
+            return true;
+        }
+    } catch {
+        return false;
+    }
+    return false;
+}
+
 app.use(cors({
     origin: function (origin, callback) {
-        // Allow server-to-server requests (no origin) and known origins
-        if (!origin || ALLOWED_ORIGINS.includes(origin) || origin.endsWith('.vercel.app') || origin.endsWith('lifepartnerai.in')) {
+        if (isAllowedOrigin(origin)) {
             return callback(null, true);
         }
         console.warn(`[CORS] Blocked request from origin: ${origin}`);
-        return callback(null, true);
+        return callback(null, false);
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],

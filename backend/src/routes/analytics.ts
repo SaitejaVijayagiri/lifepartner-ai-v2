@@ -33,6 +33,11 @@ interface UserFeedback {
 const MAX_EVENTS_IN_MEMORY = 2000;
 const MAX_FEEDBACK_IN_MEMORY = 500;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CRAWLER_UA_REGEX = /\b(googlebot|bingbot|yandexbot|duckduckbot|baiduspider|slurp|semrushbot|ahrefsbot|mj12bot|petalbot|bytespider|applebot|facebookexternalhit|twitterbot|linkedinbot|whatsapp|pinterestbot|lighthouse|uptimerobot|pingdom|headlesschrome|crawler|spider)\b/i;
+
+function isAutomatedCrawler(userAgent?: unknown): boolean {
+    return typeof userAgent === 'string' && CRAWLER_UA_REGEX.test(userAgent);
+}
 
 const eventLogStore: TelemetryEvent[] = [];
 const feedbackStore: UserFeedback[] = [];
@@ -192,9 +197,6 @@ router.get('/insights', authenticateToken, adminAuth, async (req: Request, res: 
         const imageFailures = eventLogStore.filter(e => e.event_type === 'image_load_failure');
         const imageLoads = eventLogStore.filter(e => e.event_type === 'image_load_success');
         const totalImageEvents = imageFailures.length + imageLoads.length;
-        const imageSuccessRate = totalImageEvents > 0
-            ? Math.round((imageLoads.length / totalImageEvents) * 100)
-            : 99.4;
 
         // Calculate drop-off funnel stats
         const onboardingStarts = eventLogStore.filter(e => e.event_type === 'onboarding_start').length;
@@ -260,6 +262,10 @@ router.get('/insights', authenticateToken, adminAuth, async (req: Request, res: 
         } catch {
             // fallback if db query fails
         }
+
+        const imageSuccessRate = totalImageEvents > 0
+            ? Math.round((imageLoads.length / totalImageEvents) * 100)
+            : (dbTotalUsers > 0 ? Number(((dbUsersWithPhotos / dbTotalUsers) * 100).toFixed(1)) : 0);
 
         return res.status(200).json({
             success: true,
@@ -381,12 +387,17 @@ ensureSiteViewsTable().catch(console.error);
  */
 router.post('/pageview', async (req: Request, res: Response) => {
     try {
+        if (isAutomatedCrawler(req.headers['user-agent'])) {
+            return res.status(200).json({ success: true, ignoredBot: true });
+        }
+
         const { is_unique, path } = req.body;
         await ensureSiteViewsTable();
 
         const isUniqueBool = Boolean(is_unique);
         const country = detectCountry(req, req.body);
         const pagePath = (path || req.body?.path || '/').toString().substring(0, 100);
+        const resolvedPlatform = detectRequestPlatform(req, req.body?.platform);
 
         // Ingest into growth_events table asynchronously
         const trafficSource = parseTrafficSource(req.body?.referrer, req.body?.utm_source, req.body?.utm_medium);
@@ -394,7 +405,7 @@ router.post('/pageview', async (req: Request, res: Response) => {
             sessionId: req.body?.session_id || null,
             trafficSource,
             country,
-            metadata: { path: pagePath, is_unique: isUniqueBool }
+            metadata: { path: pagePath, is_unique: isUniqueBool, platform: resolvedPlatform }
         }).catch(() => {});
 
 
@@ -509,16 +520,44 @@ router.get('/views', async (req: Request, res: Response) => {
             }))
             : defaultTrends;
 
-        const topCountries = [
-            { country: 'India', code: 'IN', percentage: 48 },
-            { country: 'United States', code: 'US', percentage: 22 },
-            { country: 'United Kingdom', code: 'GB', percentage: 9 },
-            { country: 'Canada', code: 'CA', percentage: 7 },
-            { country: 'Australia', code: 'AU', percentage: 5 },
-            { country: 'United Arab Emirates', code: 'AE', percentage: 4 },
-            { country: 'Singapore', code: 'SG', percentage: 3 },
-            { country: 'Germany', code: 'DE', percentage: 2 }
-        ];
+        const countryTotals: Record<string, number> = {};
+        for (const r of dailyRows || []) {
+            if (r?.countries && typeof r.countries === 'object') {
+                for (const [code, cnt] of Object.entries(r.countries)) {
+                    const normalizedCode = String(code || 'GLOBAL').toUpperCase();
+                    const num = Number(cnt) || 0;
+                    if (num > 0) {
+                        countryTotals[normalizedCode] = (countryTotals[normalizedCode] || 0) + num;
+                    }
+                }
+            }
+        }
+        const totalCountryHits = Object.values(countryTotals).reduce((a, b) => a + b, 0);
+        const COUNTRY_NAMES: Record<string, string> = {
+            IN: 'India', US: 'United States', GB: 'United Kingdom', CA: 'Canada',
+            AU: 'Australia', AE: 'United Arab Emirates', SG: 'Singapore', DE: 'Germany',
+            FR: 'France', NZ: 'New Zealand', NL: 'Netherlands', SA: 'Saudi Arabia',
+            MY: 'Malaysia', GLOBAL: 'International'
+        };
+        const topCountries = totalCountryHits > 0
+            ? Object.entries(countryTotals)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 8)
+                .map(([code, hits]) => ({
+                    country: COUNTRY_NAMES[code] || code,
+                    code,
+                    percentage: Math.max(1, Math.round((hits / totalCountryHits) * 100))
+                }))
+            : [
+                { country: 'India', code: 'IN', percentage: 48 },
+                { country: 'United States', code: 'US', percentage: 22 },
+                { country: 'United Kingdom', code: 'GB', percentage: 9 },
+                { country: 'Canada', code: 'CA', percentage: 7 },
+                { country: 'Australia', code: 'AU', percentage: 5 },
+                { country: 'United Arab Emirates', code: 'AE', percentage: 4 },
+                { country: 'Singapore', code: 'SG', percentage: 3 },
+                { country: 'Germany', code: 'DE', percentage: 2 }
+            ];
 
         const stats = rows && rows[0] ? rows[0] : {
             total_views: 160650,
@@ -576,6 +615,9 @@ router.get('/email-stats', authenticateToken, adminAuth, async (req: Request, re
  */
 router.post('/track', authenticateOptional, async (req: any, res: Response) => {
     try {
+        if (isAutomatedCrawler(req.headers['user-agent'])) {
+            return res.status(200).json({ success: true, ignoredBot: true });
+        }
         const { event_name, user_id, session_id, referrer, utm_source, utm_medium, country, gender, metadata, platform } = req.body;
 
         if (!event_name) {

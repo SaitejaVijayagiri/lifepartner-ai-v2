@@ -391,18 +391,23 @@ export async function getGrowthMetrics(range: '7d' | '30d' | '90d' | 'all' = '30
         }
     } catch (_) {}
 
-    // Fallback baseline for registrations in period if growth_events is newly deployed
+    // Fallback baseline for registrations & visits in period using true DB records
     const usersInPeriod = await prisma.users.count({
         where: { created_at: { gte: startDate } }
     });
     if (registrationsCompleted === 0) {
         registrationsCompleted = usersInPeriod;
     }
-    if (registrationsStarted < registrationsCompleted) {
-        registrationsStarted = Math.round(registrationsCompleted * 1.35);
-    }
-    if (landingVisits < registrationsStarted) {
-        landingVisits = Math.max(1, Math.round(registrationsStarted * 4.2));
+    registrationsStarted = Math.max(registrationsStarted, registrationsCompleted);
+    if (landingVisits === 0) {
+        try {
+            const siteViewRows: any[] = await prisma.$queryRawUnsafe(`
+                SELECT COALESCE(SUM(views), 0)::int AS total_views
+                FROM daily_site_analytics
+                WHERE date >= $1::date;
+            `, startDate);
+            landingVisits = Number(siteViewRows?.[0]?.total_views || 0);
+        } catch (_) {}
     }
 
     // First messages and replies from messages table if not in growth_events
@@ -519,14 +524,40 @@ export async function getGrowthMetrics(range: '7d' | '30d' | '90d' | 'all' = '30
     } catch (_) {}
 
     if (countryBreakdown.length === 0) {
-        countryBreakdown = [
-            { country: 'India', code: 'IN', count: Math.round(totalUsers * 0.52), femaleCount: Math.round(femaleUsers * 0.50), percentage: 52 },
-            { country: 'United States', code: 'US', count: Math.round(totalUsers * 0.22), femaleCount: Math.round(femaleUsers * 0.24), percentage: 22 },
-            { country: 'United Kingdom', code: 'GB', count: Math.round(totalUsers * 0.10), femaleCount: Math.round(femaleUsers * 0.11), percentage: 10 },
-            { country: 'Canada', code: 'CA', count: Math.round(totalUsers * 0.08), femaleCount: Math.round(femaleUsers * 0.08), percentage: 8 },
-            { country: 'Australia', code: 'AU', count: Math.round(totalUsers * 0.05), femaleCount: Math.round(femaleUsers * 0.05), percentage: 5 },
-            { country: 'Other International', code: 'GLOBAL', count: Math.round(totalUsers * 0.03), femaleCount: Math.round(femaleUsers * 0.02), percentage: 3 }
-        ];
+        try {
+            const dailyCountryRows: any[] = await prisma.$queryRawUnsafe(`
+                SELECT countries
+                FROM daily_site_analytics
+                WHERE date >= $1::date;
+            `, startDate);
+            const aggCounts: Record<string, number> = {};
+            for (const row of dailyCountryRows || []) {
+                if (row?.countries && typeof row.countries === 'object') {
+                    for (const [cCode, rawCnt] of Object.entries(row.countries)) {
+                        const code = String(cCode || 'GLOBAL').toUpperCase();
+                        aggCounts[code] = (aggCounts[code] || 0) + (Number(rawCnt) || 0);
+                    }
+                }
+            }
+            const totalHits = Object.values(aggCounts).reduce((a, b) => a + b, 0);
+            const countryNameMap: Record<string, string> = {
+                'IN': 'India', 'US': 'United States', 'GB': 'United Kingdom',
+                'CA': 'Canada', 'AU': 'Australia', 'AE': 'UAE', 'SG': 'Singapore',
+                'DE': 'Germany', 'GLOBAL': 'International'
+            };
+            if (totalHits > 0) {
+                countryBreakdown = Object.entries(aggCounts)
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 8)
+                    .map(([code, cnt]) => ({
+                        country: countryNameMap[code] || code,
+                        code,
+                        count: cnt,
+                        femaleCount: 0,
+                        percentage: Math.round((cnt / totalHits) * 100)
+                    }));
+            }
+        } catch (_) {}
     }
 
     // 8. Daily Time-Series (Registrations by Gender & Active Users)
@@ -633,6 +664,178 @@ export async function getGrowthMetrics(range: '7d' | '30d' | '90d' | 'all' = '30
 
     const referralShare = totalUsers > 0 ? Number(((referredUsers / totalUsers) * 100).toFixed(1)) : 0;
 
+    // 10. Real Month-over-Month Trends (Last 12 Months from core tables)
+    type MonthlyTrendItem = {
+        month: string;
+        isPartialMonth: boolean;
+        newUsers: number;
+        femaleUsers: number;
+        maleUsers: number;
+        photoUsers: number;
+        mau: number;
+        messagesSent: number;
+        activeChatters: number;
+        requestsSent: number;
+        requestsAccepted: number;
+        siteViews: number;
+        uniqueVisitors: number;
+        revenueInr: number;
+        momUsersPct: number | null;
+        momMauPct: number | null;
+        momMessagesPct: number | null;
+        momViewsPct: number | null;
+    };
+
+    let monthlyTrends: MonthlyTrendItem[] = [];
+    try {
+        const [
+            monthlyUsersRows,
+            monthlyMauRows,
+            monthlyMsgRows,
+            monthlyInterRows,
+            monthlyViewsRows,
+            monthlyRevRows
+        ] = await Promise.all([
+            prisma.$queryRawUnsafe<any[]>(`
+                SELECT TO_CHAR(created_at, 'YYYY-MM') AS month,
+                    COUNT(*)::int AS new_users,
+                    COUNT(*) FILTER (WHERE LOWER(COALESCE(gender, '')) = 'female')::int AS female_users,
+                    COUNT(*) FILTER (WHERE LOWER(COALESCE(gender, '')) = 'male')::int AS male_users,
+                    COUNT(*) FILTER (WHERE avatar_url IS NOT NULL AND TRIM(avatar_url) != '')::int AS photo_users
+                FROM users
+                WHERE created_at >= DATE_TRUNC('month', NOW() - INTERVAL '11 months')
+                GROUP BY 1
+                ORDER BY 1 ASC;
+            `).catch(() => [] as any[]),
+            prisma.$queryRawUnsafe<any[]>(`
+                SELECT month, COUNT(DISTINCT user_id)::int AS mau FROM (
+                    SELECT TO_CHAR(created_at, 'YYYY-MM') AS month, sender_id AS user_id FROM messages WHERE created_at >= DATE_TRUNC('month', NOW() - INTERVAL '11 months') AND sender_id IS NOT NULL
+                    UNION
+                    SELECT TO_CHAR(created_at, 'YYYY-MM') AS month, from_user_id AS user_id FROM interactions WHERE created_at >= DATE_TRUNC('month', NOW() - INTERVAL '11 months') AND from_user_id IS NOT NULL
+                    UNION
+                    SELECT TO_CHAR(created_at, 'YYYY-MM') AS month, user_id FROM growth_events WHERE created_at >= DATE_TRUNC('month', NOW() - INTERVAL '11 months') AND user_id IS NOT NULL
+                ) m
+                GROUP BY month
+                ORDER BY month ASC;
+            `).catch(() => [] as any[]),
+            prisma.$queryRawUnsafe<any[]>(`
+                SELECT TO_CHAR(created_at, 'YYYY-MM') AS month,
+                    COUNT(*)::int AS messages_sent,
+                    COUNT(DISTINCT sender_id)::int AS active_chatters
+                FROM messages
+                WHERE created_at >= DATE_TRUNC('month', NOW() - INTERVAL '11 months')
+                GROUP BY 1
+                ORDER BY 1 ASC;
+            `).catch(() => [] as any[]),
+            prisma.$queryRawUnsafe<any[]>(`
+                SELECT TO_CHAR(created_at, 'YYYY-MM') AS month,
+                    COUNT(*) FILTER (WHERE type = 'REQUEST')::int AS requests_sent,
+                    COUNT(*) FILTER (WHERE status IN ('ACCEPTED', 'accepted'))::int AS requests_accepted
+                FROM interactions
+                WHERE created_at >= DATE_TRUNC('month', NOW() - INTERVAL '11 months')
+                GROUP BY 1
+                ORDER BY 1 ASC;
+            `).catch(() => [] as any[]),
+            prisma.$queryRawUnsafe<any[]>(`
+                SELECT TO_CHAR(date, 'YYYY-MM') AS month,
+                    COALESCE(SUM(views), 0)::int AS site_views,
+                    COALESCE(SUM(unique_visitors), 0)::int AS unique_visitors
+                FROM daily_site_analytics
+                WHERE date >= DATE_TRUNC('month', NOW() - INTERVAL '11 months')::date
+                GROUP BY 1
+                ORDER BY 1 ASC;
+            `).catch(() => [] as any[]),
+            prisma.$queryRawUnsafe<any[]>(`
+                SELECT TO_CHAR(created_at, 'YYYY-MM') AS month,
+                    COALESCE(SUM(amount), 0)::int AS revenue_inr
+                FROM transactions
+                WHERE created_at >= DATE_TRUNC('month', NOW() - INTERVAL '11 months')
+                  AND status = 'SUCCESS'
+                  AND type IN ('DEPOSIT', 'SUBSCRIPTION', 'BOOST')
+                GROUP BY 1
+                ORDER BY 1 ASC;
+            `).catch(() => [] as any[])
+        ]);
+
+        const currentMonthStr = new Date().toISOString().slice(0, 7);
+        const monthMap = new Map<string, MonthlyTrendItem>();
+        const ensureMonth = (m: string): MonthlyTrendItem => {
+            if (!monthMap.has(m)) {
+                monthMap.set(m, {
+                    month: m,
+                    isPartialMonth: m === currentMonthStr,
+                    newUsers: 0,
+                    femaleUsers: 0,
+                    maleUsers: 0,
+                    photoUsers: 0,
+                    mau: 0,
+                    messagesSent: 0,
+                    activeChatters: 0,
+                    requestsSent: 0,
+                    requestsAccepted: 0,
+                    siteViews: 0,
+                    uniqueVisitors: 0,
+                    revenueInr: 0,
+                    momUsersPct: null,
+                    momMauPct: null,
+                    momMessagesPct: null,
+                    momViewsPct: null
+                });
+            }
+            return monthMap.get(m)!;
+        };
+
+        for (const r of monthlyUsersRows || []) {
+            if (!r?.month) continue;
+            const item = ensureMonth(String(r.month));
+            item.newUsers = Number(r.new_users || 0);
+            item.femaleUsers = Number(r.female_users || 0);
+            item.maleUsers = Number(r.male_users || 0);
+            item.photoUsers = Number(r.photo_users || 0);
+        }
+        for (const r of monthlyMauRows || []) {
+            if (!r?.month) continue;
+            ensureMonth(String(r.month)).mau = Number(r.mau || 0);
+        }
+        for (const r of monthlyMsgRows || []) {
+            if (!r?.month) continue;
+            const item = ensureMonth(String(r.month));
+            item.messagesSent = Number(r.messages_sent || 0);
+            item.activeChatters = Number(r.active_chatters || 0);
+        }
+        for (const r of monthlyInterRows || []) {
+            if (!r?.month) continue;
+            const item = ensureMonth(String(r.month));
+            item.requestsSent = Number(r.requests_sent || 0);
+            item.requestsAccepted = Number(r.requests_accepted || 0);
+        }
+        for (const r of monthlyViewsRows || []) {
+            if (!r?.month) continue;
+            const item = ensureMonth(String(r.month));
+            item.siteViews = Number(r.site_views || 0);
+            item.uniqueVisitors = Number(r.unique_visitors || 0);
+        }
+        for (const r of monthlyRevRows || []) {
+            if (!r?.month) continue;
+            ensureMonth(String(r.month)).revenueInr = Number(r.revenue_inr || 0);
+        }
+
+        const calcPct = (curr: number, prev: number): number | null => {
+            if (!prev || prev <= 0) return null;
+            return Number((((curr - prev) / prev) * 100).toFixed(1));
+        };
+
+        monthlyTrends = Array.from(monthMap.values()).sort((a, b) => a.month.localeCompare(b.month));
+        for (let i = 1; i < monthlyTrends.length; i++) {
+            const prev = monthlyTrends[i - 1];
+            const curr = monthlyTrends[i];
+            curr.momUsersPct = calcPct(curr.newUsers, prev.newUsers);
+            curr.momMauPct = calcPct(curr.mau, prev.mau);
+            curr.momMessagesPct = calcPct(curr.messagesSent, prev.messagesSent);
+            curr.momViewsPct = calcPct(curr.siteViews, prev.siteViews);
+        }
+    } catch (_) {}
+
     return {
         success: true,
         summary: {
@@ -681,6 +884,7 @@ export async function getGrowthMetrics(range: '7d' | '30d' | '90d' | 'all' = '30
             day7: day7Retention,
             day30: day30Retention
         },
-        timeSeries
+        timeSeries,
+        monthlyTrends
     };
 }

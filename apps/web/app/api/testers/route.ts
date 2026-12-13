@@ -104,8 +104,42 @@ async function syncToBackend(record: TesterRecord) {
     }
 }
 
+const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+async function isAdminAuthorized(req: NextRequest): Promise<boolean> {
+    try {
+        const authHeader = req.headers.get('authorization');
+        const bearerMatch = authHeader && /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+        const cookieToken = req.cookies.get('token')?.value;
+        const token = bearerMatch ? bearerMatch[1].trim() : cookieToken;
+        if (!token) return false;
+
+        const backendUrl = getBackendBaseUrl();
+        const res = await fetch(`${backendUrl}/profile/me`, {
+            method: 'GET',
+            headers: {
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+            },
+            cache: 'no-store',
+            signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) return false;
+        const profile = await res.json();
+        return Boolean(profile?.is_admin === true);
+    } catch {
+        return false;
+    }
+}
+
 export async function GET(req: NextRequest) {
     try {
+        if (!(await isAdminAuthorized(req))) {
+            return NextResponse.json(
+                { success: false, error: 'Unauthorized: Admin access required' },
+                { status: 401 }
+            );
+        }
         const { searchParams } = new URL(req.url);
         const format = searchParams.get('format');
         const testers = readTesters();
@@ -155,9 +189,9 @@ export async function POST(req: NextRequest) {
     try {
         const body = await req.json();
         const rawEmail = body.email;
-        const name = body.name ? String(body.name).trim() : 'Play Store Tester';
+        const name = body.name ? String(body.name).trim().slice(0, 100) : 'Play Store Tester';
 
-        if (!rawEmail || typeof rawEmail !== 'string' || !rawEmail.includes('@')) {
+        if (!rawEmail || typeof rawEmail !== 'string' || rawEmail.length > 254 || !SIMPLE_EMAIL_REGEX.test(rawEmail.trim())) {
             return NextResponse.json(
                 { success: false, error: 'Please enter a valid Google Play email address (Gmail).' },
                 { status: 400 }
@@ -211,6 +245,12 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
     try {
+        if (!(await isAdminAuthorized(req))) {
+            return NextResponse.json(
+                { success: false, error: 'Unauthorized: Admin access required' },
+                { status: 401 }
+            );
+        }
         const body = await req.json();
         const { id, email, status } = body;
 
@@ -238,6 +278,12 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
     try {
+        if (!(await isAdminAuthorized(req))) {
+            return NextResponse.json(
+                { success: false, error: 'Unauthorized: Admin access required' },
+                { status: 401 }
+            );
+        }
         const { searchParams } = new URL(req.url);
         const id = searchParams.get('id');
         const email = searchParams.get('email');

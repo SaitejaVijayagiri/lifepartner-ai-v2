@@ -2261,23 +2261,30 @@ router.post('/search', authenticateToken, async (req: any, res) => {
 
         const whereSql = Prisma.join(conditions, ' AND ');
 
-        // Validate vector: must be an array of exactly 384 floats
+        // Validate vector: must be an array of finite floats; skip cosine distance when queryVector is zero (filter-only search)
         const safeVector = queryVector.every(v => typeof v === 'number' && isFinite(v))
             ? queryVector
             : new Array(384).fill(0);
+        const hasSemanticVector = safeVector.some(v => Math.abs(v) > 1e-6);
         const vectorString = `[${safeVector.join(',')}]`;
+        const similarityExpr = hasSemanticVector
+            ? Prisma.sql`1 - (p.embedding <=> ${vectorString}::vector)`
+            : Prisma.sql`0.75`;
+        const orderExpr = hasSemanticVector
+            ? Prisma.sql`p.embedding <=> ${vectorString}::vector ASC`
+            : Prisma.sql`(u.avatar_url IS NOT NULL AND u.avatar_url != '') DESC, u.created_at DESC`;
 
-        console.log("🚀 Executing AI Vector Search...");
+        console.log(`🚀 Executing AI Vector Search (semantic=${hasSemanticVector})...`);
 
         const rawResults: any[] = await prisma.$queryRaw<any[]>`
             SELECT 
                 u.id, u.full_name, u.age, u.gender, u.city, u.state, u.location_name, u.avatar_url, u.is_premium,
                 p.raw_prompt, p.metadata, p.photos,
-                1 - (p.embedding <=> ${vectorString}::vector) AS ai_similarity
+                ${similarityExpr} AS ai_similarity
             FROM users u
             LEFT JOIN profiles p ON u.id = p.user_id
             WHERE ${whereSql}
-            ORDER BY p.embedding <=> ${vectorString}::vector ASC
+            ORDER BY ${orderExpr}
             LIMIT 500
         `;
 
@@ -2352,11 +2359,11 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 SELECT 
                     u.id, u.full_name, u.age, u.gender, u.city, u.state, u.location_name, u.avatar_url, u.is_premium,
                     p.raw_prompt, p.metadata, p.photos,
-                    1 - (p.embedding <=> ${vectorString}::vector) AS ai_similarity
+                    ${similarityExpr} AS ai_similarity
                 FROM users u
                 LEFT JOIN profiles p ON u.id = p.user_id
                 WHERE ${relaxedSql}
-                ORDER BY p.embedding <=> ${vectorString}::vector ASC
+                ORDER BY ${orderExpr}
                 LIMIT 60
             `;
 

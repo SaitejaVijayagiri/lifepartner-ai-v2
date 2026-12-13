@@ -20,11 +20,44 @@ const HEADERS = {
 import { authenticateToken } from '../middleware/auth';
 import { trackFeatureActivity } from '../services/featureAnalytics';
 
+const TRUSTED_RETURN_ORIGINS = new Set([
+    'https://www.lifepartnerai.in',
+    'https://lifepartnerai.in',
+    'http://localhost:3000',
+    'http://localhost:3005',
+]);
+
+function resolveSafeReturnOrigin(originHeader?: string): string {
+    const fallbackOrigin = process.env.FRONTEND_URL || 'https://www.lifepartnerai.in';
+    if (!originHeader || typeof originHeader !== 'string') return fallbackOrigin;
+    const trimmed = originHeader.trim();
+    if (TRUSTED_RETURN_ORIGINS.has(trimmed)) return trimmed;
+    try {
+        const parsed = new URL(trimmed);
+        if (
+            parsed.protocol === 'https:' &&
+            (parsed.hostname === 'lifepartnerai.in' ||
+                parsed.hostname.endsWith('.lifepartnerai.in') ||
+                parsed.hostname.endsWith('.vercel.app'))
+        ) {
+            return parsed.origin;
+        }
+    } catch {
+        // Invalid Origin header; fall back to default frontend URL
+    }
+    return fallbackOrigin;
+}
+
 // Create Order (Authenticated)
 router.post('/create-order', authenticateToken, async (req: any, res) => {
     try {
         const { amount, phone, name } = req.body;
         const userId = req.user.userId; // Secure User ID
+
+        const numericAmount = Number(amount);
+        if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 500000) {
+            return res.status(400).json({ error: "Invalid payment amount" });
+        }
 
         // Fetch real user email & VIP status for Cashfree order (do not charge Female VIPs for free subscription)
         const userRecord = await prisma.users.findUnique({
@@ -33,16 +66,19 @@ router.post('/create-order', authenticateToken, async (req: any, res) => {
         });
 
         const isFemaleVip = userRecord?.gender?.toLowerCase() === 'female';
-        if ((req.body.type === 'SUBSCRIPTION' || Math.abs(Number(amount) - 499) < 1) && isFemaleVip) {
+        if ((req.body.type === 'SUBSCRIPTION' || Math.abs(numericAmount - 499) < 1) && isFemaleVip) {
             return res.status(400).json({
                 error: "Queen VIP is 100% free for verified women! You already have complimentary lifetime VIP access."
             });
         }
 
-        const orderId = `order_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+        const orderId = `order_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+        const safeOrigin = resolveSafeReturnOrigin(typeof req.headers.origin === 'string' ? req.headers.origin : undefined);
+        const safeType = encodeURIComponent(String(req.body.type || 'COINS'));
+        const safeCoins = encodeURIComponent(String(Number(req.body.coins) || 0));
 
         const requestData = {
-            order_amount: amount,
+            order_amount: numericAmount,
             order_currency: "INR",
             order_id: orderId,
             customer_details: {
@@ -52,7 +88,7 @@ router.post('/create-order', authenticateToken, async (req: any, res) => {
                 customer_email: userRecord?.email || "noreply@lifepartnerai.in"
             },
             order_meta: {
-                return_url: `${req.headers.origin || process.env.FRONTEND_URL || 'https://www.lifepartnerai.in'}/dashboard?order_id=${orderId}&type=${req.body.type || 'COINS'}&coins=${req.body.coins || 0}`
+                return_url: `${safeOrigin}/dashboard?order_id=${encodeURIComponent(orderId)}&type=${safeType}&coins=${safeCoins}`
             }
         };
 
@@ -80,19 +116,40 @@ router.post('/create-order', authenticateToken, async (req: any, res) => {
 // Helper: Verify and Record Payment safely
 const verifyPaymentInternal = async (orderId: string, expectedUserId?: string) => {
     try {
-        console.log(`Verifying Order: ${orderId}`);
+        const normalizedOrderId = typeof orderId === 'string' ? orderId.trim() : '';
+        if (!normalizedOrderId) {
+            return { success: false, message: "Invalid order ID" };
+        }
+        console.log(`Verifying Order: ${normalizedOrderId}`);
 
-        // 1. Fetch Authoritative Status from Cashfree (Server-to-Server)
-        const response = await fetch(`${BASE_URL}/orders/${orderId}/payments`, {
-            method: 'GET',
-            headers: HEADERS
-        });
+        // 1. Fetch Authoritative Order & Payment Status from Cashfree (Server-to-Server)
+        const [paymentsResp, orderResp] = await Promise.all([
+            fetch(`${BASE_URL}/orders/${encodeURIComponent(normalizedOrderId)}/payments`, {
+                method: 'GET',
+                headers: HEADERS
+            }),
+            fetch(`${BASE_URL}/orders/${encodeURIComponent(normalizedOrderId)}`, {
+                method: 'GET',
+                headers: HEADERS
+            })
+        ]);
 
-        const payments = await response.json();
+        const [payments, orderData] = await Promise.all([
+            paymentsResp.json(),
+            orderResp.json()
+        ]);
 
         if (!Array.isArray(payments)) {
-            if (payments.message) throw new Error(payments.message);
+            if (payments?.message) throw new Error(payments.message);
             throw new Error("Invalid response from Cashfree");
+        }
+
+        const orderCustomerId = orderData?.customer_details?.customer_id;
+        if (!orderCustomerId || orderCustomerId === 'guest_user') {
+            throw new Error("Cannot link payment to user");
+        }
+        if (expectedUserId && orderCustomerId !== expectedUserId) {
+            return { success: false, message: "Order does not belong to authenticated user" };
         }
 
         // 2. Check for SUCCESS
@@ -104,15 +161,11 @@ const verifyPaymentInternal = async (orderId: string, expectedUserId?: string) =
 
         // 3. Database Updates (Idempotent)
         return await prisma.$transaction(async (tx) => {
-            // Check if processed using queryRaw for JSON field or create a migration to add orderId column to transactions.
-            // Currently transaction metadata is JSON. Prisma filtering on JSON:
-            // where: { metadata: { path: ['orderId'], equals: orderId } }
-
             const existing = await tx.transactions.findFirst({
                 where: {
                     metadata: {
                         path: ['orderId'],
-                        equals: orderId
+                        equals: normalizedOrderId
                     }
                 }
             });
@@ -121,15 +174,7 @@ const verifyPaymentInternal = async (orderId: string, expectedUserId?: string) =
                 return { success: true, message: "Already processed", type: 'EXISTING' };
             }
 
-            // Fetch Order Details if needed
-            let userId = expectedUserId;
-            if (!userId) {
-                const orderResp = await fetch(`${BASE_URL}/orders/${orderId}`, { headers: HEADERS });
-                const orderData = await orderResp.json();
-                userId = orderData.customer_details?.customer_id;
-
-                if (!userId || userId === 'guest_user') throw new Error("Cannot link payment to user");
-            }
+            const userId = orderCustomerId;
 
             // Extract Value
             const paymentAmount = successfulPayment.payment_amount;
@@ -273,7 +318,11 @@ router.post('/webhook', async (req, res) => {
                 return res.status(401).json({ status: "Unauthorized", error: "Signature verification error" });
             }
         } else {
-            console.warn('[Webhook] CASHFREE_SECRET_KEY not set — skipping signature verification (unsafe).');
+            if (process.env.NODE_ENV === 'production' && !process.env.JEST_WORKER_ID) {
+                console.error('[Webhook] CASHFREE_SECRET_KEY not set in production — rejecting webhook.');
+                return res.status(503).json({ status: "Unavailable", error: "Webhook secret is not configured" });
+            }
+            console.warn('[Webhook] CASHFREE_SECRET_KEY not set — skipping signature verification (non-production).');
         }
 
         const data = req.body?.data;

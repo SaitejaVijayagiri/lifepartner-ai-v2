@@ -113,4 +113,23 @@ describe('POST /wallet/ad-reward', () => {
             dailyRemaining: 2,
         });
     });
+
+    it('acquires FOR UPDATE transaction lock and prevents duplicate daily spark claim', async () => {
+        const executeRawMock = jest.fn().mockResolvedValue(1);
+        (prisma as any).$executeRaw = executeRawMock;
+        const todayStr = new Date().toISOString().split('T')[0];
+
+        (prisma.profiles.findUnique as jest.Mock).mockResolvedValue({
+            metadata: { last_spark_claimed_date: todayStr }
+        });
+
+        const res = await request(app).post('/wallet/spark/claim');
+
+        expect(res.status).toBe(200);
+        expect(res.body.alreadyClaimed).toBe(true);
+        expect(executeRawMock).toHaveBeenCalled();
+        expect(prisma.users.update).not.toHaveBeenCalled();
+
+        delete (prisma as any).$executeRaw;
+    });
 });

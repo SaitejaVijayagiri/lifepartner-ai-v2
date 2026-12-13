@@ -161,7 +161,10 @@ export default function AdminDashboard() {
         }
 
         try {
-            const res = await fetch('/api/testers');
+            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+            const res = await fetch('/api/testers', {
+                headers: token ? { Authorization: `Bearer ${token}` } : {}
+            });
             if (res.ok) {
                 const fallback = await res.json();
                 if (Array.isArray(fallback?.testers)) {
@@ -203,9 +206,13 @@ export default function AdminDashboard() {
         const nextStatus = currentStatus === 'added_to_console' ? 'pending' : 'added_to_console';
         try {
             await api.admin.updateTesterStatus(id, nextStatus, email);
+            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
             fetch('/api/testers', {
                 method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { Authorization: `Bearer ${token}` } : {})
+                },
                 body: JSON.stringify({ id, email, status: nextStatus })
             }).catch(() => {});
             setTesters(prev => prev.map(t => (t.id === id || t.email === email) ? { ...t, status: nextStatus } : t));
@@ -218,7 +225,11 @@ export default function AdminDashboard() {
         if (!confirm(`Remove ${email} from closed beta tester tracking?`)) return;
         try {
             await api.admin.deleteTester(id, email);
-            fetch(`/api/testers?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`, { method: 'DELETE' }).catch(() => {});
+            const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+            fetch(`/api/testers?id=${encodeURIComponent(id)}&email=${encodeURIComponent(email)}`, {
+                method: 'DELETE',
+                headers: token ? { Authorization: `Bearer ${token}` } : {}
+            }).catch(() => {});
             await fetchTesters();
         } catch (e) {
             console.error("Failed to delete tester", e);

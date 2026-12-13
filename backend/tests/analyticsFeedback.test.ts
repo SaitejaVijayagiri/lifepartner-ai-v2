@@ -12,6 +12,19 @@ jest.mock('../src/prisma', () => ({
         },
         users: {
             count: jest.fn().mockResolvedValue(10),
+            findMany: jest.fn().mockResolvedValue([]),
+        },
+        matches: {
+            count: jest.fn().mockResolvedValue(0),
+        },
+        messages: {
+            count: jest.fn().mockResolvedValue(0),
+        },
+        reports: {
+            count: jest.fn().mockResolvedValue(0),
+        },
+        blocks: {
+            count: jest.fn().mockResolvedValue(0),
         },
         $executeRawUnsafe: jest.fn().mockResolvedValue(0),
         $queryRawUnsafe: jest.fn().mockResolvedValue([]),
@@ -114,5 +127,26 @@ describe('Analytics App Feedback Persistence', () => {
         expect(res.body.summary.averageRating).toBe(4.5);
         expect(res.body.summary.ratingCounts).toEqual({ 5: 1, 4: 1, 3: 0, 2: 0, 1: 0 });
         expect(res.body.recentFeedback).toHaveLength(2);
+    });
+
+    it('ignores automated search engine crawlers on /analytics/pageview and /analytics/track', async () => {
+        const res = await request(app)
+            .post('/analytics/pageview')
+            .set('User-Agent', 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)')
+            .send({ path: '/', is_unique: true });
+
+        expect(res.status).toBe(200);
+        expect(res.body.ignoredBot).toBe(true);
+        expect((prisma as any).$queryRawUnsafe).not.toHaveBeenCalled();
+    });
+
+    it('returns monthlyTrends array on GET /analytics/growth-metrics', async () => {
+        ((prisma as any).users.count as jest.Mock).mockResolvedValue(10);
+        ((prisma as any).$queryRawUnsafe as jest.Mock).mockResolvedValue([]);
+
+        const res = await request(app).get('/analytics/growth-metrics?range=all');
+        expect(res.status).toBe(200);
+        expect(res.body.success).toBe(true);
+        expect(Array.isArray(res.body.monthlyTrends)).toBe(true);
     });
 });

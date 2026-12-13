@@ -955,7 +955,7 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, initialText
                                     key={t.id}
                                     defaultPosition={{ x: t.x, y: t.y }}
                                     onStart={() => setIsDraggingText(true)}
-                                    onStop={(e, data) => {
+                                    onStop={(_e: DraggableEvent, data: DraggableData) => {
                                         setIsDraggingText(false);
                                         // Update position in array
                                         const rect = previewContainerRef.current?.getBoundingClientRect();
@@ -1009,7 +1009,7 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, initialText
                                     setIsDraggingSticker(true);
                                     setActiveStickerId(s.id);
                                 }}
-                                onStop={(e, data) => {
+                                onStop={(_e: DraggableEvent, data: DraggableData) => {
                                     setIsDraggingSticker(false);
                                     const rect = previewContainerRef.current?.getBoundingClientRect();
                                     const nx = rect && rect.width > 0 ? Number(((data.x / rect.width) * 100).toFixed(2)) : undefined;

@@ -467,11 +467,11 @@ export default function AdminDashboard() {
                                                 </linearGradient>
                                             </defs>
                                             {/* @ts-ignore */}
-                                            <XAxis dataKey="date" tick={{fontSize: 12}} tickFormatter={(val) => formatDateSafe(val, 'MMM dd')} />
+                                            <XAxis dataKey="date" tick={{fontSize: 12}} tickFormatter={(val: any) => formatDateSafe(val, 'MMM dd')} />
                                             {/* @ts-ignore */}
                                             <YAxis tick={{fontSize: 12}} />
                                             <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
-                                            <Tooltip labelFormatter={(val) => formatDateSafe(val, 'dd MMM yyyy')} />
+                                            <Tooltip labelFormatter={(val: any) => formatDateSafe(val, 'dd MMM yyyy')} />
                                             {/* @ts-ignore */}
                                             <Area type="monotone" dataKey="female" name="Female Users" stroke="#ec4899" strokeWidth={2} fillOpacity={1} fill="url(#colorFemale)" />
                                             {/* @ts-ignore */}
@@ -613,12 +613,12 @@ export default function AdminDashboard() {
                                                         </linearGradient>
                                                     </defs>
                                                     {/* @ts-ignore */}
-                                                    <XAxis dataKey="date" tick={{fontSize: 11}} tickFormatter={(val) => formatDateSafe(val, 'dd MMM')} />
+                                                    <XAxis dataKey="date" tick={{fontSize: 11}} tickFormatter={(val: any) => formatDateSafe(val, 'dd MMM')} />
                                                     {/* @ts-ignore */}
                                                     <YAxis tick={{fontSize: 11}} />
                                                     <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.3} />
                                                     {/* @ts-ignore */}
-                                                    <Tooltip labelFormatter={(val) => formatDateSafe(val, 'EEEE, dd MMM yyyy')} />
+                                                    <Tooltip labelFormatter={(val: any) => formatDateSafe(val, 'EEEE, dd MMM yyyy')} />
                                                     {/* @ts-ignore */}
                                                     <Area type="monotone" dataKey="views" name="Page Views" stroke="#6366f1" strokeWidth={2} fillOpacity={1} fill="url(#colorViews)" />
                                                     {/* @ts-ignore */}

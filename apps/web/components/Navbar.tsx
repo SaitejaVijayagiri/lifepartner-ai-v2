@@ -55,7 +55,7 @@ export default function Navbar() {
                 {/* Logo */}
                 <Link href="/" className="flex items-center gap-2.5 group shrink-0">
                     <div className="w-10 h-10 rounded-xl overflow-hidden shadow-md shadow-purple-500/20 group-hover:scale-105 transition-transform duration-300 border border-purple-500/30 flex items-center justify-center bg-gray-950">
-                        <img src="/icon.png" alt="LifePartner AI Logo" className="w-full h-full object-cover" />
+                        <img src="/images/navbar-logo.png" alt="LifePartner AI Logo" width={40} height={40} decoding="async" className="w-full h-full object-cover" />
                     </div>
                     <span className="text-xl sm:text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-700 via-purple-700 to-pink-600 tracking-tight">
                         LifePartner AI

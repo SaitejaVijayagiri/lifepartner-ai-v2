@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react';
 import { SocketProvider } from '@/context/SocketContext';
 import { Toaster } from '@/components/ui/Toast';
 import { CallProvider } from '@/context/CallContext';
-import GlobalCallUI from '@/components/GlobalCallUI';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 
 import { LanguageProvider } from '@/context/LanguageContext';
@@ -15,6 +14,7 @@ import dynamic from 'next/dynamic';
 import { Notifications, isNativePlatform, getNativeBridge, syncOfflineActions } from '@/lib/notifications';
 
 const WebPushPrompt = dynamic(() => import('@/components/WebPushPrompt'), { ssr: false });
+const GlobalCallUI = dynamic(() => import('@/components/GlobalCallUI'), { ssr: false });
 
 function ProvidersContent({ children }: { children: React.ReactNode }) {
     const { user } = useAuth();

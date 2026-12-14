@@ -149,4 +149,32 @@ describe('Analytics App Feedback Persistence', () => {
         expect(res.body.success).toBe(true);
         expect(Array.isArray(res.body.monthlyTrends)).toBe(true);
     });
+
+    it('detects visitor country accurately from Vercel geo header or timezone without en-US bias', async () => {
+        ((prisma as any).$queryRawUnsafe as jest.Mock).mockResolvedValue([
+            { total_views: 1, today_views: 1, unique_visitors: 1, countries_count: 1 }
+        ]);
+
+        const headerRes = await request(app)
+            .post('/analytics/pageview')
+            .set('x-vercel-ip-country', 'in')
+            .set('Accept-Language', 'en-US,en;q=0.9')
+            .send({ path: '/', is_unique: true, language: 'en-US' });
+        expect(headerRes.status).toBe(200);
+        expect(headerRes.body.detected_country).toBe('IN');
+
+        const tzRes = await request(app)
+            .post('/analytics/pageview')
+            .set('Accept-Language', 'en-US')
+            .send({ path: '/free-matrimony', timezone: 'Asia/Kolkata', language: 'en-US' });
+        expect(tzRes.status).toBe(200);
+        expect(tzRes.body.detected_country).toBe('IN');
+
+        const neutralRes = await request(app)
+            .post('/analytics/pageview')
+            .set('Accept-Language', 'en-US')
+            .send({ path: '/', timezone: 'UTC', language: 'en-US' });
+        expect(neutralRes.status).toBe(200);
+        expect(neutralRes.body.detected_country).toBe('GLOBAL');
+    });
 });

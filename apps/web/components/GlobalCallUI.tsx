@@ -1,8 +1,10 @@
 'use client';
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useCall } from '@/context/CallContext';
-import VideoCallModal from '@/components/VideoCallModal';
-import SpeedDateFeedbackModal from '@/components/SpeedDateFeedbackModal';
+
+const VideoCallModal = dynamic(() => import('@/components/VideoCallModal'), { ssr: false });
+const SpeedDateFeedbackModal = dynamic(() => import('@/components/SpeedDateFeedbackModal'), { ssr: false });
 
 export default function GlobalCallUI() {
     const { callState, endCall } = useCall();

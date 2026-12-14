@@ -184,7 +184,7 @@ export default function FeatureShowcaseSection() {
                   <div className="relative h-full flex flex-col justify-between p-5 min-h-[460px] bg-gradient-to-b from-amber-950/40 via-slate-900 to-slate-950">
                     <div className="flex justify-between items-center z-10">
                       <div className="flex items-center gap-2">
-                        <img src="/images/instant-snap.jpg" alt="Anya - Snap Profile" className="w-9 h-9 rounded-full border-2 border-amber-400 object-cover" />
+                        <img src="/images/instant-snap.jpg" alt="Anya - Snap Profile" loading="lazy" decoding="async" className="w-9 h-9 rounded-full border-2 border-amber-400 object-cover" />
                         <div>
                           <span className="text-xs font-bold text-white block">Anya, 26</span>
                           <span className="text-[10px] text-amber-300 font-mono">📍 New York • Snap 2m ago</span>
@@ -197,7 +197,7 @@ export default function FeatureShowcaseSection() {
 
                     <div className="my-auto text-center py-6 relative">
                       <div className="w-48 h-64 mx-auto rounded-3xl overflow-hidden border-2 border-amber-400/50 shadow-2xl relative group">
-                        <img src="/images/instant-snap.jpg" alt="Instant Snap Moment" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                        <img src="/images/instant-snap.jpg" alt="Instant Snap Moment" loading="lazy" decoding="async" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
                         
                         {/* Snap Overlays: Timer badge, Protection badge, and Authentic Caption */}
                         <div className="absolute top-2.5 right-2.5 bg-black/60 backdrop-blur-md text-amber-300 px-2 py-0.5 rounded-full text-[10px] font-black font-mono border border-amber-400/30 flex items-center gap-1 shadow-md">
@@ -252,7 +252,7 @@ export default function FeatureShowcaseSection() {
                   <div className="relative h-full flex flex-col justify-between p-5 min-h-[460px] bg-gradient-to-b from-pink-950/40 via-slate-900 to-slate-950">
                     <div className="flex justify-between items-center z-10">
                       <div className="flex items-center gap-2">
-                        <img src="/images/avatars/user-1.jpg" alt="Priya - Story Profile" className="w-9 h-9 rounded-full border-2 border-pink-500 object-cover" />
+                        <img src="/images/avatars/user-1.jpg" alt="Priya - Story Profile" loading="lazy" decoding="async" className="w-9 h-9 rounded-full border-2 border-pink-500 object-cover" />
                         <div>
                           <span className="text-xs font-bold text-white block">Priya, 25</span>
                           <span className="text-[10px] text-pink-300 font-mono">📍 London • 24h Story</span>
@@ -263,7 +263,7 @@ export default function FeatureShowcaseSection() {
 
                     <div className="my-auto text-center py-6 relative">
                       <div className="w-48 h-64 mx-auto rounded-3xl overflow-hidden border-2 border-pink-500/50 shadow-2xl relative">
-                        <img src="/images/register-hero-wiki.jpg" alt="Story Feed Preview" className="w-full h-full object-cover" />
+                        <img src="/images/register-hero-wiki.jpg" alt="Story Feed Preview" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                         <div className="absolute bottom-3 left-3 right-3 bg-black/60 backdrop-blur-md p-2 rounded-xl text-left border border-white/10">
                           <span className="text-[11px] text-white font-semibold block">✈️ Flying back from Paris!</span>
                           <span className="text-[9px] text-pink-300">🎵 Playing: Coldplay - Yellow</span>
@@ -301,7 +301,7 @@ export default function FeatureShowcaseSection() {
                   <div className="relative h-full flex flex-col justify-between p-5 min-h-[460px] bg-gradient-to-b from-indigo-950/40 via-slate-900 to-slate-950">
                     <div className="flex justify-between items-center z-10">
                       <div className="flex items-center gap-2">
-                        <img src="/images/avatars/user-4.jpg" alt="Kabir - Music Match Profile" className="w-9 h-9 rounded-full border-2 border-cyan-400 object-cover" />
+                        <img src="/images/avatars/user-4.jpg" alt="Kabir - Music Match Profile" loading="lazy" decoding="async" className="w-9 h-9 rounded-full border-2 border-cyan-400 object-cover" />
                         <div>
                           <span className="text-xs font-bold text-white block">Kabir & You</span>
                           <span className="text-[10px] text-cyan-300 font-mono">🎧 94% Music Vibe Match</span>

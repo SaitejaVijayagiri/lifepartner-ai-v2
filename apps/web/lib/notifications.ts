@@ -1,6 +1,5 @@
 import { Capacitor } from '@capacitor/core';
 import { api } from './api';
-import { requestWebPushPermission, onMessageListener } from './firebasePlugin';
 
 export const isNativePlatform = () => {
     if (typeof window === 'undefined') return false;
@@ -487,6 +486,7 @@ export const Notifications = {
             // (Avoids registering duplicate service workers that fire multiple banners for the same notification)
             if (!vapidPublicKey || !('PushManager' in window)) {
                 try {
+                    const { requestWebPushPermission } = await import('./firebasePlugin');
                     const fbToken = await requestWebPushPermission();
                     if (fbToken) {
                         await api.notifications.register(fbToken, 'web');
@@ -521,10 +521,13 @@ export const Notifications = {
 
     setupListeners: () => {
         if (!isNativePlatform()) {
-            onMessageListener().then((payload) => {
-                console.log('[Web Push] Foreground notification:', payload);
-                Notifications.setupListeners();
-            }).catch(err => console.log('failed web listener', err));
+            import('./firebasePlugin')
+                .then(({ onMessageListener }) => onMessageListener())
+                .then((payload) => {
+                    console.log('[Web Push] Foreground notification:', payload);
+                    Notifications.setupListeners();
+                })
+                .catch(err => console.log('failed web listener', err));
         }
     },
 

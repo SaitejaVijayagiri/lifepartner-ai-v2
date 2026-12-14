@@ -298,42 +298,59 @@ router.get('/insights', authenticateToken, adminAuth, async (req: Request, res: 
     }
 });
 
-// Helper: Detect visitor country from HTTP headers or timezone/locale
-function detectCountry(req: Request, body: any): string {
-    const cfCountry = req.headers['cf-ipcountry'] as string;
-    if (cfCountry && cfCountry !== 'XX' && cfCountry.length === 2) {
-        return cfCountry.toUpperCase();
-    }
-    const vercelCountry = req.headers['x-vercel-ip-country'] as string;
-    if (vercelCountry && vercelCountry.length === 2) {
-        return vercelCountry.toUpperCase();
-    }
-    const xCountry = req.headers['x-country-code'] as string;
-    if (xCountry && xCountry.length === 2) {
-        return xCountry.toUpperCase();
+// Helper: Detect visitor country from HTTP geo headers or timezone/locale without misclassifying en-US browsers
+const TIMEZONE_COUNTRY_RULES: Array<{ pattern: RegExp; code: string }> = [
+    { pattern: /Calcutta|Kolkata|Asia\/India|Mumbai|Delhi|Hyderabad|Chennai|Bangalore|IST/i, code: 'IN' },
+    { pattern: /New_York|Chicago|Los_Angeles|Denver|Phoenix|Detroit/i, code: 'US' },
+    { pattern: /Europe\/London/i, code: 'GB' },
+    { pattern: /Toronto|Vancouver|Montreal|Edmonton/i, code: 'CA' },
+    { pattern: /Sydney|Melbourne|Brisbane|Perth/i, code: 'AU' },
+    { pattern: /Dubai/i, code: 'AE' },
+    { pattern: /Singapore/i, code: 'SG' },
+    { pattern: /Berlin|Frankfurt/i, code: 'DE' },
+    { pattern: /Tokyo/i, code: 'JP' },
+    { pattern: /Moscow/i, code: 'RU' },
+    { pattern: /Paris/i, code: 'FR' },
+    { pattern: /Kuala_Lumpur/i, code: 'MY' },
+    { pattern: /Auckland/i, code: 'NZ' },
+];
+
+const LOCALE_COUNTRY_RULES: Array<{ pattern: RegExp; code: string }> = [
+    { pattern: /\b(en-IN|hi|te|ta|ml|kn|bn|mr|gu|pa)\b/i, code: 'IN' },
+    { pattern: /\ben-GB\b/i, code: 'GB' },
+    { pattern: /\ben-CA\b/i, code: 'CA' },
+    { pattern: /\ben-AU\b/i, code: 'AU' },
+    { pattern: /\b(ms-MY|ms)\b/i, code: 'MY' },
+    { pattern: /\bpt-BR\b/i, code: 'BR' },
+    { pattern: /\bja\b/i, code: 'JP' },
+    { pattern: /\bko\b/i, code: 'KR' },
+];
+
+export function detectCountry(req: Request, body: any): string {
+    const headerCandidates = [
+        req.headers['cf-ipcountry'],
+        req.headers['x-vercel-ip-country'],
+        req.headers['x-appengine-country'],
+        req.headers['x-country-code'],
+    ];
+    for (const rawHeader of headerCandidates) {
+        if (typeof rawHeader === 'string') {
+            const code = rawHeader.trim().toUpperCase();
+            if (/^[A-Z]{2}$/.test(code) && code !== 'XX' && code !== 'ZZ') {
+                return code;
+            }
+        }
     }
 
-    const tz = (body?.timezone || '') as string;
-    if (tz.includes('Calcutta') || tz.includes('Kolkata')) return 'IN';
-    if (tz.includes('New_York') || tz.includes('Chicago') || tz.includes('Los_Angeles') || tz.includes('Denver')) return 'US';
-    if (tz.includes('London')) return 'GB';
-    if (tz.includes('Toronto') || tz.includes('Vancouver') || tz.includes('Montreal')) return 'CA';
-    if (tz.includes('Sydney') || tz.includes('Melbourne') || tz.includes('Brisbane')) return 'AU';
-    if (tz.includes('Dubai')) return 'AE';
-    if (tz.includes('Singapore')) return 'SG';
-    if (tz.includes('Berlin') || tz.includes('Frankfurt')) return 'DE';
-    if (tz.includes('Tokyo')) return 'JP';
-    if (tz.includes('Moscow')) return 'RU';
-    if (tz.includes('Paris')) return 'FR';
-    if (tz.includes('Kuala_Lumpur')) return 'MY';
-    if (tz.includes('Auckland')) return 'NZ';
+    const tz = String(body?.timezone || '');
+    for (const rule of TIMEZONE_COUNTRY_RULES) {
+        if (rule.pattern.test(tz)) return rule.code;
+    }
 
-    const lang = (body?.language || req.headers['accept-language'] || '') as string;
-    if (lang.includes('en-IN') || lang.includes('hi') || lang.includes('te') || lang.includes('ta')) return 'IN';
-    if (lang.includes('en-GB')) return 'GB';
-    if (lang.includes('en-CA')) return 'CA';
-    if (lang.includes('en-AU')) return 'AU';
-    if (lang.includes('en-US')) return 'US';
+    const lang = String(body?.language || req.headers['accept-language'] || '');
+    for (const rule of LOCALE_COUNTRY_RULES) {
+        if (rule.pattern.test(lang)) return rule.code;
+    }
 
     return 'GLOBAL';
 }

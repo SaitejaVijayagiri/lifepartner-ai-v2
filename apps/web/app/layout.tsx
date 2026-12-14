@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import Script from "next/script";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import ClientProviders from '@/components/ClientProviders';
 import NetworkStatus from '@/components/NetworkStatus';
@@ -176,7 +178,6 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="LifePartner AI" />
-        <meta name="google-site-verification" content="h1YtVVKUNBUWiRdCy1nBnFSafvk76SNYhcwvwyxPtTE" />
         
         {/* Native Android / iOS WebView Optimizer & Pre-hydration Routing */}
         <Script id="native-app-optimizer" strategy="beforeInteractive">{`
@@ -320,6 +321,8 @@ export default function RootLayout({
             <MessageToastBanner />
             <NotificationToastBanner />
             <DateSafetyOverlay />
+            <Analytics />
+            <SpeedInsights />
           </ClientProviders>
         </ThemeProvider>
       </body>

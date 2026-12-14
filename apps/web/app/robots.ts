@@ -2,13 +2,16 @@ import { MetadataRoute } from 'next';
 
 export default function robots(): MetadataRoute.Robots {
     const privateRoutes = [
-        '/admin/',
-        '/dashboard/',
-        '/private/',
-        '/api/auth/',
-        '/chat/',
-        '/onboarding/',
-        '/profile/'
+        '/admin',
+        '/dashboard',
+        '/private',
+        '/api/auth',
+        '/chat',
+        '/onboarding',
+        '/profile',
+        '/auth',
+        '/LifePartner.apk',
+        '/LifePartner.aab'
     ];
 
     return {

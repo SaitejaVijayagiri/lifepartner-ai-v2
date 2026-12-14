@@ -478,7 +478,7 @@ export default function LandingPageClient() {
 
             <h1 className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-heading font-black tracking-tighter text-gray-900 dark:text-gray-100 mb-4 leading-[1.05]">
               {t('heroTitlePrefix')} <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 animate-pulse-slow">
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600">
                 {t('heroTitleGradient')}
               </span>
             </h1>
@@ -1026,9 +1026,9 @@ export default function LandingPageClient() {
                 <NextImage
                   src="/images/orbital.jpg"
                   fill
+                  sizes="(min-width: 1024px) 320px, 1px"
                   className="object-cover transition-transform duration-1000 group-hover:scale-110"
                   alt="Verified Matrimony and Dating Compatibility Profile on LifePartner AI"
-                  priority
                 />
 
                 <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-max">
@@ -1215,6 +1215,7 @@ export default function LandingPageClient() {
                     <div className="relative">
                       <div className="absolute inset-0 bg-white dark:bg-gray-900 rounded-full scale-110 shadow-sm" />
                       <img src="/images/avatars/user-1.jpg" alt="Local Matchmaking Meetup Host in India"
+                        loading="lazy" decoding="async"
                         className="relative w-14 h-14 rounded-full border-2 border-white dark:border-gray-900 object-cover shadow-md bg-gray-100"
                         onError={(e) => { (e.target as HTMLImageElement).src = '/avatar-fallback.svg'; }} />
                     </div>
@@ -1290,6 +1291,7 @@ export default function LandingPageClient() {
                     <div className="relative">
                       <div className="absolute inset-0 bg-white dark:bg-gray-900 rounded-full scale-110 shadow-sm" />
                       <img src="/images/avatars/user-3.jpg" alt="Community Mixer Event Host"
+                        loading="lazy" decoding="async"
                         className="relative w-12 h-12 rounded-full border-2 border-white object-cover shadow-md bg-gray-100"
                         onError={(e) => { (e.target as HTMLImageElement).src = '/avatar-fallback.svg'; }} />
                     </div>

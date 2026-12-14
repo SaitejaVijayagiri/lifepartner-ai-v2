@@ -93,6 +93,7 @@ export default function AdminDashboard() {
     const [inviteEmails, setInviteEmails] = useState('');
 
     const [isMounted, setIsMounted] = useState(false);
+    const [authState, setAuthState] = useState<'checking' | 'authorized' | 'unauthorized'>('checking');
 
     useEffect(() => {
         setIsMounted(true);
@@ -102,14 +103,17 @@ export default function AdminDashboard() {
     const checkAdmin = async () => {
         try {
             const user = await api.profile.getMe();
-            // @ts-ignore
-            if (!user || !user.is_admin) {
-                router.push('/dashboard');
+            // Fail closed unless backend explicitly confirms is_admin === true
+            if (!user || (user as { is_admin?: boolean }).is_admin !== true) {
+                setAuthState('unauthorized');
+                router.replace('/dashboard');
                 return;
             }
+            setAuthState('authorized');
             fetchData();
         } catch (e) {
-            router.push('/login');
+            setAuthState('unauthorized');
+            router.replace('/login');
         }
     };
 
@@ -352,6 +356,20 @@ export default function AdminDashboard() {
     };
 
     const safeTesters = Array.isArray(testers) ? testers : [];
+
+    if (authState !== 'authorized') {
+        return (
+            <div className="p-20 text-center flex flex-col items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mb-4"></div>
+                <p className="text-gray-700 dark:text-gray-200 font-semibold">
+                    {authState === 'unauthorized' ? 'Access Restricted — Admin Only' : 'Verifying Admin Access...'}
+                </p>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                    {authState === 'unauthorized' ? 'Redirecting you away from the admin panel.' : 'Checking administrator privileges.'}
+                </p>
+            </div>
+        );
+    }
 
     if (loading && !stats) return <div className="p-20 text-center flex flex-col items-center justify-center min-h-screen bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mb-4"></div>

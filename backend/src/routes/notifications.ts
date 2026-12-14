@@ -5,6 +5,7 @@ import { NotificationService } from '../services/notification';
 import { OneSignalService } from '../services/OneSignalService';
 import { WebPushService } from '../services/WebPushService';
 import { authenticateToken } from '../middleware/auth';
+import { adminAuth } from '../middleware/adminAuth';
 import { getBlockedUserIdSet } from '../utils/photoUrl';
 
 
@@ -81,14 +82,9 @@ router.post('/register', authenticateToken, async (req: any, res) => {
 });
 
 // 2. Status Check (Admin: Firebase initialization + device token debug)
-router.get('/status', authenticateToken, async (req: any, res) => {
+router.get('/status', authenticateToken, adminAuth, async (req: any, res) => {
     try {
         const userId = req.user.userId;
-        const user = await prisma.users.findUnique({ where: { id: userId }, select: { email: true } });
-        const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "").split(',');
-        if (!user?.email || (!ADMIN_EMAILS.includes(user.email) && user.email !== 'admin@lifepartnerai.in' && user.email !== 'admin@lifepartner.ai')) {
-            return res.status(403).json({ error: "Admin access required" });
-        }
 
         const tokenCount = await prisma.device_tokens.count();
         const myTokens = await prisma.device_tokens.findMany({ where: { user_id: userId } });
@@ -105,18 +101,9 @@ router.get('/status', authenticateToken, async (req: any, res) => {
 });
 
 // 3. Test Push (Admin Only)
-router.post('/test', authenticateToken, async (req: any, res) => {
+router.post('/test', authenticateToken, adminAuth, async (req: any, res) => {
     try {
         const userId = req.user.userId;
-
-        // Admin Check
-        const user = await prisma.users.findUnique({ where: { id: userId }, select: { email: true } });
-        const email = user?.email;
-
-        const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "").split(',');
-        if (!email || (!ADMIN_EMAILS.includes(email) && email !== 'admin@lifepartner.ai')) {
-            return res.status(403).json({ error: "Admin access required" });
-        }
 
         const { title, body, type, templateId } = req.body;
 
@@ -170,8 +157,8 @@ router.post('/test', authenticateToken, async (req: any, res) => {
     }
 });
 
-// 2b. Get all Curiosity Push Templates (Female & Standard)
-router.get('/curiosity-templates', (req, res) => {
+// 2b. Get all Curiosity Push Templates (Admin Only)
+router.get('/curiosity-templates', authenticateToken, adminAuth, (req, res) => {
     try {
         const { FEMALE_CURIOSITY_TEMPLATES } = require('../services/curiosityPush');
         res.json({
@@ -191,15 +178,8 @@ router.get('/curiosity-templates', (req, res) => {
 });
 
 // 2c. Broadcast Push Notification to Multiple Users / Everyone (Admin Only)
-router.post('/broadcast', authenticateToken, async (req: any, res) => {
+router.post('/broadcast', authenticateToken, adminAuth, async (req: any, res) => {
     try {
-        const userId = req.user.userId;
-        const user = await prisma.users.findUnique({ where: { id: userId }, select: { email: true, is_admin: true } });
-        const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "").split(',');
-        if (!user?.is_admin && (!user?.email || (!ADMIN_EMAILS.includes(user.email) && user.email !== 'admin@lifepartnerai.in' && user.email !== 'admin@lifepartner.ai'))) {
-            return res.status(403).json({ error: "Admin access required" });
-        }
-
         const { target = 'all', title, body, templateId, bannerUrl, dryRun = false } = req.body;
 
         const whereClause: any = {
@@ -366,15 +346,8 @@ router.post('/broadcast', authenticateToken, async (req: any, res) => {
 });
 
 // Admin Route: Trigger or Test Weekly Curated Top Matches for Females
-router.post('/trigger-weekly-curated-matches', authenticateToken, async (req: any, res) => {
+router.post('/trigger-weekly-curated-matches', authenticateToken, adminAuth, async (req: any, res) => {
     try {
-        const userId = req.user.userId;
-        const user = await prisma.users.findUnique({ where: { id: userId }, select: { email: true, is_admin: true } });
-        const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "").split(',');
-        if (!user?.is_admin && (!user?.email || (!ADMIN_EMAILS.includes(user.email) && user.email !== 'admin@lifepartnerai.in' && user.email !== 'admin@lifepartner.ai'))) {
-            return res.status(403).json({ error: "Admin access required" });
-        }
-
         const { dryRun = false, forceSend = false, targetEmail } = req.body || {};
         const { runWeeklyCuratedMatchesCampaign } = require('../services/weeklyCuratedMatches');
 
@@ -544,15 +517,8 @@ router.post('/:id/click', async (req: any, res) => {
 });
 
 // 9. Campaign Stats (Admin Only)
-router.get('/campaign-stats', authenticateToken, async (req: any, res) => {
+router.get('/campaign-stats', authenticateToken, adminAuth, async (req: any, res) => {
     try {
-        const userId = req.user.userId;
-        const user = await prisma.users.findUnique({ where: { id: userId }, select: { email: true } });
-        const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "").split(',');
-        if (!user?.email || (!ADMIN_EMAILS.includes(user.email) && user.email !== 'admin@lifepartnerai.in' && user.email !== 'admin@lifepartner.ai')) {
-            return res.status(403).json({ error: "Admin access required" });
-        }
-
         const recentCampaigns = await prisma.notifications.findMany({
             where: { type: 'witty_reengagement' },
             orderBy: { created_at: 'desc' },

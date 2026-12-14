@@ -1,7 +1,20 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  async redirects() {
+    return [
+      {
+        source: '/',
+        destination: 'https://www.lifepartnerai.in/admin',
+        permanent: false,
+      },
+      {
+        source: '/:path+',
+        destination: 'https://www.lifepartnerai.in/admin',
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

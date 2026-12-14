@@ -92,4 +92,34 @@ describe('Notification Routes', () => {
             expect(res.body.unreadCount).toBe(5);
         });
     });
+
+    describe('Admin-only notification routes', () => {
+        it('rejects non-admin users across all admin notification endpoints', async () => {
+            (prisma.users.findUnique as jest.Mock).mockResolvedValue({ is_admin: false });
+
+            const endpoints = [
+                request(app).get('/notifications/status'),
+                request(app).post('/notifications/test').send({}),
+                request(app).get('/notifications/curiosity-templates'),
+                request(app).post('/notifications/broadcast').send({}),
+                request(app).post('/notifications/trigger-weekly-curated-matches').send({}),
+                request(app).get('/notifications/campaign-stats'),
+            ];
+
+            const responses = await Promise.all(endpoints);
+            for (const res of responses) {
+                expect(res.status).toBe(403);
+            }
+        });
+
+        it('allows verified admin users to access admin notification templates', async () => {
+            (prisma.users.findUnique as jest.Mock).mockResolvedValue({ is_admin: true });
+
+            const res = await request(app).get('/notifications/curiosity-templates');
+
+            expect(res.status).toBe(200);
+            expect(res.body.success).toBe(true);
+            expect(Array.isArray(res.body.femaleTemplates)).toBe(true);
+        });
+    });
 });

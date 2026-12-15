@@ -14,6 +14,7 @@ import WomenSafetyBanner from '@/components/WomenSafetyBanner';
 import GlobalOverviewBanner from '@/components/GlobalOverviewBanner';
 import GoogleGenderModal from '@/components/GoogleGenderModal';
 import VerifiedCommunityMarquee from '@/components/VerifiedCommunityMarquee';
+import GooglePlayTesterCard from '@/components/GooglePlayTesterCard';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
@@ -1390,25 +1391,25 @@ export default function LandingPageClient() {
         </div>
       </section>
 
-      {/* --- MOBILE WEB APP & DIRECT ANDROID APK SECTION --- */}
+      {/* --- GOOGLE PLAY EARLY ACCESS, MOBILE WEB APP & ANDROID APK SECTION --- */}
       <section id="download-app" className="hide-in-native-app py-24 relative overflow-hidden bg-gradient-to-b from-slate-50 via-purple-50/40 to-white dark:from-gray-900 dark:via-purple-950/20 dark:to-gray-950 border-t border-gray-100 dark:border-gray-800">
         <div className="max-w-7xl mx-auto px-4 md:px-6 relative z-10">
           <div className="text-center max-w-3xl mx-auto mb-12">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-100 dark:bg-indigo-950/70 border border-indigo-200 dark:border-indigo-800 text-indigo-800 dark:text-indigo-300 text-xs font-black uppercase tracking-wider mb-4 shadow-sm">
-              <Smartphone size={14} className="text-indigo-600 dark:text-indigo-400" />
-              <span>Instant Mobile Web App &amp; Android Release</span>
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-black uppercase tracking-wider mb-4 shadow-sm">
+              <Smartphone size={14} className="text-emerald-600 dark:text-emerald-400" />
+              <span>Google Play Early Access • Mobile Web &amp; Android</span>
             </div>
             <h2 className="text-3xl sm:text-4xl md:text-5xl font-heading font-black text-gray-900 dark:text-white tracking-tight mb-4">
               Take LifePartner AI Anywhere
             </h2>
             <p className="text-base sm:text-lg text-gray-600 dark:text-gray-300 leading-relaxed font-light">
-              Use immediately from Chrome or Safari with Add to Home Screen, or install our signed Android APK with full live feature parity.
+              Join our Google Play Early Access program for automatic Play Store updates, use instantly from Chrome or Safari, or install our signed Android APK.
             </p>
-            <div className="mt-4">
-              <Link href="/download" className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:underline">
-                <span>Want Google Play Early Access? Join closed testing on the Download page →</span>
-              </Link>
-            </div>
+          </div>
+
+          {/* Interactive Google Play Early Access Tester Card */}
+          <div className="max-w-4xl mx-auto mb-12">
+            <GooglePlayTesterCard />
           </div>
 
           <div className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto items-stretch">

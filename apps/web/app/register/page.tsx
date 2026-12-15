@@ -11,6 +11,7 @@ import { api, getApiUrl } from '@/lib/api';
 import { Eye, EyeOff, Sparkles, ArrowLeft, Crown, ShieldCheck, Lock } from 'lucide-react';
 import { Notifications, startGoogleOAuthFlow, cacheSessionBackup } from '@/lib/notifications';
 import { growthTracker } from '@/lib/growthTracker';
+import GoogleGenderModal from '@/components/GoogleGenderModal';
 
 const TESTIMONIALS = [
     { quote: "Women-first safety with blurred-photo privacy and zero telemarketer spam.", author: "Women-First Matrimony Protection" },
@@ -82,6 +83,7 @@ function RegisterForm() {
     const [otp, setOtp] = useState('');
     const [resendCooldown, setResendCooldown] = useState(0);
     const [resendLoading, setResendLoading] = useState(false);
+    const [showGoogleGenderModal, setShowGoogleGenderModal] = useState(false);
 
     // Restore pending OTP state — but NOT if coming from a fresh "Create Account" CTA (?new=true)
     useEffect(() => {
@@ -203,6 +205,7 @@ function RegisterForm() {
                     };
                     localStorage.setItem('user', JSON.stringify(registeredUser));
                     cacheSessionBackup({ token: res.token, userId: res.userId, user: registeredUser });
+                    growthTracker.trackRegistrationCompleted(form.gender, 'email_password');
                     toast.success(form.gender === 'Female'
                         ? 'Welcome Queen! 👑 Your Free VIP & Women-First Safety tools are active!'
                         : 'Account created! Let’s complete your profile 🎉'
@@ -254,6 +257,7 @@ function RegisterForm() {
                 };
                 localStorage.setItem('user', JSON.stringify(verifiedUser));
                 cacheSessionBackup({ token: res.token, userId: res.userId, user: verifiedUser });
+                growthTracker.trackRegistrationCompleted(savedGender, 'email_otp');
 
                 // Background sync to ensure profile has gender and age persisted
                 try {
@@ -548,7 +552,7 @@ function RegisterForm() {
                             {form.gender === 'Female' && (
                                 <div className="p-2.5 rounded-xl bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-900/40 text-[11px] text-pink-800 dark:text-pink-200 flex items-center gap-2 animate-in fade-in duration-200 mt-1.5">
                                     <Crown size={15} className="text-amber-500 fill-amber-500 shrink-0" />
-                                    <span><strong>Queen VIP Safety Active:</strong> Free unlimited direct chat (after photo &amp; selfie check), blurred-photo lock, and masked phone number.</span>
+                                    <span><strong>Queen VIP Safety Active:</strong> 100% Free Lifetime VIP, blurred-photo lock until accepted, masked phone &amp; optional blue selfie badge.</span>
                                 </div>
                             )}
                         </div>
@@ -665,33 +669,68 @@ function RegisterForm() {
                         <button
                             type="button"
                             onClick={() => {
-                                growthTracker.trackRegistrationStarted(form.gender || undefined);
-                                const selectedGender = form.gender || '';
-                                const selectedAge = form.age || localStorage.getItem('pendingUserAge') || '';
-                                if (selectedGender) {
-                                    localStorage.setItem('pendingUserGender', selectedGender);
+                                if (form.gender === 'Female' || form.gender === 'Male') {
+                                    const chosen = form.gender;
+                                    growthTracker.trackRegistrationStarted(chosen);
+                                    const selectedAge = form.age || localStorage.getItem('pendingUserAge') || '';
+                                    localStorage.setItem('pendingUserGender', chosen);
+                                    if (chosen === 'Female') {
+                                        localStorage.setItem('pendingPhotoPrivacy', 'blurred_until_accept');
+                                    } else {
+                                        localStorage.removeItem('pendingPhotoPrivacy');
+                                    }
+                                    if (selectedAge) {
+                                        localStorage.setItem('pendingUserAge', selectedAge);
+                                    }
+                                    const selectedCountry = localStorage.getItem('pendingUserCountry') || '';
+                                    startGoogleOAuthFlow({
+                                        gender: chosen,
+                                        looking_for: form.looking_for || (chosen === 'Female' ? 'Male' : 'Female'),
+                                        age: selectedAge,
+                                        intent: intentParam,
+                                        country: selectedCountry,
+                                        referralCode: form.referralCode
+                                    });
                                 } else {
-                                    localStorage.removeItem('pendingUserGender');
+                                    setShowGoogleGenderModal(true);
                                 }
-                                if (selectedAge) {
-                                    localStorage.setItem('pendingUserAge', selectedAge);
-                                }
-                                const selectedCountry = localStorage.getItem('pendingUserCountry') || '';
-                                startGoogleOAuthFlow({
-                                    ...(selectedGender ? { gender: selectedGender } : {}),
-                                    ...(form.looking_for || selectedGender ? { looking_for: form.looking_for || (selectedGender === 'Female' ? 'Male' : 'Female') } : {}),
-                                    age: selectedAge,
-                                    intent: intentParam,
-                                    country: selectedCountry,
-                                    referralCode: form.referralCode
-                                });
                             }}
                             className="w-full flex items-center justify-center h-12 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800 transition-all group shadow-sm hover:shadow-md hover:border-gray-300 dark:hover:border-gray-600"
                         >
                             <img src="/icons/google.svg" className="w-5 h-5 mr-3 group-hover:scale-110 transition-transform" alt="Google" />
-                            <span className="text-sm font-bold text-gray-700 dark:text-gray-200 group-hover:text-gray-900 dark:group-hover:text-white">Continue with Google</span>
+                            <span className="text-sm font-bold text-gray-700 dark:text-gray-200 group-hover:text-gray-900 dark:group-hover:text-white">
+                                {form.gender === 'Female' ? 'Continue with Google (Claim Free Queen VIP)' : 'Continue with Google'}
+                            </span>
                         </button>
                     </div>
+
+                    <GoogleGenderModal
+                        open={showGoogleGenderModal}
+                        onClose={() => setShowGoogleGenderModal(false)}
+                        onSelectGender={(chosen) => {
+                            setShowGoogleGenderModal(false);
+                            const lookingFor = chosen === 'Female' ? 'Male' : 'Female';
+                            setForm(prev => ({ ...prev, gender: chosen, looking_for: lookingFor }));
+                            growthTracker.trackRegistrationStarted(chosen);
+                            localStorage.setItem('pendingUserGender', chosen);
+                            if (chosen === 'Female') {
+                                localStorage.setItem('pendingPhotoPrivacy', 'blurred_until_accept');
+                            } else {
+                                localStorage.removeItem('pendingPhotoPrivacy');
+                            }
+                            const selectedAge = form.age || localStorage.getItem('pendingUserAge') || '';
+                            if (selectedAge) localStorage.setItem('pendingUserAge', selectedAge);
+                            const selectedCountry = localStorage.getItem('pendingUserCountry') || '';
+                            startGoogleOAuthFlow({
+                                gender: chosen,
+                                looking_for: lookingFor,
+                                age: selectedAge,
+                                intent: intentParam,
+                                country: selectedCountry,
+                                referralCode: form.referralCode
+                            });
+                        }}
+                    />
 
                     <p className="text-center text-sm text-gray-500 dark:text-gray-400 pt-2">
                         Already have an account? <Link href="/login" className="text-indigo-600 dark:text-indigo-400 font-bold hover:text-indigo-800 transition-colors hover:underline decoration-indigo-200 underline-offset-4">Log in</Link>

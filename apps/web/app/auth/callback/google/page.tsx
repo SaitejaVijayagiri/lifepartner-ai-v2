@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import axios from 'axios';
 import { Notifications, isNativePlatform, getNativeBridge, cacheSessionBackup } from '@/lib/notifications';
+import { growthTracker } from '@/lib/growthTracker';
 
 function persistAuthenticatedSession(data: { token: string; userId?: string; user?: any; isNewUser?: boolean }) {
     try {
@@ -163,6 +164,9 @@ function GoogleCallbackContent() {
                     }
 
                     persistAuthenticatedSession(res.data);
+                    if (res.data.isNewUser) {
+                        growthTracker.trackRegistrationCompleted(res.data.user?.gender || pendingGender, 'google_oauth');
+                    }
                     if (res.data.requiresOnboarding || res.data.isNewUser) {
                         try {
                             localStorage.removeItem('onboarding_completed');

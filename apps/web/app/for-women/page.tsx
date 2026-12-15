@@ -2,6 +2,7 @@ import { Metadata } from 'next';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import ForWomenSignupCard from '@/components/ForWomenSignupCard';
 import { ShieldCheck, Heart, Sparkles, MessageCircle, Music, Camera, CheckCircle2, ArrowRight, Star, Lock, Users, Globe2, Crown, EyeOff, UserCheck, Flame } from 'lucide-react';
 
 export const metadata: Metadata = {
@@ -140,25 +141,20 @@ export default function ForWomenPage() {
             LifePartner AI is designed to give women complete privacy, respect, and control while meeting serious, values-aligned partners.
           </p>
 
-          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link
-              href="/register?new=true&gender=Female"
-              className="w-full sm:w-auto px-10 py-4 rounded-full bg-gradient-to-r from-pink-600 via-rose-500 to-purple-600 text-white font-extrabold text-base shadow-xl shadow-pink-500/25 hover:shadow-pink-500/40 hover:scale-105 transition-all flex items-center justify-center gap-2"
-            >
-              <span>Join Free as Female (VIP 👑)</span>
-              <ArrowRight size={18} />
-            </Link>
+          <ForWomenSignupCard />
+
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-xs">
             <Link
               href="/safety"
-              className="w-full sm:w-auto px-8 py-4 rounded-full bg-pink-50 dark:bg-pink-950/40 border border-pink-300 dark:border-pink-800 text-pink-700 dark:text-pink-300 font-bold hover:bg-pink-100 dark:hover:bg-pink-900/40 transition-all text-center flex items-center justify-center gap-2"
+              className="px-5 py-2.5 rounded-full bg-pink-50 dark:bg-pink-950/40 border border-pink-300 dark:border-pink-800 text-pink-700 dark:text-pink-300 font-bold hover:bg-pink-100 dark:hover:bg-pink-900/40 transition-all"
             >
-              <span>🛡️ Explore Women&apos;s Safety Kit</span>
+              🛡️ Explore Women&apos;s Safety Kit
             </Link>
             <Link
-              href="/login"
-              className="w-full sm:w-auto px-8 py-4 rounded-full bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-gray-800 transition-all text-center"
+              href="/register?new=true&gender=Female"
+              className="px-5 py-2.5 rounded-full bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-gray-800 transition-all"
             >
-              Log In
+              Full Registration Page →
             </Link>
           </div>
 
@@ -214,7 +210,7 @@ export default function ForWomenPage() {
               </div>
               <h3 className="text-xl font-bold mb-3">1. Automatic Queen VIP Status</h3>
               <p className="text-slate-600 dark:text-slate-400 text-sm leading-relaxed">
-                When you sign up as Female, your account is instantly upgraded to Queen VIP with 100 welcome bonus coins, complimentary Blurred-Photo Privacy Lock, unlimited direct chat (after a quick photo &amp; selfie check), and HD video calls without forced subscriptions.
+                When you sign up as Female, your account is instantly upgraded to Queen VIP with 100 welcome bonus coins, complimentary Blurred-Photo Privacy Lock, unlimited direct chat (with optional AI selfie trust badge), and HD video calls without forced subscriptions.
               </p>
             </div>
 
@@ -360,7 +356,7 @@ export default function ForWomenPage() {
             <div className="p-6 rounded-2xl bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800">
               <h3 className="font-bold text-base mb-2">Q. Is LifePartner AI truly free for women?</h3>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Yes. Every female account automatically receives Queen VIP status with 100 welcome bonus coins, Blurred-Photo Privacy Lock, unlimited direct messages (after a quick profile photo &amp; selfie check), disappearing snaps, and HD video calls with zero forced subscriptions.
+                Yes. Every female account automatically receives Queen VIP status with 100 welcome bonus coins, Blurred-Photo Privacy Lock, unlimited direct messages, disappearing snaps, and HD video calls with optional AI selfie badge verification and zero forced subscriptions.
               </p>
             </div>
 

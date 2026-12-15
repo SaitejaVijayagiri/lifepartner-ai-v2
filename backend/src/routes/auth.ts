@@ -23,6 +23,10 @@ function generateSecureOtp(): string {
     return crypto.randomInt(100000, 1000000).toString();
 }
 
+function sanitizeUtmField(value: unknown): string | undefined {
+    return typeof value === 'string' && value.trim() ? value.trim().slice(0, 80) : undefined;
+}
+
 function getOtpLockRemainingSec(key: string): number {
     const entry = otpFailureMap.get(key);
     if (!entry) return 0;
@@ -310,6 +314,8 @@ router.post('/register', async (req, res) => {
             const signupCountry = (location_name && String(location_name).trim() && String(location_name).trim().toLowerCase() !== 'worldwide')
                 ? String(location_name).trim()
                 : undefined;
+            const cleanUtmSource = sanitizeUtmField(req.body?.utm_source);
+            const cleanUtmMedium = sanitizeUtmField(req.body?.utm_medium);
             await tx.profiles.create({
                 data: {
                     user_id: user.id,
@@ -317,6 +323,8 @@ router.post('/register', async (req, res) => {
                         ...(cleanGender ? { gender: cleanGender } : {}),
                         ...(validAge ? { age: validAge } : {}),
                         ...(signupCountry ? { location: { country: signupCountry } } : {}),
+                        ...(cleanUtmSource ? { utm_source: cleanUtmSource } : {}),
+                        ...(cleanUtmMedium ? { utm_medium: cleanUtmMedium } : {}),
                         intent: cleanIntent,
                         last_seen_at: new Date().toISOString(),
                         last_active_at: new Date().toISOString(),
@@ -842,7 +850,11 @@ const FEMALE_FIRST_NAMES = new Set([
     'harika', 'niharika', 'keerthana', 'amrita', 'amulya', 'chetna', 'archna', 'bhavi', 'suhani', 'ria', 'krithi',
     'monalisha', 'sheriya', 'ankita', 'tanu', 'tanishka', 'lucy', 'sofia', 'sadaf', 'swetha', 'parul', 'ramya',
     'soumya', 'shagun', 'aastha', 'sobika', 'rajnandini', 'saba', 'fatima', 'aisha', 'zoya', 'sarah', 'sara',
-    'chahat', 'prachi', 'kanika', 'shikha', 'garima', 'mansi', 'tannu', 'saloni', 'ishita', 'muskan', 'varsha'
+    'chahat', 'prachi', 'kanika', 'shikha', 'garima', 'mansi', 'tannu', 'saloni', 'ishita', 'muskan', 'varsha',
+    'sanvi', 'saanvi', 'kiara', 'nisha', 'sana', 'bhavya', 'lasya', 'nitya', 'harshita', 'pragya',
+    'arpita', 'ritika', 'kajal', 'muskaan', 'roshni', 'vaishnavi', 'sravani', 'sowmya', 'navya', 'pravallika',
+    'supriya', 'meghana', 'keerthi', 'sirisha', 'lavanya', 'tejaswini', 'deepthi', 'saritha', 'padma', 'madhavi',
+    'rohini', 'anusha', 'mounika', 'sindhu', 'harini', 'nivedita', 'aparna', 'shilpa', 'devika'
 ]);
 
 function isClearlyFemaleName(name?: string | null): boolean {
@@ -1058,6 +1070,8 @@ router.post('/google', async (req, res) => {
                     }
                 });
                 // Init Profile with onboarding_completed: false so user is prompted to upload photos and complete onboarding
+                const cleanGoogleUtmSource = sanitizeUtmField(rawUtmSource);
+                const cleanGoogleUtmMedium = sanitizeUtmField(rawUtmMedium);
                 await tx.profiles.create({
                     data: {
                         user_id: newUser.id,
@@ -1067,6 +1081,8 @@ router.post('/google', async (req, res) => {
                             ...(resolvedGender ? { gender: resolvedGender } : {}),
                             ...(validGoogleAge ? { age: validGoogleAge } : {}),
                             ...(cleanGoogleCountry ? { location: { country: cleanGoogleCountry } } : {}),
+                            ...(cleanGoogleUtmSource ? { utm_source: cleanGoogleUtmSource } : {}),
+                            ...(cleanGoogleUtmMedium ? { utm_medium: cleanGoogleUtmMedium } : {}),
                             intent: cleanGoogleIntent,
                             last_seen_at: new Date().toISOString(),
                             onboarding_completed: false

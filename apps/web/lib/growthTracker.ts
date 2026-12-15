@@ -124,6 +124,16 @@ export async function trackEvent(
     }
 }
 
+function emitGtagEvent(eventName: string, params: Record<string, any> = {}): void {
+    if (typeof window === 'undefined') return;
+    try {
+        const gtag = (window as any).gtag;
+        if (typeof gtag === 'function') {
+            gtag('event', eventName, params);
+        }
+    } catch (_) {}
+}
+
 export const growthTracker = {
     trackLandingVisit: (path?: string) => {
         const currentPath = path || (typeof window !== 'undefined' ? window.location.pathname : '/');
@@ -131,7 +141,21 @@ export const growthTracker = {
     },
 
     trackRegistrationStarted: (gender?: string) => {
-        trackEvent('registration_started', { gender }, 'reg_started_once');
+        // Ignore unselected clicks/bots so funnel metrics reflect real Woman vs Man intent
+        if (gender !== 'Female' && gender !== 'Male') return;
+        emitGtagEvent('registration_started', { gender });
+        trackEvent('registration_started', { gender }, `reg_started_${gender}`);
+    },
+
+    trackRegistrationCompleted: (gender?: string, method: string = 'email_password') => {
+        const normalizedGender = gender === 'Female' || gender === 'Male' ? gender : undefined;
+        emitGtagEvent('sign_up', {
+            method,
+            ...(normalizedGender ? { gender: normalizedGender } : {})
+        });
+        if (normalizedGender === 'Female') {
+            emitGtagEvent('female_sign_up', { method });
+        }
     },
 
     trackProfileViewed: (profileId: string) => {

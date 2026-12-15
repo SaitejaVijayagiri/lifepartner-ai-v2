@@ -12,7 +12,8 @@ import WhatsAppFloat from '@/components/WhatsAppFloat';
 import FloatingMobileSignupBar from '@/components/FloatingMobileSignupBar';
 import WomenSafetyBanner from '@/components/WomenSafetyBanner';
 import GlobalOverviewBanner from '@/components/GlobalOverviewBanner';
-import GooglePlayTesterCard from '@/components/GooglePlayTesterCard';
+import GoogleGenderModal from '@/components/GoogleGenderModal';
+import VerifiedCommunityMarquee from '@/components/VerifiedCommunityMarquee';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
@@ -58,11 +59,12 @@ export default function LandingPageClient() {
     password: '',
     age: '',
     gender: '',
-    looking_for: 'Female',
+    looking_for: '',
     intent: 'matrimony'
   });
   const [showPassword, setShowPassword] = useState(false);
   const [signupLoading, setSignupLoading] = useState(false);
+  const [showGoogleGenderModal, setShowGoogleGenderModal] = useState(false);
   const [genderError, setGenderError] = useState(false);
   const [signupOtpStep, setSignupOtpStep] = useState(false);
   const [signupOtp, setSignupOtp] = useState('');
@@ -113,20 +115,16 @@ export default function LandingPageClient() {
     } catch (_) {}
   }, []);
 
-  const handleGoogleSignIn = () => {
+  const launchGoogleOAuthWithGender = (chosenGender: 'Female' | 'Male') => {
     setGenderError(false);
+    const lookingFor = chosenGender === 'Female' ? 'Male' : 'Female';
+    setSignupForm((prev) => ({ ...prev, gender: chosenGender, looking_for: lookingFor }));
+    growthTracker.trackRegistrationStarted(chosenGender);
 
-    // Save selected gender, photo privacy preference, age, and detected country if provided
-    // (If gender wasn't picked yet, Step 1 of Onboarding will ask cleanly without pre-selecting Male)
-    if (signupForm.gender) {
-      localStorage.setItem('pendingUserGender', signupForm.gender);
-      if (signupForm.gender === 'Female') {
-        localStorage.setItem('pendingPhotoPrivacy', preferBlurredPhotos ? 'blurred_until_accept' : 'public');
-      } else {
-        localStorage.removeItem('pendingPhotoPrivacy');
-      }
+    localStorage.setItem('pendingUserGender', chosenGender);
+    if (chosenGender === 'Female') {
+      localStorage.setItem('pendingPhotoPrivacy', preferBlurredPhotos ? 'blurred_until_accept' : 'public');
     } else {
-      localStorage.removeItem('pendingUserGender');
       localStorage.removeItem('pendingPhotoPrivacy');
     }
     if (signupForm.age) {
@@ -143,13 +141,22 @@ export default function LandingPageClient() {
     } catch (_) {}
 
     startGoogleOAuthFlow({
-      ...(signupForm.gender ? { gender: signupForm.gender } : {}),
-      ...(signupForm.looking_for || signupForm.gender ? { looking_for: signupForm.looking_for || (signupForm.gender === 'Female' ? 'Male' : 'Female') } : {}),
+      gender: chosenGender,
+      looking_for: lookingFor,
       age: signupForm.age || '',
       country: visitorGeo.country && visitorGeo.country !== 'Worldwide' ? visitorGeo.country : '',
       intent: signupForm.intent || 'matrimony',
       ...(resolvedReferral ? { referralCode: resolvedReferral } : {})
     });
+  };
+
+  const handleGoogleSignIn = () => {
+    setGenderError(false);
+    if (signupForm.gender === 'Female' || signupForm.gender === 'Male') {
+      launchGoogleOAuthWithGender(signupForm.gender);
+      return;
+    }
+    setShowGoogleGenderModal(true);
   };
 
   useEffect(() => {
@@ -234,6 +241,7 @@ export default function LandingPageClient() {
         localStorage.removeItem('lifepartner_onboarding_data');
         localStorage.removeItem('lifepartner_onboarding_step');
         localStorage.removeItem('onboarding_completed');
+        growthTracker.trackRegistrationCompleted(signupForm.gender, 'email_password');
         toast.success(signupForm.gender === 'Female'
           ? "Welcome Queen! 👑 Your Free VIP & Women-First Safety tools are active!"
           : "Account created successfully! Welcome 🎉"
@@ -276,6 +284,7 @@ export default function LandingPageClient() {
         localStorage.removeItem('lifepartner_onboarding_data');
         localStorage.removeItem('lifepartner_onboarding_step');
         localStorage.removeItem('onboarding_completed');
+        growthTracker.trackRegistrationCompleted(signupForm.gender, 'email_otp');
         toast.success("Email verified! Welcome to LifePartner AI 🎉");
         authLogin({
           id: res.userId,
@@ -704,7 +713,7 @@ export default function LandingPageClient() {
                           <div className="flex items-start gap-2">
                             <Crown size={15} className="text-amber-500 fill-amber-500 shrink-0 mt-0.5" />
                             <span>
-                              <strong>Queen VIP Safety Active:</strong> Real-Photo Shield (photo-less men cannot message you first) • Instant AI Selfie Check • Zero Phone Leaks.
+                              <strong>Queen VIP Safety Active:</strong> Real-Photo Shield (photo-less men cannot message you first) • Zero Phone Leaks • Optional Blue Selfie Badge.
                             </span>
                           </div>
                           {featuredMenPreview.length > 0 && (
@@ -908,7 +917,12 @@ export default function LandingPageClient() {
                       <label className="text-[11px] font-bold text-gray-500 block mb-1">{t('iAmA')}</label>
                       <select
                         value={quickGender}
-                        onChange={(e) => setQuickGender(e.target.value)}
+                        onChange={(e) => {
+                          const g = e.target.value;
+                          setQuickGender(g);
+                          if (g === 'Female') setQuickLookingFor('Male');
+                          else if (g === 'Male') setQuickLookingFor('Female');
+                        }}
                         className="w-full h-11 px-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-xs font-bold text-gray-800 dark:text-gray-200 focus:outline-none focus:border-indigo-500"
                       >
                         <option value="">Select</option>
@@ -1061,6 +1075,9 @@ export default function LandingPageClient() {
           </div>
         </div>
       </section>
+
+      {/* --- VERIFIED COMMUNITY PROFILE SHOWCASE --- */}
+      <VerifiedCommunityMarquee />
 
       {/* --- GLOBAL OVERVIEW & 3-FACT INFOGRAPHIC --- */}
       <GlobalOverviewBanner />
@@ -1373,25 +1390,25 @@ export default function LandingPageClient() {
         </div>
       </section>
 
-      {/* --- GOOGLE PLAY EARLY ACCESS, MOBILE WEB APP & ANDROID APK SECTION --- */}
+      {/* --- MOBILE WEB APP & DIRECT ANDROID APK SECTION --- */}
       <section id="download-app" className="hide-in-native-app py-24 relative overflow-hidden bg-gradient-to-b from-slate-50 via-purple-50/40 to-white dark:from-gray-900 dark:via-purple-950/20 dark:to-gray-950 border-t border-gray-100 dark:border-gray-800">
         <div className="max-w-7xl mx-auto px-4 md:px-6 relative z-10">
           <div className="text-center max-w-3xl mx-auto mb-12">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-black uppercase tracking-wider mb-4 shadow-sm">
-              <Smartphone size={14} className="text-emerald-600 dark:text-emerald-400" />
-              <span>Google Play Early Access • Mobile Web &amp; Android</span>
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-100 dark:bg-indigo-950/70 border border-indigo-200 dark:border-indigo-800 text-indigo-800 dark:text-indigo-300 text-xs font-black uppercase tracking-wider mb-4 shadow-sm">
+              <Smartphone size={14} className="text-indigo-600 dark:text-indigo-400" />
+              <span>Instant Mobile Web App &amp; Android Release</span>
             </div>
             <h2 className="text-3xl sm:text-4xl md:text-5xl font-heading font-black text-gray-900 dark:text-white tracking-tight mb-4">
               Take LifePartner AI Anywhere
             </h2>
             <p className="text-base sm:text-lg text-gray-600 dark:text-gray-300 leading-relaxed font-light">
-              Join our Google Play Early Access closed beta for automatic Play Store updates, use instantly from Chrome or Safari, or install our signed Android APK.
+              Use immediately from Chrome or Safari with Add to Home Screen, or install our signed Android APK with full live feature parity.
             </p>
-          </div>
-
-          {/* Interactive Google Play Closed Beta Tester Card */}
-          <div className="max-w-4xl mx-auto mb-12">
-            <GooglePlayTesterCard />
+            <div className="mt-4">
+              <Link href="/download" className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:underline">
+                <span>Want Google Play Early Access? Join closed testing on the Download page →</span>
+              </Link>
+            </div>
           </div>
 
           <div className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto items-stretch">
@@ -1636,6 +1653,14 @@ export default function LandingPageClient() {
         </div>
       </section>
 
+      <GoogleGenderModal
+        open={showGoogleGenderModal}
+        onClose={() => setShowGoogleGenderModal(false)}
+        onSelectGender={(chosen) => {
+          setShowGoogleGenderModal(false);
+          launchGoogleOAuthWithGender(chosen);
+        }}
+      />
       <FloatingMobileSignupBar onSignupClick={() => {
         const el = document.getElementById('hero-signup-widget');
         if (el) el.scrollIntoView({ behavior: 'smooth' });

@@ -358,5 +358,40 @@ describe('Auth Routes (Integration)', () => {
             expect(lockedRes.status).toBe(429);
             expect(lockedRes.body.error).toContain('Too many invalid OTP attempts');
         });
+
+        it('persists UTM attribution into profiles metadata on signup', async () => {
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue(null);
+            (prisma.users.create as jest.Mock).mockResolvedValue({
+                id: 'user-utm-1',
+                full_name: 'Saanvi Reddy',
+                gender: 'Female',
+                age: 25,
+                is_premium: true,
+                coins: 100
+            });
+
+            const res = await request(app)
+                .post('/auth/register')
+                .send({
+                    email: 'saanvi@example.com',
+                    password: 'password123',
+                    full_name: 'Saanvi Reddy',
+                    age: 25,
+                    gender: 'Female',
+                    utm_source: 'ig_women',
+                    utm_medium: 'reel'
+                });
+
+            expect(res.status).toBe(200);
+            expect(prisma.profiles.create).toHaveBeenCalledWith(expect.objectContaining({
+                data: expect.objectContaining({
+                    metadata: expect.objectContaining({
+                        utm_source: 'ig_women',
+                        utm_medium: 'reel',
+                        gender: 'Female'
+                    })
+                })
+            }));
+        });
     });
 });

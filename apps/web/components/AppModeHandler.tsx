@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { isNativePlatform, getNativeBridge } from '@/lib/notifications';
 import { restorePersistentAuthSession } from '@/lib/api';
+import { resolveAuthenticatedRedirectPath } from '@/lib/onboardingUtils';
 
 export default function AppModeHandler() {
   const router = useRouter();
@@ -24,19 +25,24 @@ export default function AppModeHandler() {
       document.documentElement.classList.add('native-app-mode');
     }
 
-    // Direct routing for installed App container (also recovers from CacheStorage/Bridge/Cookie if needed):
+    // Direct routing for installed App container (also recovers from Bridge/IndexedDB/CacheStorage/Cookie if needed):
     if (isInstalledApp && (pathname === '/' || pathname === '' || pathname === '/register')) {
+      const resolveDest = () =>
+        resolveAuthenticatedRedirectPath(
+          localStorage.getItem('onboarding_completed'),
+          localStorage.getItem('user')
+        );
       const token = localStorage.getItem('token');
       const userId = localStorage.getItem('userId');
 
-      if (token && userId) {
-        console.log('[AppModeHandler] Installed App launched - Redirecting logged-in user to /dashboard');
-        router.replace('/dashboard');
+      if (token && token !== 'null' && userId) {
+        console.log('[AppModeHandler] Installed App launched - Redirecting logged-in user');
+        router.replace(resolveDest());
       } else {
         restorePersistentAuthSession().then((restored) => {
-          if (restored?.token || restored?.userId) {
-            console.log('[AppModeHandler] Restored persistent session - Redirecting to /dashboard');
-            router.replace('/dashboard');
+          if (restored?.token) {
+            console.log('[AppModeHandler] Restored persistent session - Redirecting');
+            router.replace(resolveDest());
           }
         }).catch(() => {});
       }

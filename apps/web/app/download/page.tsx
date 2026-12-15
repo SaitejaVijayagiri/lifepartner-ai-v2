@@ -8,6 +8,7 @@ import Footer from '@/components/Footer';
 import DownloadAppModal from '@/components/DownloadAppModal';
 import GooglePlayTesterCard from '@/components/GooglePlayTesterCard';
 import { isNativePlatform } from '@/lib/notifications';
+import { buildNativeAppAuthHandoffUrl, restorePersistentAuthSession } from '@/lib/api';
 import { Smartphone, Download, ShieldCheck, Zap, Sparkles, RefreshCw, CheckCircle, BellRing, Heart, Lock, Star, ArrowRight } from 'lucide-react';
 
 export default function DownloadPage() {
@@ -18,9 +19,24 @@ export default function DownloadPage() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isPwaInstalled, setIsPwaInstalled] = useState(false);
   const [isNativeApp, setIsNativeApp] = useState(false);
+  const [appHandoffUrl, setAppHandoffUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    setIsNativeApp(isNativePlatform());
+    const native = isNativePlatform();
+    setIsNativeApp(native);
+    if (native) return;
+    let cancelled = false;
+    const immediate = buildNativeAppAuthHandoffUrl();
+    if (immediate) {
+      setAppHandoffUrl(immediate);
+      return;
+    }
+    restorePersistentAuthSession().then((restored) => {
+      if (!cancelled && restored?.token) {
+        setAppHandoffUrl(buildNativeAppAuthHandoffUrl());
+      }
+    }).catch(() => {});
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -132,6 +148,17 @@ export default function DownloadPage() {
                 </div>
               ) : (
               <div className="flex flex-wrap gap-4">
+                {appHandoffUrl && (
+                  <a
+                    href={appHandoffUrl}
+                    className="px-6 py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black text-sm hover:opacity-95 active:scale-95 transition-all shadow-xl flex items-center gap-2 cursor-pointer"
+                  >
+                    <Sparkles size={18} />
+                    <span>Open Installed App (Stay Signed In)</span>
+                    <ArrowRight size={16} />
+                  </a>
+                )}
+
                 <button
                   onClick={handleDownloadApk}
                   disabled={downloading}

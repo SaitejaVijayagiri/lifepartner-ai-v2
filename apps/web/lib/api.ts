@@ -1,3 +1,5 @@
+import { isProfileOnboardingComplete, resolveAuthenticatedRedirectPath } from './onboardingUtils';
+
 export const getApiUrl = () => {
     const envUrl = process.env.NEXT_PUBLIC_API_URL;
     if (envUrl && !envUrl.includes('onrender.com')) {
@@ -11,170 +13,683 @@ export const getApiUrl = () => {
 
 const API_URL = getApiUrl();
 
+const AUTH_DB_NAME = 'lp-auth-db';
+const AUTH_DB_STORE = 'kv';
+const AUTH_DB_KEY = 'session';
+
+export interface AuthSessionPayload {
+    token?: string | null;
+    userId?: string | null;
+    user?: any;
+    onboardingCompleted?: boolean;
+}
+
 let storyFeedCache: { data: any; timestamp: number } | null = null;
 const profileDetailsCache = new Map<string, { data: any; timestamp: number }>();
 const inFlightGets = new Map<string, Promise<any>>();
-let inFlightSessionRecovery: Promise<string | null> | null = null;
+let inFlightSessionRecovery: Promise<{ token: string | null; explicitlyInvalid: boolean }> | null = null;
+let inFlightSessionRestore: Promise<{ token: string | null; userId: string | null; user?: any } | null> | null = null;
+let syncedSessionTokenInTab: string | null = null;
+let hasCheckedCrossOriginCookieInTab = false;
 
-function readNativeBridgeToken(): string | null {
-    if (typeof window === 'undefined') return null;
-    try {
-        const w = window as any;
-        const bridge = w.AndroidBridge || w.androidBridge;
-        if (bridge && typeof bridge.getAuthToken === 'function') {
-            const t = bridge.getAuthToken();
-            if (t && t !== 'null') return String(t).trim();
-        }
-    } catch (_) {}
-    return null;
+function normalizeAuthValue(raw: unknown): string | null {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === 'null' || trimmed === 'undefined') return null;
+    return trimmed;
 }
 
-export async function clearPersistentAuthStorage(): Promise<void> {
-    if (typeof window === 'undefined') return;
+function createTimeoutController(ms: number): { signal?: AbortSignal; cleanup: () => void } {
+    if (typeof AbortController === 'undefined') {
+        return { cleanup: () => {} };
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+        try { controller.abort(); } catch (_) {}
+    }, ms);
+    return {
+        signal: controller.signal,
+        cleanup: () => clearTimeout(timer),
+    };
+}
+
+function getNativeBridge(): any {
+    if (typeof window === 'undefined') return null;
+    const w = window as any;
+    return w.AndroidBridge || w.androidBridge || null;
+}
+
+function readNativeBridgeSession(): { token: string | null; userId: string | null } {
+    const bridge = getNativeBridge();
+    if (!bridge) return { token: null, userId: null };
+    let token: string | null = null;
+    let userId: string | null = null;
     try {
-        ['token', 'userId', 'user', 'onboarding_completed'].forEach((k) => localStorage.removeItem(k));
-    } catch (_) {}
-    try {
-        if ('caches' in window) {
-            const cache = await caches.open('auth-token');
-            await cache.delete('/token');
-            await cache.delete('/session.json');
+        if (typeof bridge.getAuthToken === 'function') {
+            token = normalizeAuthValue(bridge.getAuthToken());
         }
     } catch (_) {}
     try {
-        const w = window as any;
-        const bridge = w.AndroidBridge || w.androidBridge;
-        if (bridge) {
+        if (typeof bridge.getUserId === 'function') {
+            userId = normalizeAuthValue(bridge.getUserId());
+        }
+    } catch (_) {}
+    return { token, userId };
+}
+
+function readNativeBridgeToken(): string | null {
+    return readNativeBridgeSession().token;
+}
+
+function syncNativeBridgeSession(token: string | null, userId?: string | null): void {
+    const bridge = getNativeBridge();
+    if (!bridge) return;
+    try {
+        if (token) {
+            if (typeof bridge.setAuthToken === 'function') bridge.setAuthToken(token);
+            if (userId && typeof bridge.loginUser === 'function') bridge.loginUser(userId);
+        } else if (userId === null) {
             if (typeof bridge.setAuthToken === 'function') bridge.setAuthToken('');
             if (typeof bridge.logoutUser === 'function') bridge.logoutUser();
         }
     } catch (_) {}
 }
 
-/**
- * Restores a persisted login session across Mobile WebView / PWA / Web if localStorage was evicted,
- * checking AndroidBridge, CacheStorage, and HttpOnly cookie token renewal (/auth/token).
- */
-export async function restorePersistentAuthSession(baseUrl = getApiUrl()): Promise<{ token: string | null; userId: string | null } | null> {
-    if (typeof window === 'undefined') return null;
-    let tok: string | null = null;
-    let uid: string | null = null;
-    let cachedUser: any = null;
-
-    try {
-        tok = localStorage.getItem('token');
-        uid = localStorage.getItem('userId');
-        const userStr = localStorage.getItem('user');
-        if (userStr) {
-            try { cachedUser = JSON.parse(userStr); if (!uid && cachedUser?.id) uid = cachedUser.id; } catch (_) {}
-        }
-    } catch (_) {}
-
-    if (!tok || tok === 'null') tok = readNativeBridgeToken();
-
-    try {
-        if ((!tok || !uid) && 'caches' in window) {
-            const cache = await caches.open('auth-token');
-            const sessRes = await cache.match('/session.json');
-            if (sessRes) {
-                const parsed = await sessRes.json().catch(() => null);
-                if (parsed) {
-                    if (!tok && parsed.token) tok = parsed.token;
-                    if (!uid && parsed.userId) uid = parsed.userId;
-                    if (!cachedUser && parsed.user) cachedUser = parsed.user;
-                }
-            }
-            if (!tok) {
-                const tokRes = await cache.match('/token');
-                if (tokRes) {
-                    const txt = (await tokRes.text()).trim();
-                    if (txt && txt !== 'null') tok = txt;
-                }
-            }
-        }
-    } catch (_) {}
-
-    // Persist any recovered local state back to localStorage before optional cookie refresh
-    try {
-        if (tok && tok !== 'null') localStorage.setItem('token', tok);
-        if (uid) localStorage.setItem('userId', uid);
-        if (cachedUser && !localStorage.getItem('user')) localStorage.setItem('user', JSON.stringify(cachedUser));
-    } catch (_) {}
-
-    if (tok && uid) {
-        return { token: tok, userId: uid };
+function resolveOnboardingCompletedFlag(user?: any, explicitFlag?: boolean): boolean | undefined {
+    if (typeof explicitFlag === 'boolean') return explicitFlag;
+    if (typeof user?.onboarding_completed === 'boolean') return user.onboarding_completed;
+    if (user && (user.gender || user.age || user.city || user.location?.city || user.photoUrl || user.avatar_url)) {
+        const hasPhoto = Boolean(user.photoUrl || user.avatar_url || (Array.isArray(user.photos) && user.photos.length > 0));
+        return isProfileOnboardingComplete(user, hasPhoto);
     }
-
-    // Attempt cookie or backup-token exchange via /auth/token
     try {
-        const res = await fetch(`${baseUrl}/auth/token`, {
-            credentials: 'include',
-            headers: tok ? { Authorization: `Bearer ${tok}` } : {},
-        });
-        if (res.ok) {
-            const data = await res.json().catch(() => null);
-            if (data?.token) {
-                try {
-                    localStorage.setItem('token', data.token);
-                    if (data.userId) localStorage.setItem('userId', data.userId);
-                    if ('caches' in window) {
-                        const cache = await caches.open('auth-token');
-                        await cache.put('/token', new Response(data.token));
-                    }
-                } catch (_) {}
-                return { token: data.token, userId: data.userId || uid || null };
-            }
+        if (typeof window !== 'undefined' && localStorage.getItem('onboarding_completed') === 'true') {
+            return true;
         }
     } catch (_) {}
-
-    return (tok || uid) ? { token: tok, userId: uid } : null;
+    return undefined;
 }
 
-async function attemptSessionTokenRecovery(baseUrl: string): Promise<string | null> {
+async function readIndexedDbSession(): Promise<AuthSessionPayload | null> {
+    if (typeof window === 'undefined' || !('indexedDB' in window)) return null;
+    return new Promise((resolve) => {
+        let settled = false;
+        const finish = (val: AuthSessionPayload | null) => {
+            if (!settled) {
+                settled = true;
+                resolve(val);
+            }
+        };
+        const timer = setTimeout(() => finish(null), 1200);
+        try {
+            const req = window.indexedDB.open(AUTH_DB_NAME, 1);
+            req.onupgradeneeded = () => {
+                try {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains(AUTH_DB_STORE)) {
+                        db.createObjectStore(AUTH_DB_STORE);
+                    }
+                } catch (_) {}
+            };
+            req.onerror = () => {
+                clearTimeout(timer);
+                finish(null);
+            };
+            req.onsuccess = () => {
+                try {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains(AUTH_DB_STORE)) {
+                        db.close();
+                        clearTimeout(timer);
+                        finish(null);
+                        return;
+                    }
+                    const tx = db.transaction(AUTH_DB_STORE, 'readonly');
+                    const store = tx.objectStore(AUTH_DB_STORE);
+                    const getReq = store.get(AUTH_DB_KEY);
+                    getReq.onsuccess = () => {
+                        const res = getReq.result && typeof getReq.result === 'object' ? getReq.result : null;
+                        db.close();
+                        clearTimeout(timer);
+                        finish(res);
+                    };
+                    getReq.onerror = () => {
+                        db.close();
+                        clearTimeout(timer);
+                        finish(null);
+                    };
+                } catch (_) {
+                    clearTimeout(timer);
+                    finish(null);
+                }
+            };
+        } catch (_) {
+            clearTimeout(timer);
+            finish(null);
+        }
+    });
+}
+
+async function writeIndexedDbSession(session: AuthSessionPayload | null): Promise<void> {
+    if (typeof window === 'undefined' || !('indexedDB' in window)) return;
+    return new Promise((resolve) => {
+        let settled = false;
+        const finish = () => {
+            if (!settled) {
+                settled = true;
+                resolve();
+            }
+        };
+        const timer = setTimeout(finish, 1200);
+        try {
+            const req = window.indexedDB.open(AUTH_DB_NAME, 1);
+            req.onupgradeneeded = () => {
+                try {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains(AUTH_DB_STORE)) {
+                        db.createObjectStore(AUTH_DB_STORE);
+                    }
+                } catch (_) {}
+            };
+            req.onerror = () => {
+                clearTimeout(timer);
+                finish();
+            };
+            req.onsuccess = () => {
+                try {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains(AUTH_DB_STORE)) {
+                        db.close();
+                        clearTimeout(timer);
+                        finish();
+                        return;
+                    }
+                    const tx = db.transaction(AUTH_DB_STORE, 'readwrite');
+                    const store = tx.objectStore(AUTH_DB_STORE);
+                    if (session === null) {
+                        store.delete(AUTH_DB_KEY);
+                    } else {
+                        store.put({ ...session, ts: Date.now() }, AUTH_DB_KEY);
+                    }
+                    tx.oncomplete = () => {
+                        db.close();
+                        clearTimeout(timer);
+                        finish();
+                    };
+                    tx.onerror = () => {
+                        db.close();
+                        clearTimeout(timer);
+                        finish();
+                    };
+                    tx.onabort = () => {
+                        db.close();
+                        clearTimeout(timer);
+                        finish();
+                    };
+                } catch (_) {
+                    clearTimeout(timer);
+                    finish();
+                }
+            };
+        } catch (_) {
+            clearTimeout(timer);
+            finish();
+        }
+    });
+}
+
+async function readCacheStorageSession(): Promise<AuthSessionPayload | null> {
+    if (typeof window === 'undefined' || !('caches' in window)) return null;
+    try {
+        const cache = await caches.open('auth-token');
+        let token: string | null = null;
+        let userId: string | null = null;
+        let user: any = null;
+        let onboardingCompleted: boolean | undefined = undefined;
+
+        const sessRes = await cache.match('/session.json');
+        if (sessRes) {
+            const parsed = await sessRes.json().catch(() => null);
+            if (parsed) {
+                token = normalizeAuthValue(parsed.token);
+                userId = normalizeAuthValue(parsed.userId || parsed.user?.id);
+                user = parsed.user || null;
+                if (typeof parsed.onboardingCompleted === 'boolean') {
+                    onboardingCompleted = parsed.onboardingCompleted;
+                }
+            }
+        }
+        if (!token) {
+            const tokRes = await cache.match('/token');
+            if (tokRes) {
+                token = normalizeAuthValue(await tokRes.text());
+            }
+        }
+        return (token || userId || user) ? { token, userId, user, onboardingCompleted } : null;
+    } catch (_) {
+        return null;
+    }
+}
+
+async function writeCacheStorageSession(session: AuthSessionPayload | null): Promise<void> {
+    if (typeof window === 'undefined' || !('caches' in window)) return;
+    try {
+        const cache = await caches.open('auth-token');
+        if (session === null) {
+            await cache.delete('/token');
+            await cache.delete('/session.json');
+            return;
+        }
+        const token = normalizeAuthValue(session.token);
+        if (token) {
+            await cache.put('/token', new Response(token));
+        }
+        await cache.put('/session.json', new Response(JSON.stringify({
+            token: token || null,
+            userId: normalizeAuthValue(session.userId || session.user?.id) || null,
+            user: session.user || null,
+            onboardingCompleted: session.onboardingCompleted,
+            ts: Date.now(),
+        }), { headers: { 'Content-Type': 'application/json' } }));
+    } catch (_) {}
+}
+
+function canUseSameOriginSessionApi(): boolean {
+    return typeof window !== 'undefined' && typeof window.location?.origin === 'string' && window.location.origin.startsWith('http');
+}
+
+async function postServerSessionCookie(token: string): Promise<void> {
+    if (!canUseSameOriginSessionApi()) return;
+    const { signal, cleanup } = createTimeoutController(3500);
+    try {
+        await fetch('/api/auth/session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ token }),
+            signal,
+        });
+    } catch (_) {
+    } finally {
+        cleanup();
+    }
+}
+
+async function fetchServerSessionCookie(): Promise<{ token: string | null; userId: string | null; user?: any; unauthorized?: boolean; transientError?: boolean } | null> {
+    if (!canUseSameOriginSessionApi()) return null;
+    const { signal, cleanup } = createTimeoutController(6000);
+    try {
+        const res = await fetch('/api/auth/session', {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            signal,
+        });
+        if (res.status === 401 || res.status === 403) {
+            return { token: null, userId: null, unauthorized: true };
+        }
+        if (res.status >= 500) {
+            return { token: null, userId: null, transientError: true };
+        }
+        if (!res.ok) return null;
+        const data = await res.json().catch(() => null);
+        const token = normalizeAuthValue(data?.token);
+        if (!token) return null;
+        return {
+            token,
+            userId: normalizeAuthValue(data?.userId || data?.user?.id),
+            user: data?.user || null,
+        };
+    } catch (_) {
+        return { token: null, userId: null, transientError: true };
+    } finally {
+        cleanup();
+    }
+}
+
+async function deleteServerSessionCookie(): Promise<void> {
+    if (!canUseSameOriginSessionApi()) return;
+    const { signal, cleanup } = createTimeoutController(2500);
+    try {
+        await fetch('/api/auth/session', {
+            method: 'DELETE',
+            credentials: 'same-origin',
+            signal,
+        });
+    } catch (_) {
+    } finally {
+        cleanup();
+    }
+}
+
+function hydrateLocalStorageSession(token: string | null, userId: string | null, user?: any, onboardingCompleted?: boolean): void {
+    if (typeof window === 'undefined') return;
+    try {
+        if (token) localStorage.setItem('token', token);
+        if (userId) localStorage.setItem('userId', userId);
+        if (user) {
+            const nextUser = typeof onboardingCompleted === 'boolean'
+                ? { ...user, onboarding_completed: onboardingCompleted }
+                : user;
+            localStorage.setItem('user', JSON.stringify(nextUser));
+        }
+        if (onboardingCompleted === true) {
+            localStorage.setItem('onboarding_completed', 'true');
+        } else if (onboardingCompleted === false) {
+            localStorage.removeItem('onboarding_completed');
+        }
+    } catch (_) {}
+}
+
+/**
+ * Persists an authenticated session across localStorage, AndroidBridge, IndexedDB,
+ * CacheStorage, and the first-party HttpOnly session cookie (/api/auth/session).
+ */
+export async function persistSessionOnDevice(session: AuthSessionPayload): Promise<void> {
+    if (typeof window === 'undefined') return;
+
+    const token = normalizeAuthValue(session.token);
+    const userId = normalizeAuthValue(session.userId || session.user?.id || session.user?.userId);
+    const onboardingCompleted = resolveOnboardingCompletedFlag(session.user, session.onboardingCompleted);
+    const storedUser = session.user
+        ? (typeof onboardingCompleted === 'boolean' ? { ...session.user, onboarding_completed: onboardingCompleted } : session.user)
+        : undefined;
+
+    hasCheckedCrossOriginCookieInTab = false;
+    hydrateLocalStorageSession(token, userId, storedUser, onboardingCompleted);
+    syncNativeBridgeSession(token, userId);
+
+    const backupPayload: AuthSessionPayload = {
+        token: token || null,
+        userId: userId || null,
+        user: storedUser || null,
+        onboardingCompleted,
+    };
+
+    const tasks: Promise<any>[] = [
+        writeIndexedDbSession(backupPayload),
+        writeCacheStorageSession(backupPayload),
+    ];
+    if (token && syncedSessionTokenInTab !== token) {
+        syncedSessionTokenInTab = token;
+        tasks.push(postServerSessionCookie(token));
+    }
+
+    await Promise.allSettled(tasks);
+}
+
+export async function clearPersistentAuthStorage(): Promise<void> {
+    if (typeof window === 'undefined') return;
+    syncedSessionTokenInTab = null;
+    hasCheckedCrossOriginCookieInTab = false;
+
+    try {
+        ['token', 'userId', 'user', 'onboarding_completed'].forEach((k) => localStorage.removeItem(k));
+    } catch (_) {}
+    syncNativeBridgeSession(null, null);
+
+    await Promise.allSettled([
+        writeIndexedDbSession(null),
+        writeCacheStorageSession(null),
+        deleteServerSessionCookie(),
+    ]);
+}
+
+/**
+ * Builds a one-tap `lifepartner://auth-callback?...` deep link for signed-in mobile
+ * browser users so opening the installed Play Store APK signs them in automatically.
+ */
+export function buildNativeAppAuthHandoffUrl(nextPath?: string): string | null {
     if (typeof window === 'undefined') return null;
+    try {
+        const token = normalizeAuthValue(localStorage.getItem('token')) || readNativeBridgeToken();
+        if (!token) return null;
+
+        const userStr = localStorage.getItem('user');
+        let parsedUser: any = null;
+        if (userStr) {
+            try { parsedUser = JSON.parse(userStr); } catch (_) {}
+        }
+
+        const userId = normalizeAuthValue(localStorage.getItem('userId'))
+            || normalizeAuthValue(parsedUser?.id || parsedUser?.userId);
+        const dest = nextPath || resolveAuthenticatedRedirectPath(localStorage.getItem('onboarding_completed'), userStr);
+
+        const params = new URLSearchParams({
+            token,
+            next: dest,
+        });
+        if (userId) params.set('userId', userId);
+        if (parsedUser) {
+            const compactUser = {
+                id: userId || parsedUser.id,
+                name: parsedUser.name || parsedUser.full_name,
+                email: parsedUser.email,
+                gender: parsedUser.gender,
+                age: parsedUser.age,
+                onboarding_completed: parsedUser.onboarding_completed,
+            };
+            params.set('user', JSON.stringify(compactUser));
+        }
+
+        return `lifepartner://auth-callback?${params.toString()}`;
+    } catch (_) {
+        return null;
+    }
+}
+
+/**
+ * Restores a persisted login session across Mobile WebView / PWA / Web if localStorage was evicted,
+ * checking localStorage, AndroidBridge, IndexedDB, CacheStorage, same-origin HttpOnly cookie (/api/auth/session),
+ * and cross-origin cookie renewal (/auth/token). Only returns a session when a valid token is present.
+ */
+export async function restorePersistentAuthSession(baseUrl = getApiUrl()): Promise<{ token: string | null; userId: string | null; user?: any } | null> {
+    if (typeof window === 'undefined') return null;
+    if (inFlightSessionRestore) return inFlightSessionRestore;
+
+    inFlightSessionRestore = (async () => {
+        let tok: string | null = null;
+        let uid: string | null = null;
+        let cachedUser: any = null;
+        let onboardingFlag: boolean | undefined = undefined;
+
+        try {
+            tok = normalizeAuthValue(localStorage.getItem('token'));
+            uid = normalizeAuthValue(localStorage.getItem('userId'));
+            const userStr = localStorage.getItem('user');
+            if (userStr) {
+                try {
+                    cachedUser = JSON.parse(userStr);
+                    if (!uid) uid = normalizeAuthValue(cachedUser?.id || cachedUser?.userId);
+                    if (typeof cachedUser?.onboarding_completed === 'boolean') {
+                        onboardingFlag = cachedUser.onboarding_completed;
+                    }
+                } catch (_) {}
+            }
+            if (localStorage.getItem('onboarding_completed') === 'true') {
+                onboardingFlag = true;
+            }
+        } catch (_) {}
+
+        const hadLocalSession = Boolean(tok && uid);
+
+        if (!tok || !uid) {
+            const bridgeSession = readNativeBridgeSession();
+            if (!tok) tok = bridgeSession.token;
+            if (!uid) uid = bridgeSession.userId;
+        }
+
+        if (!tok || !uid || !cachedUser) {
+            const [idbRes, cacheRes] = await Promise.allSettled([
+                readIndexedDbSession(),
+                readCacheStorageSession(),
+            ]);
+            const idb = idbRes.status === 'fulfilled' ? idbRes.value : null;
+            const cache = cacheRes.status === 'fulfilled' ? cacheRes.value : null;
+
+            for (const src of [idb, cache]) {
+                if (!src) continue;
+                if (!tok) tok = normalizeAuthValue(src.token);
+                if (!uid) uid = normalizeAuthValue(src.userId || src.user?.id);
+                if (!cachedUser && src.user) cachedUser = src.user;
+                if (onboardingFlag === undefined && typeof src.onboardingCompleted === 'boolean') {
+                    onboardingFlag = src.onboardingCompleted;
+                }
+            }
+        }
+
+        const resolvedOnboarding = resolveOnboardingCompletedFlag(cachedUser, onboardingFlag);
+        if (tok || uid) {
+            hydrateLocalStorageSession(tok, uid, cachedUser, resolvedOnboarding);
+            if (tok) syncNativeBridgeSession(tok, uid);
+        }
+
+        if (tok && uid) {
+            if (!hadLocalSession) {
+                await persistSessionOnDevice({
+                    token: tok,
+                    userId: uid,
+                    user: cachedUser,
+                    onboardingCompleted: resolvedOnboarding,
+                });
+            } else if (syncedSessionTokenInTab !== tok) {
+                persistSessionOnDevice({
+                    token: tok,
+                    userId: uid,
+                    user: cachedUser,
+                    onboardingCompleted: resolvedOnboarding,
+                }).catch(() => {});
+            }
+            return { token: tok, userId: uid, user: cachedUser };
+        }
+
+        // Same-origin HttpOnly cookie restore (succeeds inside Android WebView even when third-party cookies are blocked)
+        const serverSession = await fetchServerSessionCookie();
+        if (serverSession?.token) {
+            const mergedUser = serverSession.user || cachedUser || null;
+            const nextUid = serverSession.userId || uid || normalizeAuthValue(mergedUser?.id);
+            const nextOnboarding = resolveOnboardingCompletedFlag(mergedUser, onboardingFlag);
+            await persistSessionOnDevice({
+                token: serverSession.token,
+                userId: nextUid,
+                user: mergedUser,
+                onboardingCompleted: nextOnboarding,
+            });
+            return { token: serverSession.token, userId: nextUid, user: mergedUser };
+        }
+
+        // Cross-origin backend cookie / backup-token exchange via /auth/token
+        if (tok || !hasCheckedCrossOriginCookieInTab) {
+            hasCheckedCrossOriginCookieInTab = true;
+            const { signal, cleanup } = createTimeoutController(6000);
+            try {
+                const res = await fetch(`${baseUrl}/auth/token`, {
+                    credentials: 'include',
+                    headers: tok ? { Authorization: `Bearer ${tok}` } : {},
+                    signal,
+                });
+                if (res.ok) {
+                    const data = await res.json().catch(() => null);
+                    const nextToken = normalizeAuthValue(data?.token) || tok;
+                    if (nextToken) {
+                        const mergedUser = data?.user || cachedUser || null;
+                        const nextUid = normalizeAuthValue(data?.userId || mergedUser?.id) || uid;
+                        const nextOnboarding = resolveOnboardingCompletedFlag(mergedUser, onboardingFlag);
+                        await persistSessionOnDevice({
+                            token: nextToken,
+                            userId: nextUid,
+                            user: mergedUser,
+                            onboardingCompleted: nextOnboarding,
+                        });
+                        return { token: nextToken, userId: nextUid, user: mergedUser };
+                    }
+                }
+            } catch (_) {
+            } finally {
+                cleanup();
+            }
+        }
+
+        // Never return an unauthenticated (tokenless) session; redirect gates require a valid token.
+        return tok ? { token: tok, userId: uid, user: cachedUser } : null;
+    })().finally(() => {
+        inFlightSessionRestore = null;
+    });
+
+    return inFlightSessionRestore;
+}
+
+async function attemptSessionTokenRecovery(baseUrl: string): Promise<{ token: string | null; explicitlyInvalid: boolean }> {
+    if (typeof window === 'undefined') return { token: null, explicitlyInvalid: false };
     if (inFlightSessionRecovery) return inFlightSessionRecovery;
 
     inFlightSessionRecovery = (async () => {
         let candidateToken: string | null = readNativeBridgeToken();
+        let candidateUserId: string | null = readNativeBridgeSession().userId;
+        let candidateUser: any = null;
+        let explicitlyInvalid = false;
+        let hadTransientError = false;
+
         try {
-            if (!candidateToken && 'caches' in window) {
-                const cache = await caches.open('auth-token');
-                const tokRes = await cache.match('/token');
-                if (tokRes) {
-                    const t = (await tokRes.text()).trim();
-                    if (t && t !== 'null') candidateToken = t;
-                }
+            const [idbRes, cacheRes] = await Promise.allSettled([
+                readIndexedDbSession(),
+                readCacheStorageSession(),
+            ]);
+            const idb = idbRes.status === 'fulfilled' ? idbRes.value : null;
+            const cache = cacheRes.status === 'fulfilled' ? cacheRes.value : null;
+            for (const src of [idb, cache]) {
+                if (!src) continue;
+                if (!candidateToken) candidateToken = normalizeAuthValue(src.token);
+                if (!candidateUserId) candidateUserId = normalizeAuthValue(src.userId || src.user?.id);
+                if (!candidateUser && src.user) candidateUser = src.user;
             }
         } catch (_) {}
 
+        const serverSession = await fetchServerSessionCookie();
+        if (serverSession?.token) {
+            await persistSessionOnDevice({
+                token: serverSession.token,
+                userId: serverSession.userId || candidateUserId,
+                user: serverSession.user || candidateUser,
+            });
+            return { token: serverSession.token, explicitlyInvalid: false };
+        }
+        if (serverSession?.unauthorized) explicitlyInvalid = true;
+        if (serverSession?.transientError) hadTransientError = true;
+
+        const { signal, cleanup } = createTimeoutController(6000);
         try {
             const res = await fetch(`${baseUrl}/auth/token`, {
                 credentials: 'include',
                 headers: candidateToken ? { Authorization: `Bearer ${candidateToken}` } : {},
+                signal,
             });
-            if (!res.ok) return null;
-            const data = await res.json().catch(() => null);
-            if (!data?.token) return null;
-
-            try {
-                localStorage.setItem('token', data.token);
-                if (data.userId) localStorage.setItem('userId', data.userId);
-                if ('caches' in window) {
-                    const cache = await caches.open('auth-token');
-                    await cache.put('/token', new Response(data.token));
+            if (res.ok) {
+                const data = await res.json().catch(() => null);
+                const recoveredToken = normalizeAuthValue(data?.token);
+                if (recoveredToken) {
+                    await persistSessionOnDevice({
+                        token: recoveredToken,
+                        userId: normalizeAuthValue(data?.userId || data?.user?.id) || candidateUserId,
+                        user: data?.user || candidateUser,
+                    });
+                    return { token: recoveredToken, explicitlyInvalid: false };
                 }
-                const w = window as any;
-                const bridge = w.AndroidBridge || w.androidBridge;
-                if (bridge) {
-                    if (typeof bridge.setAuthToken === 'function') bridge.setAuthToken(data.token);
-                    if (data.userId && typeof bridge.loginUser === 'function') bridge.loginUser(data.userId);
-                }
-            } catch (_) {}
-
-            return data.token as string;
-        } catch {
-            return null;
+            }
+            if (res.status === 401 || res.status === 403) {
+                return { token: null, explicitlyInvalid: true };
+            }
+            if (res.status >= 500) {
+                return { token: null, explicitlyInvalid: false };
+            }
+        } catch (_) {
+            hadTransientError = true;
+            return { token: null, explicitlyInvalid: false };
+        } finally {
+            cleanup();
         }
+
+        return { token: null, explicitlyInvalid: explicitlyInvalid && !hadTransientError };
     })().finally(() => {
         inFlightSessionRecovery = null;
     });
@@ -183,14 +698,21 @@ async function attemptSessionTokenRecovery(baseUrl: string): Promise<string | nu
 }
 
 export async function fetchAPI(endpoint: string, options: RequestInit = {}, retries = 1): Promise<any> {
-    let token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-    if (!token || token === 'null') {
+    const baseUrl = getApiUrl();
+    let token = typeof window !== 'undefined' ? normalizeAuthValue(localStorage.getItem('token')) : null;
+    if (!token) {
         token = readNativeBridgeToken();
         if (token && typeof window !== 'undefined') {
             try { localStorage.setItem('token', token); } catch (_) {}
         }
     }
-    const baseUrl = getApiUrl();
+    if (!token && typeof window !== 'undefined') {
+        const skipPreRestore = /^\/(auth\/(login|register|google|verify-otp|reset-password|forgot-password|token)|analytics\/|health|interactions\/beta-tester)/.test(endpoint);
+        if (!skipPreRestore) {
+            const restored = await restorePersistentAuthSession(baseUrl).catch(() => null);
+            token = restored?.token || null;
+        }
+    }
     const method = (options.method || 'GET').toUpperCase();
 
     // Deduplicate concurrent identical GET requests (eliminates startup & modal waterfalls)
@@ -257,17 +779,24 @@ async function executeFetchAPI(endpoint: string, options: RequestInit, retries: 
 
     if (res.status === 401) {
         const isAuthEndpoint = /^\/auth\/(login|register|google|verify-otp|reset-password|forgot-password|token)/.test(endpoint);
-        if (!hasRetriedAuth && !isAuthEndpoint && typeof window !== 'undefined') {
-            const recoveredToken = await attemptSessionTokenRecovery(baseUrl);
-            if (recoveredToken) {
-                return executeFetchAPI(endpoint, options, retries, recoveredToken, baseUrl, true);
+        if (isAuthEndpoint) {
+            throw new Error(data?.message || data?.error || 'Authentication failed.');
+        }
+
+        if (!hasRetriedAuth && typeof window !== 'undefined') {
+            const recovery = await attemptSessionTokenRecovery(baseUrl);
+            if (recovery.token) {
+                return executeFetchAPI(endpoint, options, retries, recovery.token, baseUrl, true);
+            }
+            if (!recovery.explicitlyInvalid) {
+                throw new Error('Could not verify your session right now. Please check your connection and try again.');
             }
         }
         if (typeof window !== 'undefined') {
             console.warn("Session expired. Clearing credentials and redirecting to login.");
             await clearPersistentAuthStorage();
             const p = window.location.pathname || '';
-            if (p !== '/login' && p !== '/register' && p !== '/') {
+            if (p !== '/login' && p !== '/register' && p !== '/' && p !== '/native-app') {
                 window.location.href = '/login';
             }
         }

@@ -204,7 +204,12 @@ function RegisterForm() {
                         onboarding_completed: false
                     };
                     localStorage.setItem('user', JSON.stringify(registeredUser));
-                    cacheSessionBackup({ token: res.token, userId: res.userId, user: registeredUser });
+                    await cacheSessionBackup({
+                        token: res.token,
+                        userId: res.userId,
+                        user: registeredUser,
+                        onboardingCompleted: false,
+                    });
                     growthTracker.trackRegistrationCompleted(form.gender, 'email_password');
                     toast.success(form.gender === 'Female'
                         ? 'Welcome Queen! 👑 Your Free VIP & Women-First Safety tools are active!'
@@ -256,7 +261,12 @@ function RegisterForm() {
                     onboarding_completed: false
                 };
                 localStorage.setItem('user', JSON.stringify(verifiedUser));
-                cacheSessionBackup({ token: res.token, userId: res.userId, user: verifiedUser });
+                await cacheSessionBackup({
+                    token: res.token,
+                    userId: res.userId,
+                    user: verifiedUser,
+                    onboardingCompleted: false,
+                });
                 growthTracker.trackRegistrationCompleted(savedGender, 'email_otp');
 
                 // Background sync to ensure profile has gender and age persisted

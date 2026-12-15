@@ -1,7 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Smartphone, CheckCircle, ArrowRight, Sparkles, ExternalLink, ShieldCheck, Mail, AlertCircle, Copy, Check } from 'lucide-react';
+import { buildNativeAppAuthHandoffUrl, restorePersistentAuthSession } from '@/lib/api';
+import { isNativePlatform } from '@/lib/notifications';
 
 interface GooglePlayTesterCardProps {
     variant?: 'full' | 'compact';
@@ -14,6 +16,23 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
     const [status, setStatus] = useState<'idle' | 'success' | 'error'>('idle');
     const [message, setMessage] = useState('');
     const [copiedLink, setCopiedLink] = useState(false);
+    const [appHandoffUrl, setAppHandoffUrl] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || isNativePlatform()) return;
+        let cancelled = false;
+        const immediate = buildNativeAppAuthHandoffUrl();
+        if (immediate) {
+            setAppHandoffUrl(immediate);
+            return;
+        }
+        restorePersistentAuthSession().then((restored) => {
+            if (!cancelled && restored?.token) {
+                setAppHandoffUrl(buildNativeAppAuthHandoffUrl());
+            }
+        }).catch(() => {});
+        return () => { cancelled = true; };
+    }, []);
 
     const playStoreUrl = 'https://play.google.com/store/apps/details?id=com.lifepartner.ai';
     const webTestingUrl = 'https://play.google.com/apps/testing/com.lifepartner.ai';
@@ -242,6 +261,17 @@ export default function GooglePlayTesterCard({ variant = 'full', className = '' 
                 {/* Direct Links Action Row */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-gray-100 dark:border-gray-800">
                     <div className="flex flex-wrap items-center gap-2">
+                        {appHandoffUrl && (
+                            <a
+                                href={appHandoffUrl}
+                                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-white font-black text-xs shadow-md transition-all"
+                            >
+                                <Sparkles size={14} />
+                                <span>Open Installed App (Stay Signed In)</span>
+                                <ArrowRight size={12} />
+                            </a>
+                        )}
+
                         {googleGroupUrl && (
                             <a
                                 href={googleGroupUrl}

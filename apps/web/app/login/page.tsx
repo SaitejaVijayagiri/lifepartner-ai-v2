@@ -37,7 +37,7 @@ export default function LoginPage() {
             return;
         }
         restorePersistentAuthSession().then((restored) => {
-            if (!cancelled && (restored?.token || restored?.userId)) {
+            if (!cancelled && restored?.token) {
                 router.replace(resolveDestination());
             }
         }).catch(() => {});
@@ -61,37 +61,29 @@ export default function LoginPage() {
 
             setLoading(true);
             const res = await api.auth.login({ email: form.email.trim().toLowerCase(), password: form.password.trim() });
-            // Token is now secured via HttpOnly Cookie (for SameSite) and Fallback token (for Third-Party Cookie Blocking).
-            localStorage.setItem('userId', res.userId);
-            if (res.user) {
-                try { localStorage.setItem('user', JSON.stringify(res.user)); } catch (_) {}
-            }
+            const requiresOnboarding = Boolean(res.isNewUser || res.requiresOnboarding);
+            // Token is persisted across localStorage, AndroidBridge, IndexedDB, CacheStorage, and HttpOnly session cookie.
             if (res.token) {
-                cacheSessionBackup({ token: res.token, userId: res.userId, user: res.user });
-            }
-            if (res.token) {
-                localStorage.setItem('token', res.token);
-                if (typeof window !== 'undefined') {
-                    const bridge = (window as any).AndroidBridge || (window as any).androidBridge;
-                    if (bridge) {
-                        if (typeof bridge.setAuthToken === 'function') {
-                            bridge.setAuthToken(res.token);
-                        }
-                        if (typeof bridge.loginUser === 'function') {
-                            bridge.loginUser(res.userId);
-                        }
-                    }
-                    Notifications.init().catch(console.error);
+                await cacheSessionBackup({
+                    token: res.token,
+                    userId: res.userId,
+                    user: res.user,
+                    onboardingCompleted: !requiresOnboarding,
+                });
+                Notifications.init().catch(console.error);
+            } else {
+                localStorage.setItem('userId', res.userId);
+                if (res.user) {
+                    try { localStorage.setItem('user', JSON.stringify(res.user)); } catch (_) {}
                 }
             }
             // Clear old cached matches so user gets fresh recommendations immediately
             localStorage.removeItem('matches_cache_v2');
-            if (res.isNewUser || res.requiresOnboarding) {
+            if (requiresOnboarding) {
+                try { localStorage.removeItem('onboarding_completed'); } catch (_) {}
                 router.replace('/onboarding');
             } else {
-                try {
-                    localStorage.setItem('onboarding_completed', 'true');
-                } catch (_) {}
+                try { localStorage.setItem('onboarding_completed', 'true'); } catch (_) {}
                 router.replace('/dashboard');
             }
         } catch (err: any) {

@@ -1,5 +1,10 @@
 import { Capacitor } from '@capacitor/core';
-import { api } from './api';
+import {
+    api,
+    persistSessionOnDevice,
+    clearPersistentAuthStorage,
+    restorePersistentAuthSession,
+} from './api';
 
 export const isNativePlatform = () => {
     if (typeof window === 'undefined') return false;
@@ -135,70 +140,30 @@ export const cacheAuthTokenForWorker = async (token: string | null) => {
 };
 
 /**
- * Persists a full session backup (token, userId, user summary) in CacheStorage so
- * Android WebView / mobile browsers retain login state even if localStorage is partially evicted.
+ * Persists a full session backup across localStorage, AndroidBridge, IndexedDB,
+ * CacheStorage, and the first-party HttpOnly session cookie.
  */
-export const cacheSessionBackup = async (session: { token?: string | null; userId?: string | null; user?: any } | null) => {
+export const cacheSessionBackup = async (session: { token?: string | null; userId?: string | null; user?: any; onboardingCompleted?: boolean } | null) => {
     if (typeof window === 'undefined') return;
     try {
         if (session === null) {
-            await cacheAuthTokenForWorker(null);
+            await clearPersistentAuthStorage();
             return;
         }
-        if (session.token && session.token !== 'null') {
-            await cacheAuthTokenForWorker(session.token);
-        }
-        if ('caches' in window) {
-            const cache = await caches.open('auth-token');
-            await cache.put('/session.json', new Response(JSON.stringify({
-                token: session.token || null,
-                userId: session.userId || session.user?.id || null,
-                user: session.user || null,
-                ts: Date.now()
-            }), { headers: { 'Content-Type': 'application/json' } }));
-        }
+        await persistSessionOnDevice(session);
     } catch (_) {}
 };
 
 /**
- * Restores a persisted session backup from CacheStorage or native AndroidBridge when localStorage is empty.
+ * Restores a persisted session backup across all device storage layers and HttpOnly cookies.
  */
 export const restoreSessionBackup = async (): Promise<{ token?: string | null; userId?: string | null; user?: any } | null> => {
     if (typeof window === 'undefined') return null;
     try {
-        const bridge = getNativeBridge();
-        let bridgeToken: string | null = null;
-        if (bridge && typeof bridge.getAuthToken === 'function') {
-            try {
-                const t = bridge.getAuthToken();
-                if (t && t !== 'null') bridgeToken = String(t);
-            } catch (_) {}
-        }
-
-        if ('caches' in window) {
-            const cache = await caches.open('auth-token');
-            const sessRes = await cache.match('/session.json');
-            if (sessRes) {
-                const parsed = await sessRes.json().catch(() => null);
-                if (parsed && (parsed.token || parsed.userId || bridgeToken)) {
-                    return {
-                        token: parsed.token || bridgeToken || null,
-                        userId: parsed.userId || null,
-                        user: parsed.user || null,
-                    };
-                }
-            }
-            const tokRes = await cache.match('/token');
-            if (tokRes) {
-                const tok = (await tokRes.text()).trim();
-                if (tok && tok !== 'null') {
-                    return { token: tok };
-                }
-            }
-        }
-        if (bridgeToken) return { token: bridgeToken };
-    } catch (_) {}
-    return null;
+        return await restorePersistentAuthSession();
+    } catch (_) {
+        return null;
+    }
 };
 
 /**
@@ -272,14 +237,13 @@ export const Notifications = {
     init: async () => {
         if (typeof window === 'undefined') return;
 
-        // Retrieve auth token
+        // Retrieve auth token (recovering from Bridge / IndexedDB / CacheStorage / cookie if needed)
         let authToken = localStorage.getItem('token');
         if (!authToken || authToken === 'null') {
             try {
-                const tokenRes = await api.auth.getToken();
-                if (tokenRes?.token) {
-                    authToken = tokenRes.token;
-                    localStorage.setItem('token', tokenRes.token);
+                const restored = await restorePersistentAuthSession();
+                if (restored?.token) {
+                    authToken = restored.token;
                 }
             } catch (_) {}
         }

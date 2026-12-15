@@ -23,7 +23,7 @@ interface User {
 interface AuthContextType {
     user: User | null;
     isLoading: boolean;
-    login: (userData: User, token: string, requiresOnboarding?: boolean) => void;
+    login: (userData: User, token: string, requiresOnboarding?: boolean) => Promise<void>;
     logout: () => void;
     updateUser: (updates: Partial<User>) => void;
 }
@@ -106,11 +106,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                         try {
                             localStorage.setItem('user', JSON.stringify(updatedUser));
                             if (updatedUser.id) localStorage.setItem('userId', updatedUser.id);
-                            cacheSessionBackup({
-                                token: localStorage.getItem('token') || token,
-                                userId: updatedUser.id,
-                                user: updatedUser
-                            });
                         } catch (e) { /* ignore */ }
 
                         // Sync with native Android Bridge immediately
@@ -142,7 +137,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                         const hydratedUser = { ...updatedUser, onboarding_completed: hasCompletedOnboarding };
                         setUser(hydratedUser);
                         try {
-                            localStorage.setItem('user', JSON.stringify(hydratedUser));
+                            await cacheSessionBackup({
+                                token: localStorage.getItem('token') || token,
+                                userId: hydratedUser.id,
+                                user: hydratedUser,
+                                onboardingCompleted: hasCompletedOnboarding,
+                            });
                         } catch (_) {}
                         setNeedsOnboarding(!hasCompletedOnboarding);
                         if (!hasCompletedOnboarding) {
@@ -179,8 +179,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 if (localStorage.getItem('token') || localStorage.getItem('userId')) {
                     const res = await api.auth.getToken();
                     if (res?.token) {
-                        localStorage.setItem('token', res.token);
-                        cacheAuthTokenForWorker(res.token);
+                        await cacheSessionBackup({
+                            token: res.token,
+                            userId: res.userId || localStorage.getItem('userId'),
+                        });
                     }
                 }
             } catch (err) {
@@ -201,8 +203,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                         api.profile.getMe().catch(() => {});
                         api.auth.getToken().then((res: any) => {
                             if (res?.token) {
-                                localStorage.setItem('token', res.token);
-                                cacheAuthTokenForWorker(res.token);
+                                cacheSessionBackup({
+                                    token: res.token,
+                                    userId: res.userId || localStorage.getItem('userId'),
+                                });
                             }
                         }).catch(() => {});
                     }
@@ -228,26 +232,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
     }, [needsOnboarding, user?.onboarding_completed, pathname, router]);
 
-    const login = useCallback((userData: User, token: string, requiresOnboarding?: boolean) => {
+    const login = useCallback(async (userData: User, token: string, requiresOnboarding?: boolean) => {
         const userWithOnboarding = { ...userData, onboarding_completed: !requiresOnboarding };
-        localStorage.setItem('token', token);
-        cacheSessionBackup({ token, userId: userWithOnboarding.id, user: userWithOnboarding });
-        localStorage.setItem('user', JSON.stringify(userWithOnboarding));
-        localStorage.setItem('userId', userWithOnboarding.id);
         setUser(userWithOnboarding);
         setNeedsOnboarding(Boolean(requiresOnboarding));
 
-        if (typeof window !== 'undefined') {
-            const bridge = (window as any).AndroidBridge || (window as any).androidBridge;
-            if (bridge) {
-                if (typeof bridge.loginUser === 'function') {
-                    bridge.loginUser(userData.id);
-                }
-                if (typeof bridge.setAuthToken === 'function') {
-                    bridge.setAuthToken(token);
-                }
-            }
-        }
+        await cacheSessionBackup({
+            token,
+            userId: userWithOnboarding.id,
+            user: userWithOnboarding,
+            onboardingCompleted: !requiresOnboarding,
+        });
 
         // Auto-Register FCM Push Token on Login
         Notifications.init().catch(console.error);

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Sparkles, Shield, Heart, ArrowRight, LogIn, UserPlus } from 'lucide-react';
 import { startGoogleOAuthFlow } from '@/lib/notifications';
 import { restorePersistentAuthSession } from '@/lib/api';
+import { resolveAuthenticatedRedirectPath } from '@/lib/onboardingUtils';
 
 export default function NativeAppGate() {
   const router = useRouter();
@@ -15,15 +16,20 @@ export default function NativeAppGate() {
     let cancelled = false;
     (async () => {
       try {
+        const resolveDestination = () =>
+          resolveAuthenticatedRedirectPath(
+            localStorage.getItem('onboarding_completed'),
+            localStorage.getItem('user')
+          );
         const token = localStorage.getItem('token');
         const userId = localStorage.getItem('userId');
-        if (token && userId) {
-          window.location.replace('/dashboard');
+        if (token && token !== 'null' && userId) {
+          window.location.replace(resolveDestination());
           return;
         }
         const restored = await restorePersistentAuthSession();
-        if (!cancelled && (restored?.token || restored?.userId)) {
-          window.location.replace('/dashboard');
+        if (!cancelled && restored?.token) {
+          window.location.replace(resolveDestination());
           return;
         }
       } catch (_) {}

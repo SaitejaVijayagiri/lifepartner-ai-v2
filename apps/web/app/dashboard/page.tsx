@@ -721,11 +721,13 @@ function DashboardContent() {
     useEffect(() => {
         const checkAuth = async () => {
             let userId = localStorage.getItem('userId');
-            if (!userId) {
+            let token = localStorage.getItem('token');
+            if (!userId || !token || token === 'null') {
                 const restored = await restorePersistentAuthSession();
                 userId = restored?.userId || localStorage.getItem('userId');
+                token = restored?.token || localStorage.getItem('token');
             }
-            if (!userId && !localStorage.getItem('token')) {
+            if (!userId && (!token || token === 'null')) {
                 router.push('/login');
                 return;
             }

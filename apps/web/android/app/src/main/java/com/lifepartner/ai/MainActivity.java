@@ -783,6 +783,9 @@ public class MainActivity extends BridgeActivity {
         super.onPause();
         isAppInForeground = false;
         try {
+            android.webkit.CookieManager.getInstance().flush();
+        } catch (Exception ignored) {}
+        try {
             SharedPreferences prefs = getSharedPreferences("LifePartnerPrefs", MODE_PRIVATE);
             prefs.edit().putBoolean("is_foreground", false).apply();
         } catch (Exception e) {}
@@ -1175,6 +1178,18 @@ public class MainActivity extends BridgeActivity {
                 // DOM storage and caching
                 settings.setDomStorageEnabled(true);
                 settings.setDatabaseEnabled(true);
+
+                // Persist first-party and cross-origin cookies cleanly across app launches
+                try {
+                    android.webkit.CookieManager cookieManager = android.webkit.CookieManager.getInstance();
+                    cookieManager.setAcceptCookie(true);
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                        cookieManager.setAcceptThirdPartyCookies(webView, true);
+                    }
+                    cookieManager.flush();
+                } catch (Exception cookieErr) {
+                    Log.w(TAG, "CookieManager setup warning: " + cookieErr.getMessage());
+                }
 
                 // Media playback & Full Video support without gesture restrictions
                 settings.setMediaPlaybackRequiresUserGesture(false);
@@ -1650,6 +1665,36 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public String getAuthToken() {
+            try {
+                SharedPreferences prefs = getSharedPreferences("LifePartnerPrefs", MODE_PRIVATE);
+                String token = prefs.getString("auth_token", "");
+                if (token == null || token.trim().isEmpty() || token.equalsIgnoreCase("null")) {
+                    return "";
+                }
+                return token.trim();
+            } catch (Exception e) {
+                Log.e(TAG, "Error in getAuthToken: ", e);
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public String getUserId() {
+            try {
+                SharedPreferences prefs = getSharedPreferences("LifePartnerPrefs", MODE_PRIVATE);
+                String uid = prefs.getString("user_id", "");
+                if (uid == null || uid.trim().isEmpty() || uid.equalsIgnoreCase("null")) {
+                    return "";
+                }
+                return uid.trim();
+            } catch (Exception e) {
+                Log.e(TAG, "Error in getUserId: ", e);
+                return "";
+            }
+        }
+
+        @JavascriptInterface
         public String getFcmToken() {
             try {
                 SharedPreferences prefs = getSharedPreferences("LifePartnerPrefs", MODE_PRIVATE);
@@ -1726,6 +1771,18 @@ public class MainActivity extends BridgeActivity {
                 }
             } catch (Exception e) {
                 Log.e(TAG, "Error logging in OneSignal user: ", e);
+            }
+        }
+
+        @JavascriptInterface
+        public void logoutUser() {
+            try {
+                SharedPreferences prefs = getSharedPreferences("LifePartnerPrefs", MODE_PRIVATE);
+                prefs.edit().remove("auth_token").remove("user_id").apply();
+                OneSignal.logout();
+                Log.d(TAG, "NativeBridge: Cleared native auth session and logged out OneSignal user.");
+            } catch (Exception e) {
+                Log.e(TAG, "Error in logoutUser: ", e);
             }
         }
 

@@ -118,7 +118,7 @@ export default function ForWomenSignupCard() {
                 localStorage.removeItem('onboarding_completed');
                 growthTracker.trackRegistrationCompleted('Female', 'email_password');
                 toast.success('Welcome Queen! 👑 Your Free VIP & Blurred-Photo Lock are active!');
-                authLogin({
+                await authLogin({
                     id: res.userId,
                     name: trimmedName,
                     email: email.trim().toLowerCase(),

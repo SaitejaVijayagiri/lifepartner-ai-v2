@@ -7,7 +7,7 @@ import axios from 'axios';
 import { Notifications, isNativePlatform, getNativeBridge, cacheSessionBackup } from '@/lib/notifications';
 import { growthTracker } from '@/lib/growthTracker';
 
-function persistAuthenticatedSession(data: { token: string; userId?: string; user?: any; isNewUser?: boolean }) {
+async function persistAuthenticatedSession(data: { token: string; userId?: string; user?: any; isNewUser?: boolean; onboardingCompleted?: boolean }) {
     try {
         const prevUserId = localStorage.getItem('userId');
         const nextUserId = data.userId || data.user?.id;
@@ -25,7 +25,12 @@ function persistAuthenticatedSession(data: { token: string; userId?: string; use
             localStorage.setItem('pendingUserGender', data.user.gender);
         }
     }
-    cacheSessionBackup({ token: data.token, userId: data.userId || data.user?.id, user: data.user });
+    await cacheSessionBackup({
+        token: data.token,
+        userId: data.userId || data.user?.id,
+        user: data.user,
+        onboardingCompleted: data.onboardingCompleted,
+    });
     const bridge = getNativeBridge();
     if (bridge) {
         if (typeof bridge.setAuthToken === 'function') bridge.setAuthToken(data.token);
@@ -57,17 +62,20 @@ function GoogleCallbackContent() {
                 if (rawUser) {
                     try { parsedUser = JSON.parse(rawUser); } catch (_) {}
                 }
-                persistAuthenticatedSession({ token: nativeToken, userId, user: parsedUser });
-                try {
-                    if (safeNext === '/onboarding') {
-                        localStorage.removeItem('onboarding_completed');
-                    } else {
-                        localStorage.setItem('onboarding_completed', 'true');
+                let cancelled = false;
+                (async () => {
+                    await persistAuthenticatedSession({
+                        token: nativeToken,
+                        userId,
+                        user: parsedUser,
+                        onboardingCompleted: safeNext !== '/onboarding',
+                    });
+                    if (!cancelled) {
+                        setStatus('Success! Redirecting...');
+                        router.replace(safeNext);
                     }
-                } catch (_) {}
-                setStatus('Success! Redirecting...');
-                router.replace(safeNext);
-                return;
+                })();
+                return () => { cancelled = true; };
             }
         }
 
@@ -163,22 +171,20 @@ function GoogleCallbackContent() {
                         return;
                     }
 
-                    persistAuthenticatedSession(res.data);
+                    const requiresOnboarding = Boolean(res.data.requiresOnboarding || res.data.isNewUser);
+                    await persistAuthenticatedSession({
+                        ...res.data,
+                        onboardingCompleted: !requiresOnboarding,
+                    });
                     if (res.data.isNewUser) {
                         growthTracker.trackRegistrationCompleted(res.data.user?.gender || pendingGender, 'google_oauth');
                     }
-                    if (res.data.requiresOnboarding || res.data.isNewUser) {
-                        try {
-                            localStorage.removeItem('onboarding_completed');
-                        } catch (_) {}
+                    if (requiresOnboarding) {
                         setStatus('Welcome! Setting up your profile & photo upload...');
-                        setTimeout(() => router.replace('/onboarding'), 400);
+                        router.replace('/onboarding');
                     } else {
-                        try {
-                            localStorage.setItem('onboarding_completed', 'true');
-                        } catch (_) {}
                         setStatus('Success! Redirecting...');
-                        setTimeout(() => router.replace('/dashboard'), 400);
+                        router.replace('/dashboard');
                     }
                 }
             } catch (err: any) {

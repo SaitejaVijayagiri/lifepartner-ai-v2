@@ -336,19 +336,20 @@ export default function LandingPageClient() {
       setVisitorGeo(detected);
     } catch (_) {}
 
-    // Check if user is already logged in (recover across localStorage / CacheStorage / cookie if needed)
+    // Check if user is already logged in (recover across localStorage / IndexedDB / CacheStorage / cookie if needed)
     const token = localStorage.getItem('token');
     const userId = localStorage.getItem('userId');
     const userStr = localStorage.getItem('user');
-    setIsLoggedIn(!!(token && userId));
+    setIsLoggedIn(!!(token && token !== 'null' && userId));
     if (userStr) {
       try {
         const u = JSON.parse(userStr);
         setUserName(u.full_name || u.name || '');
       } catch (_) {}
-    } else if (!token || !userId) {
+    }
+    if (!token || token === 'null' || !userId) {
       restorePersistentAuthSession().then((restored) => {
-        if (restored?.token || restored?.userId) {
+        if (restored?.token) {
           setIsLoggedIn(true);
           try {
             const recoveredUser = localStorage.getItem('user');

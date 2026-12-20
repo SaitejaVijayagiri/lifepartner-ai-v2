@@ -69,6 +69,10 @@ export async function generateMetadata(
     }
 
     const isDuplicateGuideSlug = /^modern-matrimony-matchmaking-guide-2026-\d+$/i.test(params.slug);
+    const plainContent = (post.content || '').replace(/<[^>]+>/g, ' ').trim();
+    const isCjkPost = /[\u3040-\u30ff\u4e00-\u9faf\uac00-\ud7af]/.test(plainContent);
+    const wordCount = plainContent ? plainContent.split(/\s+/).filter(Boolean).length : 0;
+    const isThinStub = isCjkPost ? plainContent.length < 300 : wordCount < 200;
     const canonicalSlug = isDuplicateGuideSlug ? 'modern-matrimony-matchmaking-guide' : params.slug;
     const postTitle = post.meta_title || post.title;
     const postDesc = post.meta_description || post.excerpt;
@@ -79,7 +83,7 @@ export async function generateMetadata(
         title: postTitle,
         description: postDesc,
         keywords: post.keywords,
-        robots: isDuplicateGuideSlug ? { index: false, follow: true } : undefined,
+        robots: (isDuplicateGuideSlug || isThinStub) ? { index: false, follow: true } : undefined,
         openGraph: {
             title: postTitle,
             description: postDesc,

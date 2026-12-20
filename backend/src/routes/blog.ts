@@ -37,7 +37,12 @@ router.get('/', async (req, res) => {
         const deduped = allPosts.filter((p) => {
             const slugKey = String(p.slug || '').trim().toLowerCase();
             const titleKey = normalizeBlogTitle(p.title);
-            if (!slugKey || seenSlugs.has(slugKey) || (titleKey && seenTitles.has(titleKey))) {
+            if (
+                !slugKey ||
+                /^modern-matrimony-matchmaking-guide-2026-\d+$/i.test(slugKey) ||
+                seenSlugs.has(slugKey) ||
+                (titleKey && seenTitles.has(titleKey))
+            ) {
                 return false;
             }
             seenSlugs.add(slugKey);

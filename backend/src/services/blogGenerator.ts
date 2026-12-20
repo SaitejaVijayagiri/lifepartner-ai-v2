@@ -477,21 +477,23 @@ export async function generateBlogPost(topicInput?: string): Promise<boolean> {
 
         let slug = buildSlug(topic);
         if (existingSlugs.has(slug)) {
-            if (!topicInput) {
-                console.log(`ℹ️ Skipping duplicate SEO topic/slug: ${slug}`);
-                return false;
-            }
-            slug = `${slug}-${new Date().toISOString().slice(0, 10)}`;
-        }
-        if (existingSlugs.has(slug)) {
-            slug = `${slug}-${Date.now().toString().slice(-4)}`;
+            console.log(`ℹ️ Skipping duplicate SEO topic/slug: ${slug}`);
+            return false;
         }
 
         console.log(`\n🤖 Generating SEO Blog Post for: "${topic}" (Slug: ${slug})...`);
 
-        const rawArticleData =
-            (await generateArticleWithAI(topic, category, keywords)) ||
-            buildFallbackArticleContent(topic, category, keywords);
+        const rawArticleData = await generateArticleWithAI(topic, category, keywords);
+        if (!rawArticleData || !rawArticleData.content) {
+            console.warn(`ℹ️ Skipping blog publish for "${topic}" (AI generation unavailable; avoiding thin fallback content).`);
+            return false;
+        }
+
+        const plainWordCount = rawArticleData.content.replace(/<[^>]+>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
+        if (plainWordCount < 350) {
+            console.warn(`ℹ️ Skipping blog publish for "${topic}" (content too thin: ${plainWordCount} words).`);
+            return false;
+        }
 
         // Deterministically ensure a UTM-tagged Women-First CTA banner is always present
         const registerHref = `https://www.lifepartnerai.in/register?new=true&gender=Female&utm_source=blog&utm_medium=seo&utm_campaign=${encodeURIComponent(slug)}`;

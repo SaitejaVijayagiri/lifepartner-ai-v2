@@ -1,11 +1,16 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
       "package_name": "com.lifepartner.ai",
       "sha256_cert_fingerprints": [
-        "FA:3C:B9:45:54:76:5A:C4:BB:67:57:41:C3:68:9C:B8:63:E5:57:9E:AC:67:4F:99:CF:8B:46:B1:A2:39:B7:2C"
+        "FA:3C:B9:45:54:76:5A:C4:BB:67:57:41:C3:68:9C:B8:63:E5:57:9E:AC:67:4F:99:CF:8B:46:B1:A2:39:B7:2C",
+        "0C:2D:A0:AF:27:98:53:63:3A:8A:B8:21:2D:E6:42:69:F2:77:D5:91:E7:35:B9:3A:0A:43:67:D1:98:C9:80:37",
+        "3D:E0:44:BA:26:E3:BA:B4:97:C5:48:C9:96:5A:32:C1:32:DA:20:ED:04:6D:26:E0:A1:AB:F0:BE:97:90:4B:D9",
+        "60:BE:58:E3:7A:13:AF:40:22:72:53:FE:C7:E3:BA:C4:4B:FA:AE:45:EE:21:73:B4:81:16:21:E4:07:29:85:1D"
       ]
     }
   }

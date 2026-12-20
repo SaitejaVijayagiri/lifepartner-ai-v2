@@ -46,3 +46,9 @@
 -dontwarn retrofit2.**
 -keep class okhttp3.** { *; }
 -keep interface okhttp3.** { *; }
+
+# ── OneSignal & Google Mobile Ads (AdMob) ────────────────────
+-keep class com.onesignal.** { *; }
+-dontwarn com.onesignal.**
+-keep public class com.google.android.gms.ads.** { public *; }
+-keep class com.google.ads.** { *; }

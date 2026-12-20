@@ -41,6 +41,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsAnimationCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
@@ -116,13 +117,15 @@ public class MainActivity extends BridgeActivity {
     private void onHideCustomViewInternal() {
         runOnUiThread(() -> {
             if (mCustomView == null) return;
-            try {
-                // Return to portrait orientation when exiting video fullscreen
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-            } catch (Exception ignored) {}
-
             ViewGroup decorView = (ViewGroup) getWindow().getDecorView();
-            decorView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+            try {
+                WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), decorView);
+                if (controller != null) {
+                    controller.show(WindowInsetsCompat.Type.systemBars());
+                    controller.setAppearanceLightStatusBars(false);
+                    controller.setAppearanceLightNavigationBars(false);
+                }
+            } catch (Exception ignored) {}
 
             if (mFullscreenContainer != null) {
                 mFullscreenContainer.removeAllViews();
@@ -167,10 +170,13 @@ public class MainActivity extends BridgeActivity {
                     getBridge().getWebView().setVisibility(View.GONE);
                 }
 
-                // 2. Automatically switch to full landscape orientation
-                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-
+                // 2. Render fullscreen video cleanly across system bars (supports phones, tablets & foldables)
                 ViewGroup decorView = (ViewGroup) getWindow().getDecorView();
+                WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), decorView);
+                if (controller != null) {
+                    controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    controller.hide(WindowInsetsCompat.Type.systemBars());
+                }
                 if (mFullscreenContainer == null) {
                     mFullscreenContainer = new FrameLayout(MainActivity.this);
                     mFullscreenContainer.setBackgroundColor(Color.BLACK);
@@ -214,20 +220,14 @@ public class MainActivity extends BridgeActivity {
         currentInstanceRef = new WeakReference<>(this);
         isAppInForeground = true;
 
-        // Native App Theme: Match status bar and navigation bar with app slate palette
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
-            getWindow().setStatusBarColor(ContextCompat.getColor(this, R.color.colorPrimaryDark));
-            getWindow().setNavigationBarColor(ContextCompat.getColor(this, R.color.colorPrimaryDark));
+        // Edge-to-edge system bar handling (Android 15/16 compliant — no deprecated bar color or cutout APIs)
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().getDecorView().setBackgroundColor(ContextCompat.getColor(this, R.color.colorPrimaryDark));
+        WindowInsetsControllerCompat insetsController = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (insetsController != null) {
+            insetsController.setAppearanceLightStatusBars(false);
+            insetsController.setAppearanceLightNavigationBars(false);
         }
-
-        // Prevent content from overlapping camera punch-hole / notch (Samsung S24, Pixel, etc.)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            getWindow().getAttributes().layoutInDisplayCutoutMode =
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
-        }
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         final View rootContent = findViewById(android.R.id.content);
@@ -292,7 +292,7 @@ public class MainActivity extends BridgeActivity {
     private void applyAndNotifyKeyboardInsets(View v, WindowInsetsCompat insets) {
         if (v == null || insets == null) return;
         Insets imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime());
-        Insets sysInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+        Insets sysInsets = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
         View decor = getWindow().getDecorView();
         int[] contentLoc = new int[2];
         int[] decorLoc = new int[2];
@@ -1208,19 +1208,19 @@ public class MainActivity extends BridgeActivity {
         MainActivity.isLandscapeActive = enableLandscape;
         runOnUiThread(() -> {
             try {
-                if (enableLandscape) {
-                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-                    getWindow().getDecorView().setSystemUiVisibility(
-                        View.SYSTEM_UI_FLAG_FULLSCREEN
-                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    );
-                } else {
-                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-                    getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+                WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                if (controller != null) {
+                    if (enableLandscape) {
+                        controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                        controller.hide(WindowInsetsCompat.Type.systemBars());
+                    } else {
+                        controller.show(WindowInsetsCompat.Type.systemBars());
+                        controller.setAppearanceLightStatusBars(false);
+                        controller.setAppearanceLightNavigationBars(false);
+                    }
                 }
             } catch (Exception e) {
-                Log.e(TAG, "Error setting landscape mode: ", e);
+                Log.e(TAG, "Error toggling fullscreen system bars: ", e);
             }
         });
     }

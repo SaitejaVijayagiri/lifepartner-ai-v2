@@ -140,7 +140,7 @@ export default function DownloadAppModal({ isOpen, onClose }: DownloadAppModalPr
                 </div>
               </div>
               <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-pink-100 dark:bg-pink-900/60 text-pink-700 dark:text-pink-300 shrink-0">
-                v1.1.0
+                v1.1.2
               </span>
             </div>
 
@@ -188,7 +188,7 @@ export default function DownloadAppModal({ isOpen, onClose }: DownloadAppModalPr
             <span className="flex items-center gap-1 text-green-600 dark:text-green-400 font-semibold">
               <RefreshCw size={11} className="animate-spin" /> Automatic Live Updates
             </span>
-            <span>Version 1.1.0</span>
+            <span>Version 1.1.2</span>
           </div>
 
         </div>

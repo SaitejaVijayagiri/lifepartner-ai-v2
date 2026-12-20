@@ -3,8 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 /**
  * Edge-side middleware:
  * 1. Canonicalizes apex `lifepartnerai.in` traffic to `www.lifepartnerai.in` (308),
- *    while letting `/.well-known/assetlinks.json` and `/app-ads.txt` serve 200 directly
- *    (required for Android App Links & AdMob verification without redirects).
+ *    while letting `/.well-known/assetlinks.json`, `/app-ads.txt`, and `/ads.txt` serve 200 directly
+ *    (required for Android App Links, AdMob, and AdSense verification without redirects).
  * 2. Rewrites `/` to `/native-app` for native Android/Capacitor/PWA standalone launches.
  */
 export function middleware(req: NextRequest) {
@@ -34,5 +34,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-    matcher: ['/((?!\\.well-known/|app-ads\\.txt|_next/static|_next/image|favicon\\.ico).*)'],
+    matcher: ['/((?!\\.well-known/|app-ads\\.txt|ads\\.txt|_next/static|_next/image|favicon\\.ico).*)'],
 };

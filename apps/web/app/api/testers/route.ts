@@ -26,7 +26,12 @@ function getDataFilePath(): string {
     return candidates[0];
 }
 
+function isReadOnlyRuntime(): boolean {
+    return Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+}
+
 function readTesters(): TesterRecord[] {
+    if (isReadOnlyRuntime()) return [];
     try {
         const filePath = getDataFilePath();
         if (!fs.existsSync(filePath)) {
@@ -37,19 +42,22 @@ function readTesters(): TesterRecord[] {
         }
         const raw = fs.readFileSync(filePath, 'utf-8');
         return JSON.parse(raw || '[]');
-    } catch (err) {
+    } catch (err: any) {
+        if (err?.code === 'EROFS') return [];
         console.error('[API Testers] Error reading testers file:', err);
         return [];
     }
 }
 
 function writeTesters(testers: TesterRecord[]): void {
+    if (isReadOnlyRuntime()) return;
     try {
         const filePath = getDataFilePath();
         const dir = path.dirname(filePath);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(filePath, JSON.stringify(testers, null, 2), 'utf-8');
-    } catch (err) {
+    } catch (err: any) {
+        if (err?.code === 'EROFS') return;
         console.error('[API Testers] Error writing testers file:', err);
     }
 }

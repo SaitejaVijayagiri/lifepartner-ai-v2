@@ -745,6 +745,11 @@ function RegisterForm() {
                     <p className="text-center text-sm text-gray-500 dark:text-gray-400 pt-2">
                         Already have an account? <Link href="/login" className="text-indigo-600 dark:text-indigo-400 font-bold hover:text-indigo-800 transition-colors hover:underline decoration-indigo-200 underline-offset-4">Log in</Link>
                     </p>
+                    <p className="text-center text-xs text-pink-600 dark:text-pink-400 font-semibold">
+                        <Link href="/for-women?utm_source=register_page&utm_medium=internal" className="hover:underline">
+                            See how we protect women with Free Lifetime VIP &amp; Photo Shield →
+                        </Link>
+                    </p>
                 </div>
             </div>
         </div>

@@ -14,6 +14,13 @@ interface PublicMatchCardProps {
     onImageUnavailable?: (matchId: string) => void;
 }
 
+const R2_PUBLIC_HOST = 'pub-3b58a918534743dbadb291e05279a459.r2.dev';
+
+function getR2ProxyFallbackUrl(rawUrl: string): string | null {
+    if (!rawUrl || !rawUrl.startsWith(`https://${R2_PUBLIC_HOST}/`)) return null;
+    return `/api/img?url=${encodeURIComponent(rawUrl)}`;
+}
+
 export default function PublicMatchCard({
     match,
     hideIfNoPhoto = false,
@@ -25,6 +32,7 @@ export default function PublicMatchCard({
     const [isHovered, setIsHovered] = useState(false);
     const [imageLoaded, setImageLoaded] = useState(false);
     const [brokenUrls, setBrokenUrls] = useState<string[]>([]);
+    const [proxiedUrls, setProxiedUrls] = useState<Record<string, true>>({});
     const isPhotoBlurred = isProfilePhotoBlurred(match);
 
     // Photos Array (prefer real uploaded photos without placeholder or broken URLs)
@@ -242,7 +250,14 @@ export default function PublicMatchCard({
                 /* Background Image (Immersive with smooth progressive load & GPU hover) */
                 <div className="absolute inset-0 bg-gray-950">
                     <img
-                        src={isPhotoBlurred ? '/avatar-fallback.svg' : (photos[currentPhotoIndex] || photos[0] || fallbackAvatar)}
+                        src={(() => {
+                            if (isPhotoBlurred) return '/avatar-fallback.svg';
+                            const rawSrc = photos[currentPhotoIndex] || photos[0] || fallbackAvatar;
+                            if (proxiedUrls[rawSrc]) {
+                                return getR2ProxyFallbackUrl(rawSrc) || rawSrc;
+                            }
+                            return rawSrc;
+                        })()}
                         alt={match.name || 'Member'}
                         onLoad={() => setImageLoaded(true)}
                         className={`w-full h-full object-cover transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 will-change-transform transform-gpu ${imageLoaded ? 'opacity-100' : 'opacity-0'} ${isPhotoBlurred ? 'blur-2xl scale-110 filter' : ''}`}
@@ -251,6 +266,11 @@ export default function PublicMatchCard({
                         onError={(e) => {
                             const target = e.target as HTMLImageElement;
                             const failedSrc = photos[currentPhotoIndex] || photos[0] || target.src;
+                            const proxyUrl = getR2ProxyFallbackUrl(failedSrc);
+                            if (proxyUrl && !proxiedUrls[failedSrc]) {
+                                setProxiedUrls((prev) => (prev[failedSrc] ? prev : { ...prev, [failedSrc]: true }));
+                                return;
+                            }
                             trackImageFailure(failedSrc, 'PublicMatchCard', match.id);
                             if (hideIfNoPhoto) {
                                 const nextBroken = brokenUrls.includes(failedSrc) ? brokenUrls : [...brokenUrls, failedSrc];

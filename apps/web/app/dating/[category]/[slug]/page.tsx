@@ -284,10 +284,19 @@ export default async function SEODatingPage({ params }: PageProps) {
                         </div>
                     </div>
 
-                    <div className="pt-2 flex flex-wrap gap-3 text-xs font-bold text-indigo-600">
-                        <Link href="/serious-relationship-platform-india" className="hover:underline">Serious Relationships in India →</Link>
-                        <Link href="/find-a-life-partner-online" className="hover:underline">Find a Life Partner Guide →</Link>
-                        <Link href="/ai-compatibility-matching" className="hover:underline">AI Compatibility Matching →</Link>
+                    <div className="pt-2 flex flex-wrap gap-2 text-xs font-bold">
+                        <Link href="/for-women?utm_source=seo_dating&utm_medium=internal" className="px-3.5 py-2 rounded-full bg-pink-50 text-pink-700 border border-pink-200 hover:bg-pink-100 transition-colors">
+                            Women Free Lifetime VIP &amp; Safety →
+                        </Link>
+                        <Link href="/serious-relationship-platform-india" className="px-3.5 py-2 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors">
+                            Serious Relationships in India →
+                        </Link>
+                        <Link href="/find-a-life-partner-online" className="px-3.5 py-2 rounded-full bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition-colors">
+                            Find a Life Partner Guide →
+                        </Link>
+                        <Link href="/ai-compatibility-matching" className="px-3.5 py-2 rounded-full bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition-colors">
+                            AI Compatibility Matching →
+                        </Link>
                     </div>
                 </div>
             </div>

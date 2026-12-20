@@ -335,6 +335,18 @@ export default async function SEOPage({ params }: PageProps) {
                         </div>
                     </div>
 
+                    {/* Women-First Safety & Free VIP Banner */}
+                    <div className="rounded-2xl bg-gradient-to-r from-pink-50 via-rose-50 to-indigo-50 border border-pink-200 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <p className="text-xs font-extrabold uppercase tracking-wider text-pink-700 mb-1">100% Free Lifetime Queen VIP</p>
+                            <h4 className="text-lg font-bold text-gray-900">Women in {displayValue}: Stay Private &amp; Spam-Free</h4>
+                            <p className="text-sm text-gray-600 mt-1">Blur photos until you accept, block unsolicited numbers with AI Shield, and message freely with zero paywalls.</p>
+                        </div>
+                        <Link href="/for-women?utm_source=seo_matrimony&utm_medium=internal" className="shrink-0 px-5 py-2.5 rounded-full bg-pink-600 hover:bg-pink-700 text-white text-sm font-bold shadow-sm transition-colors text-center">
+                            Explore Safety &amp; Free VIP →
+                        </Link>
+                    </div>
+
                     {/* Internal Hub Cross-Links */}
                     <div className="pt-4 flex flex-wrap gap-2 text-xs font-bold">
                         <Link href="/free-matrimony" className="px-3.5 py-2 rounded-full bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors">
@@ -343,7 +355,7 @@ export default async function SEOPage({ params }: PageProps) {
                         <Link href="/kundli-matching" className="px-3.5 py-2 rounded-full bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors">
                             Free 36-Guna Kundali
                         </Link>
-                        <Link href="/for-women" className="px-3.5 py-2 rounded-full bg-pink-50 text-pink-700 border border-pink-200 hover:bg-pink-100 transition-colors">
+                        <Link href="/for-women?utm_source=seo_matrimony&utm_medium=hub_link" className="px-3.5 py-2 rounded-full bg-pink-50 text-pink-700 border border-pink-200 hover:bg-pink-100 transition-colors">
                             Women Free VIP
                         </Link>
                         <Link href={`/matrimony/${category}`} className="px-3.5 py-2 rounded-full bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition-colors">

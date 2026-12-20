@@ -259,6 +259,11 @@ export default function LoginPage() {
                     <p className="text-center text-sm text-gray-500 dark:text-gray-400 pt-2">
                         Don&apos;t have an account? <Link href="/register?new=true" className="text-indigo-600 font-bold hover:text-indigo-800 transition-colors hover:underline decoration-indigo-200 underline-offset-4">Create one for free</Link>
                     </p>
+                    <p className="text-center text-xs text-pink-600 dark:text-pink-400 font-semibold">
+                        <Link href="/for-women?utm_source=login_page&utm_medium=internal" className="hover:underline">
+                            Women get 100% Free Lifetime VIP &amp; blurred-photo privacy →
+                        </Link>
+                    </p>
 
                     <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-center gap-4 text-[11px] text-gray-400 font-medium">
                         <span className="flex items-center gap-1 text-green-600 dark:text-green-400 font-bold">🔒 256-Bit SSL Secured</span>

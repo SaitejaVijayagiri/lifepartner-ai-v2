@@ -1605,6 +1605,16 @@ router.put('/me', authenticateToken, async (req: any, res) => {
             ? Boolean(existingMeta?.onboarding_completed === true)
             : true;
 
+        const isSwitchingFemaleToMalePreOnboarding = Boolean(
+            !isOnboardingAlreadyComplete &&
+            existingNormalizedGender === 'Female' &&
+            normalizeGender(finalGender) === 'Male'
+        );
+        const explicitPhotoPrivacy = photo_privacy || photoPrivacy || rawMetadata?.photo_privacy;
+        const resolvedPhotoPrivacy = isSwitchingFemaleToMalePreOnboarding && (!explicitPhotoPrivacy || explicitPhotoPrivacy === 'blurred_until_accept')
+            ? 'public'
+            : (explicitPhotoPrivacy || (!isDraftSave && finalGender?.toLowerCase() === 'female' && !existingMeta?.photo_privacy && !existingMeta?.photoPrivacy ? 'blurred_until_accept' : undefined));
+
         const metadataUpdates: any = {
             religion,
             horoscope: horoscope ? { ...horoscope, ...(dob ? { dob } : {}) } : undefined,
@@ -1631,7 +1641,7 @@ router.put('/me', authenticateToken, async (req: any, res) => {
             savedStickers: savedStickers || undefined,
             interests: normalizedInterests,
             emergency_contact: emergencyContact || undefined,
-            photo_privacy: photo_privacy || photoPrivacy || rawMetadata?.photo_privacy || (!isDraftSave && finalGender?.toLowerCase() === 'female' && !existingMeta?.photo_privacy && !existingMeta?.photoPrivacy ? 'blurred_until_accept' : undefined),
+            photo_privacy: resolvedPhotoPrivacy,
             managed_by: managed_by || managedBy || rawMetadata?.managed_by || undefined,
             onboarding_completed: resolvedOnboardingCompleted,
             profile_completed_tracked: Boolean(existingMeta?.profile_completed_tracked || (!isDraftSave && finalAge && finalGender)),
@@ -1667,6 +1677,30 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                 };
 
                 const isFemaleUser = normalizeGender(finalGender) === 'Female';
+                // When switching Female -> Male before onboarding finishes, revoke unearned Queen VIP perks & coins
+                // unless the user actually holds a paid subscription transaction.
+                let revokeFemaleVipData: { free_direct_messages: number; is_premium: boolean; coins?: number } | null = null;
+                if (isSwitchingFemaleToMalePreOnboarding) {
+                    let hasPaidSubscription = false;
+                    if (typeof tx.transactions?.findFirst === 'function') {
+                        const paidSub = await tx.transactions.findFirst({
+                            where: {
+                                user_id: userId,
+                                type: 'SUBSCRIPTION',
+                                status: 'SUCCESS'
+                            },
+                            select: { id: true }
+                        });
+                        hasPaidSubscription = Boolean(paidSub);
+                    }
+                    if (!hasPaidSubscription) {
+                        revokeFemaleVipData = {
+                            free_direct_messages: 3,
+                            is_premium: false,
+                            coins: Math.max(0, (existingUser?.coins || 0) - 100)
+                        };
+                    }
+                }
                 // 2. Update Core User Info
                 await tx.users.update({
                     where: { id: userId },
@@ -1697,9 +1731,7 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                                     ? { coins: Math.max(existingUser?.coins || 0, 100) }
                                     : {})
                             }
-                            : (!isOnboardingAlreadyComplete && existingNormalizedGender === 'Female'
-                                ? { free_direct_messages: 3, is_premium: false }
-                                : {})
+                            : (revokeFemaleVipData || {})
                         )
                     }
                 });

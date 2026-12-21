@@ -342,7 +342,7 @@ export function detectCountry(req: Request, body: any): string {
         }
     }
 
-    const tz = String(body?.timezone || '');
+    const tz = String(body?.timezone || body?.metadata?.timezone || '');
     for (const rule of TIMEZONE_COUNTRY_RULES) {
         if (rule.pattern.test(tz)) return rule.code;
     }

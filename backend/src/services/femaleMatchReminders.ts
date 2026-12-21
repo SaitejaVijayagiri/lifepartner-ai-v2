@@ -86,7 +86,7 @@ function generateProfileTeaserEmail(
         </div>
 
         <h3 style="margin:8px 0 4px 0;font-size:18px;color:#ffffff;font-weight:700;">
-          Verified ${oppositeLabel.toLowerCase().includes('women') ? 'Woman' : (oppositeLabel.toLowerCase().includes('men') ? 'Man' : 'Member')} • ${sampleAge}+ yrs
+          Verified ${/\bwomen\b/i.test(oppositeLabel) ? 'Woman' : (/\bmen\b/i.test(oppositeLabel) ? 'Man' : 'Member')} • ${sampleAge}+ yrs
         </h3>
         <p style="margin:0 0 16px 0;font-size:14px;color:#a1a1aa;">
           📍 ${sampleLoc} &nbsp;•&nbsp; 💼 ${sampleJob}

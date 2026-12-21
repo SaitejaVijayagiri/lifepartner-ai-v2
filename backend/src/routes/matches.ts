@@ -150,12 +150,12 @@ export function resolveViewerGender(user?: { gender?: string | null } | null, me
         return 'male';
     }
 
-    // Infer from partner preferences if user's own gender is unset
+    // Infer from partner preferences if user's own gender is unset (word boundaries prevent 'female' matching 'male' and 'women' matching 'men')
     const lookingFor = String(meta?.partnerPreferences?.gender || meta?.looking_for || '').trim().toLowerCase();
-    if (lookingFor.includes('female') || lookingFor.includes('bride') || lookingFor.includes('girl') || lookingFor.includes('women')) {
+    if (/\b(female|bride|girl|woman|women)\b/i.test(lookingFor)) {
         return 'male'; // Seeking females, so viewer is treated as male
     }
-    if (lookingFor.includes('male') || lookingFor.includes('groom') || lookingFor.includes('boy') || lookingFor.includes('men')) {
+    if (/\b(male|groom|boy|man|men)\b/i.test(lookingFor)) {
         return 'female'; // Seeking males, so viewer is treated as female
     }
 

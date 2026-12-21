@@ -606,5 +606,77 @@ describe('Profile Routes', () => {
                 })
             }));
         });
+
+        it('revokes unearned Queen VIP perks, 100 bonus coins, and blurred photo privacy when switching Female -> Male before onboarding completes', async () => {
+            (prisma.users.findUnique as jest.Mock)
+                .mockResolvedValueOnce({
+                    id: 'my-user-id',
+                    gender: 'Female',
+                    avatar_url: null,
+                    full_name: 'Trilochan',
+                    phone: null,
+                    is_premium: true,
+                    coins: 125,
+                    profiles: {
+                        metadata: {
+                            gender: 'Female',
+                            photo_privacy: 'blurred_until_accept',
+                            onboarding_completed: false
+                        },
+                        raw_prompt: '',
+                        photos: []
+                    }
+                })
+                .mockResolvedValueOnce({
+                    id: 'my-user-id',
+                    full_name: 'Trilochan',
+                    age: 27,
+                    gender: 'Male',
+                    is_premium: false,
+                    free_direct_messages: 3,
+                    coins: 25,
+                    profiles: {
+                        metadata: {
+                            gender: 'Male',
+                            photo_privacy: 'public',
+                            onboarding_completed: true
+                        },
+                        raw_prompt: '',
+                        photos: []
+                    }
+                });
+
+            (prisma.profiles.findUnique as jest.Mock).mockResolvedValueOnce({
+                metadata: { onboarding_completed: false }
+            });
+            (prisma.users.update as jest.Mock).mockResolvedValue({ id: 'my-user-id' });
+            (prisma.profiles.upsert as jest.Mock).mockResolvedValue({ user_id: 'my-user-id' });
+
+            const res = await request(app).put('/profile/me').send({
+                name: 'Trilochan',
+                age: 27,
+                gender: 'Male',
+                photo_privacy: 'blurred_until_accept'
+            });
+
+            expect(res.status).toBe(200);
+            expect(prisma.users.update).toHaveBeenCalledWith(expect.objectContaining({
+                where: { id: 'my-user-id' },
+                data: expect.objectContaining({
+                    gender: 'Male',
+                    is_premium: false,
+                    free_direct_messages: 3,
+                    coins: 25
+                })
+            }));
+            expect(prisma.profiles.upsert).toHaveBeenCalledWith(expect.objectContaining({
+                update: expect.objectContaining({
+                    metadata: expect.objectContaining({
+                        gender: 'Male',
+                        photo_privacy: 'public'
+                    })
+                })
+            }));
+        });
     });
 });

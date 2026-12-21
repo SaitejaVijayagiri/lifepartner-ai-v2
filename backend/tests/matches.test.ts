@@ -56,7 +56,7 @@ jest.mock('../src/services/ai', () => {
 });
 
 
-import matchesRoutes, { matchCache } from '../src/routes/matches';
+import matchesRoutes, { matchCache, resolveViewerGender } from '../src/routes/matches';
 import { prisma } from '../src/prisma';
 
 const app = express();
@@ -692,6 +692,19 @@ describe('Matches Routes', () => {
             expect(res.body.perfectMatch.rotationDate).toBeDefined();
             expect(res.body.perfectMatch.aiScore).toBeGreaterThanOrEqual(70);
             expect(res.body.perfectMatch.dimensions).toBeDefined();
+        });
+    });
+
+    describe('resolveViewerGender', () => {
+        it('does not confuse "female"/"women" with "male"/"men" when inferring from looking_for', () => {
+            expect(resolveViewerGender({}, { looking_for: 'female' })).toBe('male');
+            expect(resolveViewerGender({}, { looking_for: 'women' })).toBe('male');
+            expect(resolveViewerGender({}, { looking_for: 'Woman' })).toBe('male');
+            expect(resolveViewerGender({}, { looking_for: 'male' })).toBe('female');
+            expect(resolveViewerGender({}, { looking_for: 'men' })).toBe('female');
+            expect(resolveViewerGender({}, { looking_for: 'Man' })).toBe('female');
+            expect(resolveViewerGender({ gender: 'Male' }, { looking_for: 'men' })).toBe('male');
+            expect(resolveViewerGender({ gender: 'Female' }, { looking_for: 'women' })).toBe('female');
         });
     });
 });

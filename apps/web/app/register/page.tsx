@@ -68,13 +68,15 @@ function RegisterForm() {
             localStorage.setItem('pendingUserCountry', countryParam);
         }
 
-        const isExplicitNew = searchParams.get('new') === 'true';
         const genderParam = searchParams.get('gender');
         if (genderParam === 'Female' || genderParam === 'Male') {
             setForm(prev => ({ ...prev, gender: genderParam }));
             localStorage.setItem('pendingUserGender', genderParam);
-        } else if (isExplicitNew) {
+            if (genderParam === 'Male') localStorage.removeItem('pendingPhotoPrivacy');
+        } else {
+            // Do not carry stale gender selections from prior landing-page clicks into /register
             localStorage.removeItem('pendingUserGender');
+            localStorage.removeItem('pendingPhotoPrivacy');
             setForm(prev => ({ ...prev, gender: '' }));
         }
     }, [referralCodeParam, searchParams, router]);
@@ -548,6 +550,7 @@ function RegisterForm() {
                                         growthTracker.trackRegistrationStarted('Male');
                                         setForm({ ...form, gender: 'Male', looking_for: form.looking_for || 'Female' });
                                         localStorage.setItem('pendingUserGender', 'Male');
+                                        localStorage.removeItem('pendingPhotoPrivacy');
                                     }}
                                     className={`h-12 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 border transition-all ${
                                         form.gender === 'Male'

@@ -698,6 +698,7 @@ export default function LandingPageClient() {
                             setGenderError(false);
                             setSignupForm({ ...signupForm, gender: 'Male', looking_for: 'Female' });
                             localStorage.setItem('pendingUserGender', 'Male');
+                            localStorage.removeItem('pendingPhotoPrivacy');
                             growthTracker.trackRegistrationStarted('Male');
                           }}
                           className={`h-11 px-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${

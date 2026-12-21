@@ -854,7 +854,14 @@ const FEMALE_FIRST_NAMES = new Set([
     'sanvi', 'saanvi', 'kiara', 'nisha', 'sana', 'bhavya', 'lasya', 'nitya', 'harshita', 'pragya',
     'arpita', 'ritika', 'kajal', 'muskaan', 'roshni', 'vaishnavi', 'sravani', 'sowmya', 'navya', 'pravallika',
     'supriya', 'meghana', 'keerthi', 'sirisha', 'lavanya', 'tejaswini', 'deepthi', 'saritha', 'padma', 'madhavi',
-    'rohini', 'anusha', 'mounika', 'sindhu', 'harini', 'nivedita', 'aparna', 'shilpa', 'devika'
+    'rohini', 'anusha', 'mounika', 'sindhu', 'harini', 'nivedita', 'aparna', 'shilpa', 'devika',
+    'natalia', 'danielle', 'daniela', 'joyce', 'sophia', 'hannah', 'anna', 'maria', 'julia', 'laura',
+    'elena', 'olga', 'claire', 'alice', 'diana', 'emma', 'olivia', 'emily', 'isabella', 'gabriela',
+    'valentina', 'camila', 'mariana', 'fernanda', 'carolina', 'juliana', 'beatriz', 'bianca', 'larissa',
+    'bruna', 'vanessa', 'natasha', 'charlotte', 'amelia', 'sophie', 'chloe', 'clara', 'eva', 'mia',
+    'rachel', 'jessica', 'ashley', 'amanda', 'melissa', 'stephanie', 'nicole', 'megan', 'amy', 'grace',
+    'lily', 'zoe', 'nadia', 'amira', 'maryam', 'marta', 'karolina', 'magdalena', 'agnieszka', 'katarzyna',
+    'aleksandra', 'veronika', 'victoria', 'viktoria', 'anastasia', 'daria', 'irina', 'svetlana', 'tatiana'
 ]);
 
 function isClearlyFemaleName(name?: string | null): boolean {

@@ -642,9 +642,9 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                                 ⚠️ Double-check (locks after finishing setup)
                                             </span>
                                         </div>
-                                        <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                                        <p className={`text-[11px] ${data.managed_by && data.managed_by !== 'Self' ? 'text-amber-700 dark:text-amber-300 font-semibold bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg px-2.5 py-1.5' : 'text-gray-500 dark:text-gray-400'}`}>
                                             {data.managed_by && data.managed_by !== 'Self'
-                                                ? `Select the gender of the bride/groom you are creating this profile for — not yours.`
+                                                ? `⚠️ Managing for ${data.managed_by === 'Parent' ? 'your son/daughter' : data.managed_by === 'Sibling' ? 'your brother/sister' : 'a relative/friend'}? Select the candidate's gender — NOT your own.`
                                                 : `Select your own gender — not who you are looking for.`}
                                         </p>
                                         <div className="grid grid-cols-2 gap-3">
@@ -676,6 +676,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                                         photo_privacy: prev.photo_privacy === 'blurred_until_accept' ? 'public' : (prev.photo_privacy || 'public')
                                                     }));
                                                     localStorage.setItem('pendingUserGender', 'Male');
+                                                    localStorage.removeItem('pendingPhotoPrivacy');
                                                 }}
                                                 className={`h-12 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 border transition-all cursor-pointer ${
                                                     data.gender === 'Male'

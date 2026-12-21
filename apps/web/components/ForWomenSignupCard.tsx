@@ -233,9 +233,17 @@ export default function ForWomenSignupCard() {
                 </button>
             </form>
 
-            <div className="flex items-center justify-between text-[11px] text-gray-400 pt-1">
-                <span className="flex items-center gap-1"><ShieldCheck size={12} className="text-emerald-500" /> Zero telemarketer calls</span>
-                <Link href="/login" className="font-bold text-pink-600 hover:underline">Already registered? Log in</Link>
+            <div className="flex flex-col gap-2 pt-1">
+                <div className="flex items-center justify-between text-[11px] text-gray-400">
+                    <span className="flex items-center gap-1"><ShieldCheck size={12} className="text-emerald-500" /> Zero telemarketer calls</span>
+                    <Link href="/login" className="font-bold text-pink-600 hover:underline">Already registered? Log in</Link>
+                </div>
+                <p className="text-center text-[11px] text-gray-500 dark:text-gray-400 pt-2 border-t border-pink-100 dark:border-pink-900/40">
+                    This quick signup is for <strong>Women&apos;s profiles only</strong>. Creating a Men&apos;s profile?{' '}
+                    <Link href="/register?new=true&gender=Male" className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+                        Join here →
+                    </Link>
+                </p>
             </div>
         </div>
     );

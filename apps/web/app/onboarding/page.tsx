@@ -136,11 +136,15 @@ export default function OnboardingPage() {
                 localStorage.setItem('onboarding_completed', 'true');
             } catch (_) {}
 
-            // Clear saved onboarding data from localStorage after successful save
+            // Clear saved onboarding & pending signup drafts from localStorage after successful save
             localStorage.removeItem('lifepartner_onboarding_data');
             localStorage.removeItem('lifepartner_onboarding_step');
             localStorage.removeItem('matches_cache_v2');
             localStorage.removeItem('referralCode');
+            localStorage.removeItem('pendingUserGender');
+            localStorage.removeItem('pendingPhotoPrivacy');
+            localStorage.removeItem('pendingUserAge');
+            localStorage.removeItem('pendingUserName');
 
             // Collect push notification token for newly onboarded user
             Notifications.init().catch(console.error);

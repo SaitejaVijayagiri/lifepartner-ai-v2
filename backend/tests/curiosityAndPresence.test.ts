@@ -33,8 +33,41 @@ describe('Global Timezone & Non-Repeating Curiosity Push Engine', () => {
                 }
             );
             expect(sentIds).not.toContain(push.templateId);
+            expect(push.templateId).not.toMatch(/^f_/);
             sentIds.push(push.templateId);
         }
+    });
+
+    it('never sends female templates to male users when oppositeLabel is "verified women"', () => {
+        const push = generateCuriosityPush(
+            'Satish',
+            'Hyderabad',
+            0,
+            25,
+            'verified women',
+            'Male',
+            'Asia/Kolkata',
+            new Date('2026-12-19T10:01:00Z'),
+            { userId: 'male-user-1', country: 'India' }
+        );
+        expect(push.templateId).not.toMatch(/^f(emale)?_/);
+        expect(push.bannerUrl).not.toContain('female_');
+    });
+
+    it('never sends female pending-request templates to male users', () => {
+        const push = generateCuriosityPush(
+            'Trilochan',
+            'Hyderabad',
+            1,
+            25,
+            'verified women',
+            'Male',
+            'Asia/Kolkata',
+            new Date('2026-12-21T10:01:00Z'),
+            { userId: 'male-user-2', country: 'India' }
+        );
+        expect(push.templateId).not.toMatch(/^f(emale)?_/);
+        expect(push.body.toLowerCase()).not.toContain('gentleman');
     });
 
     it('never sends Guna or Chai templates to international Christian/Western users', () => {

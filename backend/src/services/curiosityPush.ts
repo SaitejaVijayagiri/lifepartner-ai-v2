@@ -503,7 +503,12 @@ export function generateCuriosityPush(
     const timeSlot = resolveTimeSlot(hour);
     const dayOfYear = getDayOfYear(baseDate, tz);
 
-    const isFemale = (gender || '').toLowerCase() === 'female' || (oppositeLabel || '').toLowerCase().includes('men');
+    const normalizedGender = (gender || '').trim().toLowerCase();
+    const isFemale = normalizedGender === 'female'
+        ? true
+        : normalizedGender === 'male'
+            ? false
+            : /\bmen\b/i.test(oppositeLabel || '');
     const rawCountry = (options?.country || userOrTimezone?.profiles?.metadata?.location?.country || userOrTimezone?.country || '').toString().trim();
     const isIndia = detectIsIndia(rawCountry, tz);
     const countryLabel = rawCountry || (isIndia ? 'India' : 'your country');

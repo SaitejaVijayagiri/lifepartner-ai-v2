@@ -90,7 +90,7 @@ export default function PrivacyPage() {
                                     <li><em>AI Matchmaking &amp; Safety Moderation:</em> Google Gemini and NVIDIA inference APIs for AI compatibility advice and automated photo/content safety screening.</li>
                                     <li><em>Push Notifications:</em> OneSignal and Firebase Cloud Messaging (FCM) to deliver real-time match, message, and call alerts.</li>
                                     <li><em>Opt-In Ads &amp; Analytics:</em> Google AdMob (Android rewarded video ads using Google Advertising ID subject to your device ad settings), Google AdSense (web), and Google Analytics (web).</li>
-                                    <li><em>Infrastructure, Location &amp; Web Payments:</em> Cloud media storage (Cloudflare R2 / Supabase / Cloudinary), BigDataCloud reverse geocoding for city names, and Cashfree (web checkouts only).</li>
+                                    <li><em>Infrastructure, Location &amp; Web Payments:</em> Cloud media storage (Cloudflare R2 / Supabase / Cloudinary), BigDataCloud reverse geocoding for city names, and Razorpay / Cashfree Payments (web checkouts only).</li>
                                 </ul>
                             </li>
                             <li><strong>For Legal &amp; Safety Compliance:</strong> We may disclose information if required to do so by a lawful court order, summons, or legal process issued by competent law enforcement agencies to investigate cyber fraud, harassment, or imminent harm.</li>
@@ -180,7 +180,9 @@ export default function PrivacyPage() {
                             <p><strong>Designation:</strong> Data Protection &amp; Grievance Officer</p>
                             <p><strong>Entity:</strong> LifePartner AI</p>
                             <p><strong>Email:</strong> <a href="mailto:lifepartnerai.in@gmail.com" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">lifepartnerai.in@gmail.com</a></p>
-                            <p><strong>Location:</strong> Hyderabad, Telangana, India</p>
+                            <p><strong>Location:</strong> 1-2-11, Near Bus stand, Mainroad, Opposite Union Bank, Jammikunta, Karimnagar, Telangana 505122, India</p>
+                            <p><strong>Support Phone:</strong> +91 9014836399</p>
+                            <p><strong>Udyam Registration:</strong> UDYAM-TS-03-0090464</p>
                             <p className="text-xs text-gray-500 dark:text-gray-400 pt-1">
                                 All privacy inquiries and grievances will be acknowledged within 24 hours and addressed in accordance with statutory guidelines.
                             </p>

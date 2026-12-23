@@ -3,7 +3,7 @@ import { Metadata } from 'next';
 export const metadata: Metadata = {
     title: 'Refund & Cancellation Policy | LifePartner AI',
     description: 'Read the cancellation, refund, and instant digital fulfillment policy for LifePartner AI premium features and coin purchases.',
-    keywords: ['refund policy', 'cancellation policy', 'lifepartner ai billing', 'cashfree refunds'],
+    keywords: ['refund policy', 'cancellation policy', 'lifepartner ai billing', 'razorpay refunds', 'cashfree refunds'],
     alternates: {
         canonical: 'https://www.lifepartnerai.in/refund-policy',
     }
@@ -13,14 +13,14 @@ export default function RefundPolicyPage() {
     return (
         <div className="min-h-screen bg-white p-8 md:p-16 max-w-4xl mx-auto">
             <h1 className="text-3xl font-bold mb-6 text-gray-900">Cancellation and Refund Policy</h1>
-            <p className="text-gray-500 text-sm mb-8">Last Updated: March 2026 | Electronic Policy in Compliance with Payment Aggregator Guidelines</p>
+            <p className="text-gray-500 text-sm mb-8">Last Updated: December 2026 | Electronic Policy in Compliance with Payment Aggregator Guidelines</p>
 
             <div className="prose prose-indigo max-w-none text-gray-700 space-y-6">
                 <section>
                     <h2 className="text-xl font-bold text-gray-900 mb-2">1. Nature of Services & Digital Fulfillment</h2>
                     <p>
                         LifePartner AI provides digital matchmaking, AI-powered compatibility analysis, and secure communication tools.
-                        Upon successful payment through our authorized payment gateway partner (Cashfree Payments), all digital items (such as LifePartner Coins) and Premium Subscriptions (such as Gold/VIP Membership) are <strong>credited and activated immediately (instant digital fulfillment)</strong> to your registered account wallet.
+                        Upon successful payment through our authorized payment gateway partner (Razorpay / Cashfree Payments), all digital items (such as LifePartner Coins) and Premium Subscriptions (such as Gold/VIP Membership) are <strong>credited and activated immediately (instant digital fulfillment)</strong> to your registered account wallet.
                     </p>
                 </section>
 
@@ -33,10 +33,9 @@ export default function RefundPolicyPage() {
                 </section>
 
                 <section>
-                    <h2 className="text-xl font-bold text-gray-900 mb-2">3. Premium Subscriptions & Cancellations</h2>
+                    <h2 className="text-xl font-bold text-gray-900 mb-2">3. VIP Premium Membership &amp; Cancellations</h2>
                     <p>
-                        When you subscribe to a Premium Membership plan, all subscription benefits are activated immediately.
-                        You may cancel recurring subscriptions at any time via your account settings. Upon cancellation, your membership remains active until the end of the current paid billing cycle, and no further automatic charges will occur. We do not provide prorated or partial refunds for active subscription durations already elapsed.
+                        The VIP Premium Membership (₹499 INR for 1 year) is a <strong>one-time payment</strong> with <strong>no automatic renewal or recurring auto-debit</strong>. Upon successful payment, all benefits are activated immediately and remain active until the 1-year expiry date. Because access is delivered digitally and immediately, we do not provide prorated or partial refunds for elapsed membership durations. Current plan details are listed on our <a href="/pricing" className="text-indigo-600 font-semibold hover:underline">Pricing page</a>.
                     </p>
                 </section>
 
@@ -46,9 +45,9 @@ export default function RefundPolicyPage() {
                         In rare cases where your bank account or payment method is debited but the digital Coins or subscription are not credited to your account due to network or gateway technical issues:
                     </p>
                     <ul className="list-disc pl-5 space-y-1.5 mt-2">
-                        <li><strong>Auto-Reversal:</strong> Most failed transactions are automatically reconciled by your issuing bank and Cashfree Payments within <strong>5 to 7 business days</strong>.</li>
+                        <li><strong>Auto-Reversal:</strong> Most failed transactions are automatically reconciled by your issuing bank and the payment gateway (Razorpay / Cashfree Payments) within <strong>5 to 7 business days</strong>.</li>
                         <li><strong>Manual Review:</strong> If your funds are debited and not credited after 24 hours, contact our billing desk at <a href="mailto:lifepartnerai.in@gmail.com" className="text-indigo-600 font-semibold hover:underline">lifepartnerai.in@gmail.com</a> with your Payment Reference / Transaction ID and payment screenshot.</li>
-                        <li><strong>Refund Processing:</strong> Validated refund requests will be initiated through our payment gateway (Cashfree) to the <strong>original payment method</strong> (UPI, debit/credit card, or net banking) within <strong>48 hours</strong>, and typically reflect in your source account within <strong>5 to 7 business days</strong> depending on your bank.</li>
+                        <li><strong>Refund Processing:</strong> Validated refund requests will be initiated through our payment gateway (Razorpay / Cashfree Payments) to the <strong>original payment method</strong> (UPI, debit/credit card, or net banking) within <strong>48 hours</strong>, and typically reflect in your source account within <strong>5 to 7 business days</strong> depending on your bank.</li>
                     </ul>
                 </section>
 
@@ -66,8 +65,10 @@ export default function RefundPolicyPage() {
                     </p>
                     <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 text-sm mt-2 space-y-1">
                         <p><strong>Support Email:</strong> <a href="mailto:lifepartnerai.in@gmail.com" className="text-indigo-600 font-semibold hover:underline">lifepartnerai.in@gmail.com</a></p>
+                        <p><strong>Support Phone:</strong> <a href="tel:+919014836399" className="text-indigo-600 font-semibold hover:underline">+91 9014836399</a></p>
                         <p><strong>Response Time:</strong> Within 24-48 business hours</p>
-                        <p><strong>Operating Location:</strong> Hyderabad, Telangana, India</p>
+                        <p><strong>Registered Address:</strong> 1-2-11, Near Bus stand, Mainroad, Opposite Union Bank, Jammikunta, Karimnagar, Telangana 505122, India</p>
+                        <p><strong>Udyam Registration:</strong> UDYAM-TS-03-0090464</p>
                     </div>
                 </section>
             </div>

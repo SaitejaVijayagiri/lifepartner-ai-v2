@@ -1,7 +1,7 @@
 'use client';
 
 import StaticPageLayout from '@/components/StaticPageLayout';
-import { Mail, MapPin, MessageCircle } from 'lucide-react';
+import { Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 import { api } from '@/lib/api';
@@ -24,9 +24,10 @@ export default function ContactPage() {
                         </div>
 
                         <div className="space-y-4">
-                            <ContactItem icon={<Mail />} title="Email" desc="lifepartnerai.in@gmail.com" />
-                            <ContactItem icon={<MapPin />} title="Office" desc="Hitech City, Hyderabad, India" />
-                            <ContactItem icon={<MessageCircle />} title="Live Chat" desc="Available 9am - 6pm IST" />
+                            <ContactItem icon={<Mail />} title="Support Email" desc="lifepartnerai.in@gmail.com" />
+                            <ContactItem icon={<Phone />} title="Support Phone" desc="+91 9014836399" />
+                            <ContactItem icon={<MapPin />} title="Registered Office" desc="LIFEPARTNER AI — 1-2-11, Near Bus stand, Mainroad, Opposite Union Bank, Jammikunta, Karimnagar, Telangana 505122, India (Udyam: UDYAM-TS-03-0090464)" />
+                            <ContactItem icon={<MessageCircle />} title="Support Hours" desc="Available 9:00 AM - 6:00 PM IST (Mon - Sat)" />
                         </div>
                     </div>
 
@@ -94,8 +95,8 @@ function ContactItem({ icon, title, desc }: any) {
                 {icon}
             </div>
             <div>
-                <h4 className="font-bold text-gray-900">{title}</h4>
-                <p className="text-gray-600">{desc}</p>
+                <h4 className="font-bold text-gray-900 dark:text-white">{title}</h4>
+                <p className="text-gray-600 dark:text-gray-300 text-sm leading-relaxed">{desc}</p>
             </div>
         </div>
     );

@@ -6,15 +6,15 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { X, Coins, Sparkles, Crown, Zap, Star, CheckCircle, Shield, Rocket, Gift, MessageCircle, HelpCircle, Flame, ArrowRight } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
-import { getCashfreeMode, isNativePlatform } from '@/lib/notifications';
+import { isNativePlatform } from '@/lib/notifications';
 import { useAuth } from '@/context/AuthContext';
 import RewardedAdModal from '@/components/RewardedAdModal';
-import { load } from '@cashfreepayments/cashfree-js';
+import { openGatewayCheckout } from '@/lib/checkout';
 
 const COIN_BUNDLES = [
     { id: 'starter', coins: 100, price: 99, usdApprox: '$1.20', label: 'Starter', emoji: '💫', popular: false },
-    { id: 'popular', coins: 500, price: 399, usdApprox: '$4.80', label: 'Popular', emoji: '⭐', popular: true, bonus: '+50 Bonus' },
-    { id: 'pro', coins: 1000, price: 699, usdApprox: '$8.50', label: 'Pro', emoji: '💎', popular: false, bonus: '+150 Bonus' },
+    { id: 'popular', coins: 500, price: 399, usdApprox: '$4.80', label: 'Popular', emoji: '⭐', popular: true, bonus: 'Best Value' },
+    { id: 'pro', coins: 1000, price: 699, usdApprox: '$8.50', label: 'Pro', emoji: '💎', popular: false, bonus: 'Lowest / Coin' },
 ];
 
 export default function CoinStoreModal({
@@ -110,17 +110,28 @@ export default function CoinStoreModal({
                 item.coins || 0
             );
 
-            if (!orderRes.payment_session_id) {
-                throw new Error("Failed to create payment session");
-            }
-
-            const cashfree = await load({
-                mode: getCashfreeMode()
-            });
-
-            await cashfree.checkout({
-                paymentSessionId: orderRes.payment_session_id,
-                redirectTarget: "_self"
+            await openGatewayCheckout(orderRes, {
+                description: type === 'PREMIUM'
+                    ? 'VIP Premium Membership (1 Year)'
+                    : `${item.coins} LifePartner Coins`,
+                onVerified: () => {
+                    toast.success('Payment verified! Your balance has been updated.');
+                    api.wallet.getBalance()
+                        .then((res: any) => {
+                            if (res && res.balance !== undefined) {
+                                setBalance(res.balance);
+                                updateUser?.({ coins: res.balance });
+                            }
+                        })
+                        .catch(() => {});
+                    onSuccess?.();
+                    setLoading(false);
+                },
+                onDismiss: () => setLoading(false),
+                onError: (err) => {
+                    toast.error(err.message || 'Payment verification failed');
+                    setLoading(false);
+                },
             });
 
         } catch (e: any) {
@@ -483,7 +494,7 @@ export default function CoinStoreModal({
 
                             <div className="flex items-center justify-center gap-4 text-xs text-gray-400">
                                 <span className="flex items-center gap-1"><CheckCircle size={12} /> Instant Activation</span>
-                                <span className="flex items-center gap-1"><CheckCircle size={12} /> Cancel Anytime</span>
+                                <span className="flex items-center gap-1"><CheckCircle size={12} /> One-Time • No Auto-Debit</span>
                             </div>
                         </div>
                     )}

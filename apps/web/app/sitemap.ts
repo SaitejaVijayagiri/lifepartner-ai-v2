@@ -55,6 +55,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         '/france',
         '/uae',
         '/about',
+        '/pricing',
         '/contact',
         '/blog',
         '/register',
@@ -88,7 +89,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
                 '/canada',
                 '/australia',
             ].includes(route) ? 0.95
-            : ['/about', '/contact', '/privacy', '/terms', '/safety', '/guidelines', '/refund-policy', '/child-safety'].includes(route) ? 0.65
+            : ['/about', '/pricing', '/contact', '/privacy', '/terms', '/safety', '/guidelines', '/refund-policy', '/child-safety'].includes(route) ? 0.65
             : 0.8,
     }));
 

@@ -4,8 +4,8 @@ import Script from 'next/script';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Loader2, CheckCircle, Smartphone, MessageCircle, Star } from 'lucide-react';
-import { getCashfreeMode, isNativePlatform } from '@/lib/notifications';
-import { load } from '@cashfreepayments/cashfree-js';
+import { isNativePlatform } from '@/lib/notifications';
+import { openGatewayCheckout } from '@/lib/checkout';
 
 interface PremiumModalProps {
     isOpen: boolean;
@@ -57,7 +57,7 @@ export const PremiumModal = ({ isOpen, onClose, user, onSuccess }: PremiumModalP
 
     const handlePayment = async () => {
         if (isNativePlatform()) {
-            toast.info("Please visit www.lifepartnerai.in from your web browser to upgrade your membership.");
+            toast.info("Purchases are not available inside this app version.");
             return;
         }
         setLoading(true);
@@ -66,17 +66,18 @@ export const PremiumModal = ({ isOpen, onClose, user, onSuccess }: PremiumModalP
             // 1. Create Order (Amount in INR: 499)
             const orderRes = await api.payments.createOrder(499, 'PREMIUM');
 
-            if (!orderRes.payment_session_id) {
-                throw new Error("Failed to create session");
-            }
-
-            // 2. Load Cashfree
-            const cashfree = await load({ mode: getCashfreeMode() });
-
-            // 3. Checkout
-            await cashfree.checkout({
-                paymentSessionId: orderRes.payment_session_id,
-                redirectTarget: "_self"
+            await openGatewayCheckout(orderRes, {
+                description: 'VIP Premium Membership (1 Year)',
+                onVerified: () => {
+                    setShowSuccess(true);
+                    setLoading(false);
+                    onSuccess?.();
+                },
+                onDismiss: () => setLoading(false),
+                onError: (err) => {
+                    toast.error(err.message || 'Payment verification failed');
+                    setLoading(false);
+                },
             });
 
         } catch (err: any) {
@@ -123,7 +124,7 @@ export const PremiumModal = ({ isOpen, onClose, user, onSuccess }: PremiumModalP
                                 "Get Premium Now"
                             )}
                         </Button>
-                        <p className="mt-4 text-xs text-gray-400 dark:text-gray-500">Secure global checkout via Cashfree (International Cards & UPI accepted)</p>
+                        <p className="mt-4 text-xs text-gray-400 dark:text-gray-500">Secure global checkout (International Cards, UPI &amp; Net Banking)</p>
                     </div>
 
                     {/* Close X */}

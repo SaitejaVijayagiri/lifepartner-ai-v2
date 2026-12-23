@@ -132,7 +132,7 @@ export default function TermsPage() {
                         <h2 className="text-lg md:text-xl font-bold text-gray-900 dark:text-white mb-2">8. Virtual Coins, Subscriptions &amp; Refund Policy</h2>
                         <ul className="list-disc pl-5 space-y-1.5 text-gray-700 dark:text-gray-300">
                             <li><strong>In-App Coins:</strong> LifePartner Coins are digital virtual items purchased to unlock matchmaking features and direct interactions. Coins possess no real-world cash value, cannot be redeemed for fiat currency, and are non-transferable.</li>
-                            <li><strong>Subscriptions:</strong> Premium subscriptions provide time-bound features and renew according to the chosen billing plan. Subscriptions can be canceled at any time; cancellation takes effect at the end of the active billing period.</li>
+                            <li><strong>Memberships &amp; Plans:</strong> VIP Premium Membership provides time-bound access (1 year at ₹499 INR) as a one-time payment with <strong>no automatic renewal or recurring auto-debit</strong>. View current INR rates on our <Link href="/pricing" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">Pricing page</Link>.</li>
                             <li><strong>Refunds:</strong> All purchases are final and non-refundable once activated. In the event of a documented billing discrepancy or technical payment failure where funds were debited without credit, contact our billing desk at <a href="mailto:lifepartnerai.in@gmail.com" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">lifepartnerai.in@gmail.com</a> for an immediate review.</li>
                         </ul>
                     </section>
@@ -174,7 +174,9 @@ export default function TermsPage() {
                             <p><strong>Designation:</strong> Legal &amp; Trust Safety Grievance Officer</p>
                             <p><strong>Entity / Platform:</strong> LifePartner AI</p>
                             <p><strong>Email Address:</strong> <a href="mailto:lifepartnerai.in@gmail.com" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">lifepartnerai.in@gmail.com</a></p>
-                            <p><strong>Jurisdiction &amp; Address:</strong> Hyderabad, Telangana, India</p>
+                            <p><strong>Jurisdiction &amp; Address:</strong> 1-2-11, Near Bus stand, Mainroad, Opposite Union Bank, Jammikunta, Karimnagar, Telangana 505122, India</p>
+                            <p><strong>Support Phone:</strong> +91 9014836399</p>
+                            <p><strong>Udyam Registration:</strong> UDYAM-TS-03-0090464</p>
                             <p><strong>Acknowledgment &amp; Resolution Timelines:</strong></p>
                             <ul className="list-disc pl-5 space-y-1 text-xs text-gray-600 dark:text-gray-400">
                                 <li>Every grievance is acknowledged within <strong>24 hours</strong> of receipt with a ticket reference.</li>

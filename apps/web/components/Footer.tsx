@@ -24,6 +24,7 @@ export default function Footer() {
                         <li><Link href="/for-women" className="text-pink-400 font-bold hover:text-pink-300 transition-colors">👑 For Women (VIP Free)</Link></li>
                         <li><Link href="/download" className="text-purple-400 font-bold hover:text-purple-300 transition-colors">📱 Mobile Web &amp; Android APK</Link></li>
                         <li><Link href="/about" className="hover:text-indigo-400 transition-colors">About Us</Link></li>
+                        <li><Link href="/pricing" className="hover:text-indigo-400 transition-colors">Pricing &amp; Plans</Link></li>
                         <li><Link href="/careers" className="hover:text-indigo-400 transition-colors">Careers</Link></li>
                         <li><Link href="/contact" className="hover:text-indigo-400 transition-colors">Contact</Link></li>
                         <li><Link href="/blog" className="hover:text-indigo-400 transition-colors">Blog</Link></li>

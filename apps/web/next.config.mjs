@@ -40,6 +40,30 @@ const nextConfig = {
 
 
 
+    async redirects() {
+        return [
+            {
+                source: '/stranger-chat',
+                destination: '/matrimony',
+                permanent: true,
+            },
+            {
+                source: '/omegle-alternative',
+                destination: '/matrimony',
+                permanent: true,
+            },
+            {
+                source: '/chat-with-boys',
+                destination: '/for-women',
+                permanent: true,
+            },
+            {
+                source: '/blog/girls-guide-to-chatting-with-cute-boys-online-safely',
+                destination: '/for-women',
+                permanent: true,
+            },
+        ];
+    },
     async headers() {
         return [
             {

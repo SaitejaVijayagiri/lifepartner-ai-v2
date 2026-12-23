@@ -1,15 +1,5 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import React from 'react';
-import AnonymousStrangerChat from '@/components/AnonymousStrangerChat';
-import { useRouter } from 'next/navigation';
-
-export default function StrangerChatPage() {
-    const router = useRouter();
-
-    return (
-        <AnonymousStrangerChat
-            onClose={() => router.push('/dashboard')}
-        />
-    );
+export default function StrangerChatRedirectPage() {
+    redirect('/matrimony');
 }

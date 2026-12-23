@@ -72,27 +72,49 @@ describe('Wallet & Payments', () => {
     });
 
     describe('POST /payments/create-order', () => {
-        it('should create cashfree order', async () => {
+        const origProvider = process.env.PAYMENT_PROVIDER;
+
+        beforeEach(() => {
+            process.env.PAYMENT_PROVIDER = 'cashfree';
+        });
+
+        afterEach(() => {
+            process.env.PAYMENT_PROVIDER = origProvider;
+        });
+
+        it('should create cashfree order for valid catalog bundle', async () => {
             (global.fetch as jest.Mock).mockResolvedValue({
                 ok: true,
                 json: async () => ({ payment_session_id: 'sess_123' })
             });
 
             const res = await request(app).post('/payments/create-order').send({
-                amount: 100,
+                amount: 99,
+                type: 'COINS',
                 phone: '9999999999'
             });
 
             expect(res.status).toBe(200);
             expect(res.body.payment_session_id).toBe('sess_123');
+            const sentBody = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+            expect(sentBody.order_amount).toBe(99);
+            expect(sentBody.order_meta.return_url).toContain('coins=100');
         });
 
-        it('rejects negative or zero amounts and ignores untrusted Origin headers', async () => {
+        it('rejects negative, arbitrary, or tampered amounts and ignores untrusted Origin headers', async () => {
             const badRes = await request(app).post('/payments/create-order').send({
                 amount: -50,
+                type: 'COINS',
                 phone: '9999999999'
             });
             expect(badRes.status).toBe(400);
+
+            const tamperedVipRes = await request(app).post('/payments/create-order').send({
+                amount: 1,
+                type: 'PREMIUM',
+                phone: '9999999999'
+            });
+            expect(tamperedVipRes.status).toBe(400);
 
             (global.fetch as jest.Mock).mockResolvedValue({
                 ok: true,
@@ -102,7 +124,7 @@ describe('Wallet & Payments', () => {
             const res = await request(app)
                 .post('/payments/create-order')
                 .set('Origin', 'https://evil-phish.example')
-                .send({ amount: 100, phone: '9999999999' });
+                .send({ amount: 399, type: 'COINS', phone: '9999999999' });
 
             expect(res.status).toBe(200);
             const sentBody = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
@@ -142,6 +164,101 @@ describe('Wallet & Payments', () => {
                 .set('Origin', 'https://www.lifepartnerai.in');
             expect(goodCorsRes.status).toBe(200);
             expect(goodCorsRes.headers['access-control-allow-origin']).toBe('https://www.lifepartnerai.in');
+        });
+    });
+
+    describe('Razorpay Dual-Gateway Support', () => {
+        const origProvider = process.env.PAYMENT_PROVIDER;
+        const origKeyId = process.env.RAZORPAY_KEY_ID;
+        const origKeySecret = process.env.RAZORPAY_KEY_SECRET;
+
+        beforeEach(() => {
+            process.env.PAYMENT_PROVIDER = 'razorpay';
+            process.env.RAZORPAY_KEY_ID = 'rzp_test_key123';
+            process.env.RAZORPAY_KEY_SECRET = 'rzp_test_secret456';
+        });
+
+        afterEach(() => {
+            process.env.PAYMENT_PROVIDER = origProvider;
+            process.env.RAZORPAY_KEY_ID = origKeyId;
+            process.env.RAZORPAY_KEY_SECRET = origKeySecret;
+        });
+
+        it('creates a Razorpay order in paise when PAYMENT_PROVIDER=razorpay', async () => {
+            (prisma.users.findUnique as jest.Mock).mockResolvedValue({
+                email: 'user@example.com',
+                full_name: 'Test User',
+                gender: 'male',
+                is_premium: false,
+            });
+            (global.fetch as jest.Mock).mockResolvedValue({
+                ok: true,
+                json: async () => ({ id: 'order_rzp_123', amount: 49900, currency: 'INR' }),
+            });
+
+            const res = await request(app)
+                .post('/payments/create-order')
+                .send({ amount: 499, type: 'PREMIUM' });
+
+            expect(res.status).toBe(200);
+            expect(res.body.provider).toBe('razorpay');
+            expect(res.body.order_id).toBe('order_rzp_123');
+            expect(res.body.amount).toBe(49900);
+            const sentBody = JSON.parse((global.fetch as jest.Mock).mock.calls[0][1].body);
+            expect(sentBody.amount).toBe(49900);
+            expect(sentBody.notes.userId).toBe('my-user-id');
+        });
+
+        it('rejects Razorpay verification when signature is invalid', async () => {
+            const res = await request(app)
+                .post('/payments/verify')
+                .send({
+                    provider: 'razorpay',
+                    razorpay_order_id: 'order_rzp_123',
+                    razorpay_payment_id: 'pay_rzp_123',
+                    razorpay_signature: 'tampered_signature',
+                });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toContain('Invalid Razorpay payment signature');
+            expect(prisma.users.update).not.toHaveBeenCalled();
+        });
+
+        it('verifies a valid Razorpay HMAC signature and credits VIP membership', async () => {
+            const crypto = require('crypto');
+            const sig = crypto
+                .createHmac('sha256', 'rzp_test_secret456')
+                .update('order_rzp_999|pay_rzp_999')
+                .digest('hex');
+
+            (prisma.transactions.findFirst as jest.Mock).mockResolvedValue(null);
+            (prisma.transactions.create as jest.Mock).mockResolvedValue({
+                id: 'tx_1',
+                users: { full_name: 'Test User', email: 'user@example.com' },
+            });
+            (global.fetch as jest.Mock)
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ id: 'order_rzp_999', notes: { userId: 'my-user-id' } }),
+                })
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ id: 'pay_rzp_999', order_id: 'order_rzp_999', status: 'captured', amount: 49900, currency: 'INR' }),
+                });
+
+            const res = await request(app)
+                .post('/payments/verify')
+                .send({
+                    provider: 'razorpay',
+                    razorpay_order_id: 'order_rzp_999',
+                    razorpay_payment_id: 'pay_rzp_999',
+                    razorpay_signature: sig,
+                });
+
+            expect(res.status).toBe(200);
+            expect(res.body.success).toBe(true);
+            expect(res.body.type).toBe('SUBSCRIPTION');
+            expect(prisma.users.update).toHaveBeenCalled();
         });
     });
 });

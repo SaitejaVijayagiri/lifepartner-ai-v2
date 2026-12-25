@@ -99,6 +99,9 @@ public class MainActivity extends BridgeActivity {
     private boolean shouldShowBanner = false;
     private boolean isBannerLoaded = false;
     private boolean isImeOpenForBanner = false;
+    private int lastBannerMarginPx = 0;
+    private int lastSentCssImeHeight = -1;
+    private int lastSentCssAvailableHeight = -1;
     private final Handler adRetryHandler = new Handler(Looper.getMainLooper());
 
     private View mCustomView = null;
@@ -234,7 +237,7 @@ public class MainActivity extends BridgeActivity {
         if (rootContent != null) {
             ViewCompat.setOnApplyWindowInsetsListener(rootContent, (v, insets) -> {
                 applyAndNotifyKeyboardInsets(v, insets);
-                return insets;
+                return WindowInsetsCompat.CONSUMED;
             });
             ViewCompat.setWindowInsetsAnimationCallback(
                 rootContent,
@@ -322,21 +325,28 @@ public class MainActivity extends BridgeActivity {
             updateBannerLayout();
         }
 
+        int effectiveImePx = Math.max(0, imeInsets.bottom - sysInsets.bottom);
+        int targetWebHeightPx = Math.max(0, v.getHeight() - neededTopPad - neededBottomPad - lastBannerMarginPx);
+        dispatchNativeKeyboardMetrics(v, imeOpenNow, effectiveImePx, targetWebHeightPx);
+    }
+
+    private void dispatchNativeKeyboardMetrics(View v, boolean imeOpenNow, int effectiveImePx, int targetWebHeightPx) {
+        if (v == null) return;
+        float density = Math.max(1f, getResources().getDisplayMetrics().density);
+        int cssImeHeight = imeOpenNow ? Math.max(1, Math.round(effectiveImePx / density)) : 0;
+        int cssAvailableHeight = targetWebHeightPx > 0 ? Math.round(targetWebHeightPx / density) : 0;
+        if (cssImeHeight == lastSentCssImeHeight && cssAvailableHeight == lastSentCssAvailableHeight) {
+            return;
+        }
+        lastSentCssImeHeight = cssImeHeight;
+        lastSentCssAvailableHeight = cssAvailableHeight;
+        final String js = "window.__NATIVE_IME_HEIGHT__=" + cssImeHeight
+            + ";window.__NATIVE_AVAILABLE_HEIGHT__=" + cssAvailableHeight
+            + ";window.dispatchEvent(new CustomEvent('nativeKeyboardChange',{detail:{height:" + cssImeHeight + ",availableHeight:" + cssAvailableHeight + "}}));";
         v.post(() -> {
             try {
                 if (getBridge() != null && getBridge().getWebView() != null) {
-                    final WebView webView = getBridge().getWebView();
-                    float density = Math.max(1f, getResources().getDisplayMetrics().density);
-                    int effectiveImePx = Math.max(0, imeInsets.bottom - sysInsets.bottom);
-                    int cssImeHeight = imeOpenNow ? Math.max(1, Math.round(effectiveImePx / density)) : 0;
-                    int webHeightPx = webView.getHeight() > 0
-                        ? webView.getHeight()
-                        : Math.max(0, v.getHeight() - neededTopPad - neededBottomPad);
-                    int cssAvailableHeight = Math.round(webHeightPx / density);
-                    final String js = "window.__NATIVE_IME_HEIGHT__=" + cssImeHeight
-                        + ";window.__NATIVE_AVAILABLE_HEIGHT__=" + cssAvailableHeight
-                        + ";window.dispatchEvent(new CustomEvent('nativeKeyboardChange',{detail:{height:" + cssImeHeight + ",availableHeight:" + cssAvailableHeight + "}}));";
-                    webView.evaluateJavascript(js, null);
+                    getBridge().getWebView().evaluateJavascript(js, null);
                 }
             } catch (Exception ignored) {}
         });
@@ -658,6 +668,8 @@ public class MainActivity extends BridgeActivity {
                     bannerHeightPx = size != null ? size.getHeightInPixels(MainActivity.this) : bannerAdView.getMeasuredHeight();
                 }
             }
+            boolean bannerMarginChanged = (bannerHeightPx != lastBannerMarginPx);
+            lastBannerMarginPx = bannerHeightPx;
             try {
                 if (getBridge() != null && getBridge().getWebView() != null) {
                     View webView = getBridge().getWebView();
@@ -671,6 +683,20 @@ public class MainActivity extends BridgeActivity {
                     }
                 }
             } catch (Exception ignored) {}
+            if (bannerMarginChanged) {
+                View rootContent = findViewById(android.R.id.content);
+                if (rootContent != null) {
+                    WindowInsetsCompat latest = ViewCompat.getRootWindowInsets(rootContent);
+                    if (latest != null) {
+                        Insets imeInsets = latest.getInsets(WindowInsetsCompat.Type.ime());
+                        Insets sysInsets = latest.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                        boolean imeOpenNow = imeInsets.bottom > sysInsets.bottom;
+                        int effectiveImePx = Math.max(0, imeInsets.bottom - sysInsets.bottom);
+                        int targetWebHeightPx = Math.max(0, rootContent.getHeight() - rootContent.getPaddingTop() - rootContent.getPaddingBottom() - lastBannerMarginPx);
+                        dispatchNativeKeyboardMetrics(rootContent, imeOpenNow, effectiveImePx, targetWebHeightPx);
+                    }
+                }
+            }
         });
     }
 

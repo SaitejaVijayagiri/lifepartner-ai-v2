@@ -383,6 +383,9 @@ export default function CommunityChat({
                             onChange={(e) => setInputText(e.target.value)}
                             enterKeyHint="send"
                             autoComplete="off"
+                            autoCorrect="on"
+                            autoCapitalize="sentences"
+                            spellCheck={true}
                             onFocus={(e) => {
                                 if (typeof window !== 'undefined') {
                                     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -407,6 +410,7 @@ export default function CommunityChat({
                         />
                         <button
                             type="submit"
+                            onMouseDown={(e) => e.preventDefault()}
                             disabled={!inputText.trim() || status !== 'connected'}
                             className="p-2 bg-indigo-600 text-white rounded-full hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-md"
                         >

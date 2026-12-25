@@ -271,7 +271,8 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
     };
 
     return (
-        <div className="fixed inset-0 z-[99990] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-2 sm:p-4">
+        <div className="fixed inset-0 z-[99990] flex flex-col items-center justify-center sm:p-4">
+            <div className="fixed inset-0 bg-black/95 backdrop-blur-md pointer-events-none" aria-hidden="true" />
             <div 
                 style={isMobile && viewportHeight > 0 ? {
                     height: `${viewportHeight}px`,
@@ -285,7 +286,7 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                     bottom: 'auto',
                     borderRadius: 0,
                 } : undefined}
-                className="w-full max-w-xl bg-slate-900 border border-indigo-500/30 rounded-3xl overflow-hidden shadow-2xl flex flex-col h-[90dvh] sm:h-[85dvh] relative"
+                className="w-full max-w-xl bg-slate-900 border border-indigo-500/30 rounded-3xl overflow-hidden shadow-2xl flex flex-col h-[100dvh] sm:h-[85dvh] relative z-10"
             >
 
                 {/* HEADER BAR */}
@@ -506,6 +507,9 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                                 onChange={(e) => setInputText(e.target.value)}
                                 enterKeyHint="send"
                                 autoComplete="off"
+                                autoCorrect="on"
+                                autoCapitalize="sentences"
+                                spellCheck={true}
                                 onFocus={(e) => {
                                     if (typeof window !== 'undefined') {
                                         window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -530,6 +534,7 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                             />
                             <button
                                 type="submit"
+                                onMouseDown={(e) => e.preventDefault()}
                                 disabled={!inputText.trim()}
                                 className="p-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-2xl transition-all shadow-md active:scale-95"
                             >

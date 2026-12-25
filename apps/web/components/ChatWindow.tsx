@@ -973,7 +973,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
         }
         setActiveSyncedTrack(null);
     };
-    const inputRef = useRef<HTMLInputElement>(null);
+    const inputRef = useRef<HTMLTextAreaElement>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const headerMenuRef = useRef<HTMLDivElement>(null);
     const attachmentMenuRef = useRef<HTMLDivElement>(null);
@@ -1021,16 +1021,27 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
         };
     }, [isMobile, isCallMode]);
 
-    // Keep chat scrolled to the bottom whenever mobile keyboard opens or viewport resizes
+    // Auto-grow message textarea smoothly up to ~5 lines and collapse back on send
+    useEffect(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        const maxHeight = isMobile ? 120 : 144;
+        const nextHeight = Math.min(el.scrollHeight, maxHeight);
+        el.style.height = `${nextHeight}px`;
+        el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
+    }, [inputText, isMobile]);
+
+    // Keep chat scrolled to the bottom when mobile keyboard opens if user wasn't scrolled up reading history
     useEffect(() => {
         if (!isMobile || !isKeyboardOpen || !scrollRef.current) return;
         const timer1 = setTimeout(() => {
-            if (scrollRef.current) {
+            if (scrollRef.current && !isUserScrollingRef.current) {
                 scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
             }
         }, 60);
         const timer2 = setTimeout(() => {
-            if (scrollRef.current) {
+            if (scrollRef.current && !isUserScrollingRef.current) {
                 scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
             }
         }, 280);
@@ -1302,7 +1313,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
             document.removeEventListener('mousedown', handleClickOutside);
             document.removeEventListener('touchstart', handleClickOutside);
         };
-    }, [showHeaderMenu, showAttachmentMenu, emojiPickerMsgId, activeMsgId]);
+    }, [showHeaderMenu, showAttachmentMenu, emojiPickerMsgId, activeMsgId, showStickers]);
 
     const handleClearChat = async (mode: 'me' | 'everyone') => {
         try {
@@ -2247,7 +2258,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
         handleReact(msgId, '❤️');
     };
 
-    const handleInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
         setInputText(e.target.value);
         if (socket) {
             const now = Date.now();
@@ -2275,7 +2286,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
             `}</style>
             {/* Premium Header */}
             {!isCallMode && (
-                <div className={`${isKeyboardOpen ? 'pt-2 pb-2 px-3 sm:px-4' : 'pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.875rem))] p-3.5 sm:p-4'} text-white flex justify-between items-center relative z-50 flex-shrink-0 transition-all duration-300 ${isIncognito ? 'bg-gradient-to-r from-purple-950 via-slate-950 to-purple-950 border-b border-purple-500/40 shadow-xl' : 'bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-700'}`}>
+                <div className={`${isKeyboardOpen ? 'pt-2 pb-2 px-3 sm:px-4' : 'pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.875rem))] p-3.5 sm:p-4'} text-white flex justify-between items-center relative z-50 flex-shrink-0 transition-all duration-150 ${isIncognito ? 'bg-gradient-to-r from-purple-950 via-slate-950 to-purple-950 border-b border-purple-500/40 shadow-xl' : 'bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-700'}`}>
                     {/* Decorative elements */}
                     <div className="absolute inset-0 overflow-hidden pointer-events-none">
                         <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2"></div>
@@ -2591,6 +2602,8 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                     <input
                         type="text"
                         autoFocus
+                        enterKeyHint="search"
+                        autoComplete="off"
                         value={chatSearchQuery}
                         onChange={(e) => setChatSearchQuery(e.target.value)}
                         placeholder="Search conversation..."
@@ -3657,12 +3670,13 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                     if (isUploadingMedia || isSendingMediaRef.current) return;
                     handleSend(e);
                 }}
-                className={`shrink-0 z-20 p-2 sm:p-4 border-t border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 flex gap-1.5 sm:gap-2 items-center relative transition-all duration-150 ${
+                className={`shrink-0 z-20 p-2 sm:p-4 border-t border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 flex gap-1.5 sm:gap-2 items-end relative transition-all duration-150 ${
                     isKeyboardOpen ? 'pb-2 sm:pb-3' : 'pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-[max(1rem,env(safe-area-inset-bottom))]'
                 }`}
             >
                 {showStickers && (
                     <StickerPicker
+                        maxHeight={isMobile && viewportHeight > 0 ? Math.max(150, Math.min(340, viewportHeight - 150)) : undefined}
                         onClose={() => setShowStickers(false)}
                         onSelect={(url) => {
                             setShowStickers(false);
@@ -3758,6 +3772,9 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     setShowAttachmentMenu(false);
+                                    if (!showStickers) {
+                                        inputRef.current?.blur();
+                                    }
                                     setShowStickers(!showStickers);
                                 }}
                                 className="sticker-picker-toggle w-full flex items-center gap-3 p-2.5 rounded-2xl hover:bg-emerald-50 dark:hover:bg-emerald-900/30 text-gray-700 dark:text-gray-200 transition-all font-semibold text-xs text-left"
@@ -3827,14 +3844,26 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                     <Zap className="w-4 h-4 sm:w-5 sm:h-5 fill-amber-500" />
                 </button>
 
-                <input
+                <textarea
                     ref={inputRef}
-                    type="text"
+                    rows={1}
                     value={inputText}
                     onChange={handleInput}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            if (isUploadingMedia || isSendingMediaRef.current) return;
+                            if (inputText.trim() || stagedFile) {
+                                handleSend();
+                            }
+                        }
+                    }}
                     disabled={isUploadingMedia}
                     enterKeyHint="send"
                     autoComplete="off"
+                    autoCorrect="on"
+                    autoCapitalize="sentences"
+                    spellCheck={true}
                     onFocus={() => {
                         if (typeof window !== 'undefined' && isMobile) {
                             window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -3846,7 +3875,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                 if (typeof window !== 'undefined' && isMobile) {
                                     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
                                 }
-                                if (scrollRef.current) {
+                                if (scrollRef.current && !isUserScrollingRef.current) {
                                     scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
                                 }
                                 if (!isMobile) {
@@ -3856,7 +3885,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         });
                     }}
                     placeholder={isIncognito ? "⏳ Type a message (disappears in 24 hours)..." : (replyTo ? `Reply to ${replyTo.senderName}...` : "Type...")}
-                    className={`flex-1 rounded-full sm:rounded-2xl px-3 py-2 sm:px-5 sm:py-3 text-base sm:text-sm min-w-0 focus:outline-none transition-all ${
+                    className={`flex-1 resize-none leading-5 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3 text-base sm:text-sm min-w-0 max-h-[120px] sm:max-h-[144px] focus:outline-none transition-colors ${
                         isIncognito
                             ? 'bg-slate-900 border border-purple-500/50 text-purple-100 placeholder:text-purple-400/60 focus:ring-2 focus:ring-purple-500/30 font-medium'
                             : 'bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder-gray-500 focus:ring-2 focus:ring-indigo-500/20'
@@ -3865,6 +3894,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
 
                 <button
                     type="submit"
+                    onMouseDown={(e) => e.preventDefault()}
                     disabled={isUploadingMedia || (!inputText.trim() && !stagedFile)}
                     className="p-2 sm:p-3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-full sm:rounded-xl hover:shadow-lg hover:shadow-indigo-500/30 disabled:opacity-50 disabled:hover:shadow-none disabled:cursor-not-allowed transition-all flex-shrink-0 cursor-pointer"
                     title={isUploadingMedia ? "Uploading attachment..." : "Send Message"}

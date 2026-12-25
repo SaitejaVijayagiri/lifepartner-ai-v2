@@ -404,6 +404,10 @@ export default function FloatingLoveGuru() {
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     enterKeyHint="send"
+                    autoComplete="off"
+                    autoCorrect="on"
+                    autoCapitalize="sentences"
+                    spellCheck={true}
                     onFocus={(e) => {
                         if (typeof window !== 'undefined' && isViewportMobile) {
                             window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
@@ -427,6 +431,7 @@ export default function FloatingLoveGuru() {
                 />
                 <button
                     type="submit"
+                    onMouseDown={(e) => e.preventDefault()}
                     disabled={!input.trim() || loading}
                     className="bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 active:scale-95 disabled:opacity-50 disabled:active:scale-100 text-white rounded-full w-10 h-10 flex items-center justify-center transition-all shadow-md focus:outline-none cursor-pointer"
                 >

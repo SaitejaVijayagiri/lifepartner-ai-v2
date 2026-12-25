@@ -85,7 +85,7 @@ const LazySticker = ({ url, isSaved, isDragging }: { url: string; isSaved?: bool
     );
 };
 
-export default function StickerPicker({ onSelect, onClose }: { onSelect: (url: string) => void, onClose: () => void }) {
+export default function StickerPicker({ onSelect, onClose, maxHeight }: { onSelect: (url: string) => void, onClose: () => void, maxHeight?: number }) {
     const [activeTab, setActiveTab] = useState<'mine' | 'store'>('mine');
     const [storeCategory, setStoreCategory] = useState<'all' | 'love' | 'funny' | 'cute' | 'party'>('all');
     const [savedStickers, setSavedStickers] = useState<string[]>([]);
@@ -241,7 +241,10 @@ export default function StickerPicker({ onSelect, onClose }: { onSelect: (url: s
     });
 
     return (
-        <div className="sticker-picker-container absolute bottom-20 right-4 left-4 md:left-auto md:w-80 max-h-[min(360px,48dvh)] flex flex-col bg-white dark:bg-gray-900 shadow-2xl rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden z-[110] animate-in slide-in-from-bottom-5">
+        <div
+            style={maxHeight ? { maxHeight: `${maxHeight}px` } : undefined}
+            className="sticker-picker-container absolute bottom-20 right-4 left-4 md:left-auto md:w-80 max-h-[min(360px,48dvh)] flex flex-col bg-white dark:bg-gray-900 shadow-2xl rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden z-[110] animate-in slide-in-from-bottom-5"
+        >
             {/* Header / Tabs */}
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 p-2 bg-gray-50 dark:bg-gray-800/50">
                 <div className="flex gap-1">

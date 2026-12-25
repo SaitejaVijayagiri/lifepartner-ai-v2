@@ -1277,10 +1277,15 @@ const StoryModal = ({
                             </button>
                             <input
                                 type="text"
+                                enterKeyHint="send"
+                                autoComplete="off"
+                                autoCorrect="on"
+                                autoCapitalize="sentences"
+                                spellCheck={true}
                                 placeholder={`Reply to ${displayName}...`}
                                 value={replyText}
                                 onChange={(e) => setReplyText(e.target.value)}
-                                className="flex-1 min-w-0 bg-white/10 backdrop-blur-md text-white placeholder-white/60 px-4 py-2.5 sm:py-3 rounded-full border border-white/20 focus:outline-none focus:border-white/50 text-sm"
+                                className="flex-1 min-w-0 bg-white/10 backdrop-blur-md text-white placeholder-white/60 px-4 py-2.5 sm:py-3 rounded-full border border-white/20 focus:outline-none focus:border-white/50 text-base sm:text-sm"
                                 onClick={(e) => e.stopPropagation()}
                                 onMouseDown={(e) => e.stopPropagation()}
                                 onTouchStart={(e) => e.stopPropagation()}
@@ -1303,6 +1308,7 @@ const StoryModal = ({
                             {replyText.trim() ? (
                                 <button
                                     type="button"
+                                    onMouseDown={(e) => e.preventDefault()}
                                     className="p-3 bg-gradient-to-r from-indigo-500 to-purple-600 rounded-full text-white hover:opacity-90 transition-opacity disabled:opacity-50 shrink-0 cursor-pointer"
                                     onClick={handleSendReply}
                                     disabled={isSending}

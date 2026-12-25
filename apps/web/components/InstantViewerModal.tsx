@@ -440,14 +440,20 @@ export default function InstantViewerModal({
                             <form onSubmit={handleSendReply} className="flex items-center space-x-2">
                                 <input
                                     type="text"
+                                    enterKeyHint="send"
+                                    autoComplete="off"
+                                    autoCorrect="on"
+                                    autoCapitalize="sentences"
+                                    spellCheck={true}
                                     value={replyText}
                                     onChange={(e) => setReplyText(e.target.value)}
                                     placeholder={`Reply to ${senderName}...`}
-                                    className="flex-1 bg-slate-900 border border-slate-800 rounded-full px-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
+                                    className="flex-1 bg-slate-900 border border-slate-800 rounded-full px-4 py-2 text-base sm:text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
                                 />
                                 {replyText.trim() ? (
                                     <button
                                         type="submit"
+                                        onMouseDown={(e) => e.preventDefault()}
                                         disabled={sendingReply}
                                         className="px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center space-x-1 shadow-md transition-all active:scale-95 disabled:opacity-50"
                                     >

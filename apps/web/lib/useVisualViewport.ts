@@ -44,10 +44,20 @@ export function useVisualViewport(): VisualViewportState {
             return tag === 'INPUT' || tag === 'TEXTAREA' || (activeEl as HTMLElement).isContentEditable;
         };
 
+        const pendingTimers: ReturnType<typeof setTimeout>[] = [];
+        const scheduleUpdate = (delay: number) => {
+            const id = setTimeout(() => {
+                const idx = pendingTimers.indexOf(id);
+                if (idx !== -1) pendingTimers.splice(idx, 1);
+                updateViewport();
+            }, delay);
+            pendingTimers.push(id);
+        };
+
         const updateViewport = () => {
             const isCoarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
             const isTouchDevice = isCoarsePointer || (navigator.maxTouchPoints || 0) > 0;
-            const isMobileScreen = window.innerWidth < 768 || (isTouchDevice && (window.innerWidth <= 1024 || window.innerHeight <= 600));
+            const isMobileScreen = window.innerWidth < 768 || (isTouchDevice && (window.innerWidth < 1024 || window.innerHeight <= 600));
             const vv = window.visualViewport;
             const isInputActive = checkInputActive();
 
@@ -66,7 +76,7 @@ export function useVisualViewport(): VisualViewportState {
                         baseHeightRef.current = Math.max(rawVvHeight, window.innerHeight);
                     }
                 } else if (baseHeightRef.current === 0) {
-                    baseHeightRef.current = Math.max(window.screen.height, window.innerHeight);
+                    baseHeightRef.current = Math.max(rawVvHeight, window.innerHeight);
                 }
 
                 // Enforce upper bound using closed baseline minus reported native IME, and native WebView height if provided
@@ -90,21 +100,44 @@ export function useVisualViewport(): VisualViewportState {
                 const heightDiff = Math.max(iosDiff, androidDiff, nativeIme);
                 // Virtual keyboard is considered open if viewport shrunk by > 100px, native IME > 60px, or input is focused with > 45px reduction
                 const keyboardVisible = heightDiff > 100 || nativeIme > 60 || (isInputActive && heightDiff > 45);
+                const nextKeyboardHeight = keyboardVisible ? Math.max(0, heightDiff) : 0;
 
-                setState({
-                    isMobile: true,
-                    isKeyboardOpen: keyboardVisible,
-                    viewportHeight: currentHeight,
-                    viewportTop: currentTop,
-                    keyboardHeight: keyboardVisible ? Math.max(0, heightDiff) : 0,
+                setState((prev) => {
+                    if (
+                        prev.isMobile === true &&
+                        prev.isKeyboardOpen === keyboardVisible &&
+                        prev.viewportHeight === currentHeight &&
+                        prev.viewportTop === currentTop &&
+                        prev.keyboardHeight === nextKeyboardHeight
+                    ) {
+                        return prev;
+                    }
+                    return {
+                        isMobile: true,
+                        isKeyboardOpen: keyboardVisible,
+                        viewportHeight: currentHeight,
+                        viewportTop: currentTop,
+                        keyboardHeight: nextKeyboardHeight,
+                    };
                 });
             } else {
-                setState({
-                    isMobile: false,
-                    isKeyboardOpen: false,
-                    viewportHeight: 0,
-                    viewportTop: 0,
-                    keyboardHeight: 0,
+                setState((prev) => {
+                    if (
+                        !prev.isMobile &&
+                        !prev.isKeyboardOpen &&
+                        prev.viewportHeight === 0 &&
+                        prev.viewportTop === 0 &&
+                        prev.keyboardHeight === 0
+                    ) {
+                        return prev;
+                    }
+                    return {
+                        isMobile: false,
+                        isKeyboardOpen: false,
+                        viewportHeight: 0,
+                        viewportTop: 0,
+                        keyboardHeight: 0,
+                    };
                 });
             }
         };
@@ -125,26 +158,27 @@ export function useVisualViewport(): VisualViewportState {
 
         const handleOrientationChange = () => {
             baseHeightRef.current = 0;
-            setTimeout(updateViewport, 150);
-            setTimeout(updateViewport, 400);
+            scheduleUpdate(150);
+            scheduleUpdate(400);
         };
         window.addEventListener('orientationchange', handleOrientationChange);
 
         const handleFocusIn = () => {
-            setTimeout(updateViewport, 50);
-            setTimeout(updateViewport, 150);
-            setTimeout(updateViewport, 300);
-            setTimeout(updateViewport, 480);
+            scheduleUpdate(50);
+            scheduleUpdate(150);
+            scheduleUpdate(300);
+            scheduleUpdate(480);
         };
         const handleFocusOut = () => {
-            setTimeout(updateViewport, 100);
-            setTimeout(updateViewport, 300);
-            setTimeout(updateViewport, 480);
+            scheduleUpdate(100);
+            scheduleUpdate(300);
+            scheduleUpdate(480);
         };
         window.addEventListener('focusin', handleFocusIn);
         window.addEventListener('focusout', handleFocusOut);
 
         return () => {
+            pendingTimers.forEach(clearTimeout);
             if (vv) {
                 vv.removeEventListener('resize', updateViewport);
                 vv.removeEventListener('scroll', updateViewport);

@@ -243,7 +243,7 @@ export default function StickerPicker({ onSelect, onClose, maxHeight }: { onSele
     return (
         <div
             style={maxHeight ? { maxHeight: `${maxHeight}px` } : undefined}
-            className="sticker-picker-container absolute bottom-20 right-4 left-4 md:left-auto md:w-80 max-h-[min(360px,48dvh)] flex flex-col bg-white dark:bg-gray-900 shadow-2xl rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden z-[110] animate-in slide-in-from-bottom-5"
+            className="sticker-picker-container absolute bottom-full mb-2 right-3 left-3 md:left-auto md:right-4 md:w-80 max-h-[min(360px,48dvh)] flex flex-col bg-white dark:bg-gray-900 shadow-2xl rounded-2xl border border-gray-200 dark:border-gray-700 overflow-hidden z-[110] animate-in slide-in-from-bottom-5"
         >
             {/* Header / Tabs */}
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 p-2 bg-gray-50 dark:bg-gray-800/50">

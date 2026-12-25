@@ -480,7 +480,7 @@ const VoiceNoteWaveformPlayer = ({ audioUrl, isMe }: { audioUrl: string; isMe: b
     return (
         <div 
             onClick={(e) => e.stopPropagation()} 
-            className={`flex items-center gap-3 p-3 rounded-2xl min-w-[210px] sm:min-w-[240px] select-none my-1 ${isMe ? 'bg-indigo-700/60 border border-white/20' : 'bg-slate-800/80 border border-white/10'}`}
+            className={`flex items-center gap-2 sm:gap-3 p-2.5 sm:p-3 rounded-2xl min-w-[170px] w-full max-w-[260px] sm:min-w-[240px] select-none my-1 ${isMe ? 'bg-indigo-700/60 border border-white/20' : 'bg-slate-800/80 border border-white/10'}`}
         >
             <button
                 type="button"
@@ -633,7 +633,7 @@ const YoutubeEmbedCard = ({ videoId, onFullscreen }: { videoId: string, onFullsc
     const [isPlaying, setIsPlaying] = useState(false);
 
     return (
-        <div className="relative w-[260px] h-[146px] sm:w-[320px] sm:h-[180px] rounded-xl overflow-hidden bg-black/10 border border-black/10 dark:border-white/10 shadow-sm mt-1 shrink-0 group">
+        <div className="relative w-[min(260px,calc(100vw-88px))] aspect-video sm:w-[320px] sm:h-[180px] rounded-xl overflow-hidden bg-black/10 border border-black/10 dark:border-white/10 shadow-sm mt-1 shrink-0 group">
             {isPlaying ? (
                 <iframe
                     src={`https://www.youtube.com/embed/${videoId}?autoplay=1`}
@@ -2286,7 +2286,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
             `}</style>
             {/* Premium Header */}
             {!isCallMode && (
-                <div className={`${isKeyboardOpen ? 'pt-2 pb-2 px-3 sm:px-4' : 'pt-[max(0.875rem,calc(env(safe-area-inset-top,0px)+0.875rem))] p-3.5 sm:p-4'} text-white flex justify-between items-center relative z-50 flex-shrink-0 transition-all duration-150 ${isIncognito ? 'bg-gradient-to-r from-purple-950 via-slate-950 to-purple-950 border-b border-purple-500/40 shadow-xl' : 'bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-700'}`}>
+                <div className={`${isKeyboardOpen ? 'py-2 px-2.5 sm:px-4' : 'pt-[max(0.75rem,calc(env(safe-area-inset-top,0px)+0.75rem))] pb-3 px-2.5 sm:p-4'} text-white flex justify-between items-center relative z-50 flex-shrink-0 transition-all duration-150 ${isIncognito ? 'bg-gradient-to-r from-purple-950 via-slate-950 to-purple-950 border-b border-purple-500/40 shadow-xl' : 'bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-700'}`}>
                     {/* Decorative elements */}
                     <div className="absolute inset-0 overflow-hidden pointer-events-none">
                         <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2"></div>
@@ -2364,7 +2364,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         </div>
                     </div>
 
-                    <div className="flex gap-1 sm:gap-1.5 relative z-10 flex-shrink-0 items-center">
+                    <div className="flex gap-0.5 sm:gap-1.5 relative z-10 flex-shrink-0 items-center">
                         <button
                             onClick={() => {
                                 if (onAudioCall) onAudioCall();
@@ -2387,7 +2387,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         </button>
                         <button
                             onClick={() => setShowJukebox(true)}
-                            className="p-1.5 sm:p-2 text-pink-200 dark:text-pink-300 hover:text-white hover:bg-pink-500/20 rounded-xl transition-all relative group"
+                            className="hidden sm:inline-flex p-1.5 sm:p-2 text-pink-200 dark:text-pink-300 hover:text-white hover:bg-pink-500/20 rounded-xl transition-all relative group"
                             title="Music & Video Vibe Jukebox"
                         >
                             <Headphones size={18} className="animate-pulse" />
@@ -2407,7 +2407,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                     socket.emit("incognito_toggle", { to: partner.id, from: myId, enabled: nextState });
                                 }
                             }}
-                            className={`p-1.5 sm:p-2 rounded-xl transition-all relative group ${isIncognito ? 'bg-purple-600 text-white shadow-lg animate-pulse' : 'text-purple-200 hover:text-white hover:bg-purple-500/20'}`}
+                            className={`hidden sm:inline-flex p-1.5 sm:p-2 rounded-xl transition-all relative group ${isIncognito ? 'bg-purple-600 text-white shadow-lg animate-pulse' : 'text-purple-200 hover:text-white hover:bg-purple-500/20'}`}
                             title={isIncognito ? "Disappearing Chat Active (Messages vanish after 24 hours)" : "Turn on Disappearing Chat (Messages vanish after 24 hours)"}
                         >
                             <Clock size={18} />
@@ -2415,14 +2415,48 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         <div className="relative" ref={headerMenuRef}>
                             <button
                                 onClick={() => setShowHeaderMenu(prev => !prev)}
-                                className="p-2 sm:p-2.5 text-white/80 hover:text-white hover:bg-white/10 rounded-xl transition-all"
+                                className="p-1.5 sm:p-2 text-white/80 hover:text-white hover:bg-white/10 rounded-xl transition-all"
                                 title="More Options"
                             >
-                                <MoreVertical size={20} />
+                                <MoreVertical size={18} />
                             </button>
 
                             {showHeaderMenu && (
-                                <div className="absolute right-0 top-full mt-2 w-52 max-h-[calc(100dvh-120px)] overflow-y-auto bg-white dark:bg-gray-800 rounded-xl shadow-xl border border-gray-100 dark:border-gray-700 z-[3000] animate-in slide-in-from-top-2 duration-200">
+                                <div
+                                    style={isMobile && viewportHeight > 0 ? { maxHeight: `${Math.max(180, viewportHeight - 96)}px` } : undefined}
+                                    className="absolute right-0 top-full mt-2 w-52 max-h-[calc(100dvh-120px)] overflow-y-auto bg-white dark:bg-gray-800 rounded-xl shadow-xl border border-gray-100 dark:border-gray-700 z-[3000] animate-in slide-in-from-top-2 duration-200"
+                                >
+                                    <button
+                                        onClick={() => {
+                                            setShowJukebox(true);
+                                            setShowHeaderMenu(false);
+                                        }}
+                                        className="sm:hidden w-full text-left px-4 py-2.5 text-sm text-pink-600 dark:text-pink-400 hover:bg-pink-50 dark:hover:bg-pink-900/30 flex items-center gap-3 transition-colors font-semibold"
+                                    >
+                                        <Headphones size={18} className="text-pink-500" />
+                                        Music & Video Jukebox
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            const nextState = !isIncognito;
+                                            setIsIncognito(nextState);
+                                            setShowHeaderMenu(false);
+                                            if (!nextState) {
+                                                toast.info("⏳ Disappearing Chat turned OFF.");
+                                            } else {
+                                                toast.success("⏳ Disappearing Chat turned ON! Messages will disappear after 24 hours.");
+                                            }
+                                            if (socket && partner?.id) {
+                                                const myId = user?.id || user?.userId || (typeof window !== 'undefined' ? localStorage.getItem('userId') : null);
+                                                socket.emit("disappearing_toggle", { to: partner.id, from: myId, enabled: nextState });
+                                                socket.emit("incognito_toggle", { to: partner.id, from: myId, enabled: nextState });
+                                            }
+                                        }}
+                                        className="sm:hidden w-full text-left px-4 py-2.5 text-sm text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900/30 flex items-center gap-3 transition-colors font-semibold"
+                                    >
+                                        <Clock size={18} className="text-purple-500" />
+                                        {isIncognito ? 'Turn Off 24h Messages' : 'Disappearing Chat (24h)'}
+                                    </button>
                                     <button
                                         onClick={() => {
                                             setGameMode('snakes');
@@ -2531,8 +2565,8 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                             )}
                         </div>
 
-                        <button onClick={onClose} aria-label="Close" data-chat-close="true" title="Close" className="p-2 sm:p-2.5 text-white/80 hover:text-white hover:bg-white/10 rounded-xl transition-all ml-1">
-                            <X size={20} />
+                        <button onClick={onClose} aria-label="Close" data-chat-close="true" title="Close" className="p-1.5 sm:p-2 text-white/80 hover:text-white hover:bg-white/10 rounded-xl transition-all">
+                            <X size={19} />
                         </button>
                     </div>
                 </div>
@@ -2551,7 +2585,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
             {/* Real-time Synced Music Player Bar */}
             {activeSyncedTrack && (
                 <div className="bg-gradient-to-r from-purple-900/95 via-pink-900/90 to-indigo-900/95 text-white px-4 py-2.5 flex items-center justify-between border-b border-purple-500/30 shadow-lg z-30 flex-shrink-0 animate-in slide-in-from-top-2 duration-200">
-                    <div className="flex items-center space-x-3 min-w-0">
+                    <div className="flex items-center space-x-3 min-w-0 flex-1 pr-2">
                         <div className="relative flex-shrink-0">
                             <img
                                 src={activeSyncedTrack.coverUrl || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400'}
@@ -2563,14 +2597,14 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                 <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-emerald-500 border-2 border-slate-900 rounded-full"></span>
                             )}
                         </div>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
                                 <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-purple-500/40 text-purple-200">
                                     🎧 Listening Together
                                 </span>
                             </div>
-                            <p className="font-bold text-xs truncate max-w-[170px] sm:max-w-[280px]">{activeSyncedTrack.title}</p>
-                            <p className="text-[10px] text-purple-200/80 truncate max-w-[170px] sm:max-w-[280px]">{activeSyncedTrack.artist}</p>
+                            <p className="font-bold text-xs truncate w-full">{activeSyncedTrack.title}</p>
+                            <p className="text-[10px] text-purple-200/80 truncate w-full">{activeSyncedTrack.artist}</p>
                         </div>
                     </div>
 
@@ -2649,6 +2683,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
             )}
 
             {/* Messages - Premium Design */}
+            <div className="relative flex-1 min-h-0 flex flex-col">
             <div className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4 space-y-3 transition-colors duration-300 ${
                 isKeyboardOpen ? 'pb-3' : 'pb-6 sm:pb-12'
             } ${isIncognito ? 'bg-slate-950 text-purple-100' : 'bg-gradient-to-b from-slate-50 to-gray-50 dark:from-gray-950 dark:to-gray-900'}`} ref={scrollRef}>
@@ -2834,7 +2869,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                     {/* Emoji picker popup */}
                                     {emojiPickerMsgId === msg.id && (
                                         <div
-                                            className={`emoji-picker-container absolute ${isMe ? 'right-0' : 'left-0'} -top-12 z-50 flex gap-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl px-2 py-1.5 shadow-xl animate-in zoom-in-95 duration-150`}
+                                            className={`emoji-picker-container absolute ${isMe ? 'right-0' : 'left-0'} -top-12 z-50 flex gap-1 max-w-[calc(100vw-24px)] overflow-x-auto no-scrollbar bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl px-2 py-1.5 shadow-xl animate-in zoom-in-95 duration-150`}
                                         >
                                             {QUICK_EMOJIS.map(e => (
                                                 <button
@@ -2936,7 +2971,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                                         <p className={`text-[11px] font-semibold mb-0.5 ${
                                                             isMe ? 'text-white/90' : 'text-indigo-600 dark:text-indigo-400'
                                                         }`}>{rName}</p>
-                                                        <p className={`text-[11px] truncate max-w-[200px] ${
+                                                        <p className={`text-[11px] truncate max-w-full ${
                                                             isMe ? 'text-white/70' : 'text-gray-500 dark:text-gray-400'
                                                         }`}>{rText}</p>
                                                     </div>
@@ -2949,7 +2984,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                             const instantId = parts[0];
                                             const initialUrl = parts[1] ? decodeURIComponent(parts[1]) : null;
                                             return (
-                                                <div className="p-3 bg-slate-950 text-white rounded-2xl border border-amber-500/40 shadow-lg flex flex-col space-y-2 min-w-[200px]">
+                                                <div className="p-3 bg-slate-950 text-white rounded-2xl border border-amber-500/40 shadow-lg flex flex-col space-y-2 min-w-[165px] w-full max-w-[240px] sm:min-w-[200px]">
                                                     <div className="flex items-center space-x-1.5 text-amber-400 font-bold text-[11px]">
                                                         <Zap className="w-3.5 h-3.5 fill-amber-400" />
                                                         <span>INSTANT SNAP • VIEW ONCE</span>
@@ -2997,9 +3032,9 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                                 </div>
                                             </div>
                                         ) : cleanMsgText.startsWith('[IMAGE]') ? (
-                                            <img src={resolveMediaUrl(cleanMsgText.replace('[IMAGE]', ''))} className="max-w-[200px] sm:max-w-[250px] max-h-[300px] rounded-xl object-cover cursor-pointer hover:opacity-90 mt-1" alt="attachment" onClick={() => setFullscreenMedia({ url: resolveMediaUrl(cleanMsgText.replace('[IMAGE]', '')), type: 'image' })} />
+                                            <img src={resolveMediaUrl(cleanMsgText.replace('[IMAGE]', ''))} className="w-full max-w-[200px] sm:max-w-[250px] max-h-[300px] rounded-xl object-cover cursor-pointer hover:opacity-90 mt-1" alt="attachment" onClick={() => setFullscreenMedia({ url: resolveMediaUrl(cleanMsgText.replace('[IMAGE]', '')), type: 'image' })} />
                                         ) : cleanMsgText.startsWith('[VIDEO]') ? (
-                                            <div className="relative max-w-[220px] sm:max-w-[260px] rounded-xl overflow-hidden mt-1 group bg-black">
+                                            <div className="relative w-full max-w-[220px] sm:max-w-[260px] rounded-xl overflow-hidden mt-1 group bg-black">
                                                 <video
                                                     src={resolveMediaUrl(cleanMsgText.replace('[VIDEO]', ''))}
                                                     className="w-full max-h-[260px] object-cover rounded-xl"
@@ -3239,7 +3274,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                         })() : cleanMsgText.startsWith('[DATE_INVITE:') ? (() => {
                                             const dateId = cleanMsgText.replace('[DATE_INVITE:', '').replace(']', '');
                                             return (
-                                                <div className="bg-white/10 dark:bg-black/20 p-4 rounded-xl border border-white/20 dark:border-gray-700 min-w-[200px] flex flex-col items-center">
+                                                <div className="bg-white/10 dark:bg-black/20 p-3.5 sm:p-4 rounded-xl border border-white/20 dark:border-gray-700 min-w-[165px] w-full max-w-[240px] sm:min-w-[200px] flex flex-col items-center">
                                                     <div className="w-12 h-12 bg-rose-100 dark:bg-rose-900/40 text-rose-500 rounded-full flex items-center justify-center mb-2">
                                                         <CalendarClock size={24} />
                                                     </div>
@@ -3360,7 +3395,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                     {activeMsgId === msg.id && (
                                         <div 
                                             onClick={(e) => e.stopPropagation()}
-                                            className={`message-action-bar absolute ${isMe ? 'right-0' : 'left-0'} -bottom-8 flex sm:hidden items-center gap-1.5 px-3 py-1 bg-white/95 dark:bg-gray-800/95 backdrop-blur-md border border-gray-200 dark:border-gray-700 rounded-full shadow-lg z-30 select-none animate-in fade-in zoom-in-95 duration-100`}
+                                            className={`message-action-bar absolute ${isMe ? 'right-0' : 'left-0'} -bottom-8 flex sm:hidden items-center gap-1 max-w-[calc(100vw-24px)] overflow-x-auto no-scrollbar whitespace-nowrap px-2.5 py-1 bg-white/95 dark:bg-gray-800/95 backdrop-blur-md border border-gray-200 dark:border-gray-700 rounded-full shadow-lg z-30 select-none animate-in fade-in zoom-in-95 duration-100`}
                                         >
                                             <button
                                                 type="button"
@@ -3500,9 +3535,11 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         </div>
                     </div>
                 )}
-            {/* Floating Scroll to Bottom Button */}
+            </div>
+            {/* Floating Scroll to Bottom Button (anchored cleanly above reply bar / input bar) */}
             {showScrollBottom && (
                 <button
+                    type="button"
                     onClick={() => {
                         isUserScrollingRef.current = false;
                         setShowScrollBottom(false);
@@ -3510,8 +3547,9 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                             scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
                         }
                     }}
-                    className="absolute bottom-20 right-6 z-40 p-2.5 rounded-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-xl hover:scale-110 active:scale-95 transition-all flex items-center justify-center border border-white/30 cursor-pointer animate-bounce"
+                    className="absolute bottom-3 right-4 z-40 h-10 w-10 rounded-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-xl hover:scale-110 active:scale-95 transition-all flex items-center justify-center border border-white/30 cursor-pointer"
                     title="Scroll to latest messages"
+                    aria-label="Scroll to latest messages"
                 >
                     <ChevronDown size={20} />
                 </button>
@@ -3691,7 +3729,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         <button
                             type="button"
                             onClick={stopRecording}
-                            className="p-2 sm:p-3 bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400 rounded-lg sm:rounded-xl transition-all flex items-center gap-1 animate-pulse"
+                            className="h-10 sm:h-11 px-2.5 sm:px-3 bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400 rounded-full sm:rounded-2xl transition-all flex items-center gap-1 animate-pulse shrink-0"
                             title="Stop Recording"
                         >
                             <Square className="w-4 h-4" fill="currentColor" />
@@ -3702,7 +3740,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                             type="button"
                             onClick={() => setShowAttachmentMenu(!showAttachmentMenu)}
                             disabled={isUploadingMedia}
-                            className={`p-2.5 sm:p-3 rounded-full sm:rounded-2xl transition-all duration-200 ${
+                            className={`h-10 w-10 sm:h-11 sm:w-11 flex items-center justify-center rounded-full sm:rounded-2xl transition-all duration-200 shrink-0 ${
                                 showAttachmentMenu 
                                     ? 'bg-purple-600 text-white shadow-lg rotate-45 scale-105' 
                                     : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
@@ -3715,7 +3753,10 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
 
                     {/* Floating Glassmorphism Attachment Options Popup */}
                     {showAttachmentMenu && (
-                        <div className="absolute bottom-14 left-0 w-64 bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl rounded-3xl p-2 shadow-2xl border border-gray-200/80 dark:border-gray-700/80 z-[3000] animate-in slide-in-from-bottom-3 duration-200 space-y-1">
+                        <div
+                            style={isMobile && viewportHeight > 0 ? { maxHeight: `${Math.max(180, viewportHeight - 140)}px` } : undefined}
+                            className="absolute bottom-full mb-2 left-0 w-64 max-h-[min(420px,calc(100dvh-160px))] overflow-y-auto bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl rounded-3xl p-2 shadow-2xl border border-gray-200/80 dark:border-gray-700/80 z-[3000] animate-in slide-in-from-bottom-3 duration-200 space-y-1"
+                        >
                             <button
                                 type="button"
                                 onClick={() => {
@@ -3837,11 +3878,11 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         setShowInstantCamera(true);
                     }}
                     disabled={isUploadingMedia || isRecording}
-                    className="p-2 sm:p-2.5 rounded-full sm:rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-500 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200/70 dark:border-amber-800/60 transition-all flex-shrink-0 cursor-pointer disabled:opacity-50"
+                    className="h-10 w-10 sm:h-11 sm:w-11 flex items-center justify-center rounded-full sm:rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-500 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200/70 dark:border-amber-800/60 transition-all flex-shrink-0 cursor-pointer disabled:opacity-50"
                     title="Send Instant Snap (View Once) ⚡"
                     aria-label="Send Instant Snap"
                 >
-                    <Zap className="w-4 h-4 sm:w-5 sm:h-5 fill-amber-500" />
+                    <Zap className="w-[18px] h-[18px] sm:w-5 sm:h-5 fill-amber-500" />
                 </button>
 
                 <textarea
@@ -3896,13 +3937,13 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                     type="submit"
                     onMouseDown={(e) => e.preventDefault()}
                     disabled={isUploadingMedia || (!inputText.trim() && !stagedFile)}
-                    className="p-2 sm:p-3 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-full sm:rounded-xl hover:shadow-lg hover:shadow-indigo-500/30 disabled:opacity-50 disabled:hover:shadow-none disabled:cursor-not-allowed transition-all flex-shrink-0 cursor-pointer"
+                    className="h-10 w-10 sm:h-11 sm:w-11 flex items-center justify-center bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-full sm:rounded-2xl hover:shadow-lg hover:shadow-indigo-500/30 disabled:opacity-50 disabled:hover:shadow-none disabled:cursor-not-allowed transition-all flex-shrink-0 cursor-pointer"
                     title={isUploadingMedia ? "Uploading attachment..." : "Send Message"}
                 >
                     {isUploadingMedia ? (
                         <div className="w-4 h-4 sm:w-5 sm:h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : (
-                        <Send className="w-4 h-4 sm:w-5 sm:h-5 relative -ml-0.5 sm:ml-0" />
+                        <Send className="w-[18px] h-[18px] sm:w-5 sm:h-5 -ml-0.5 sm:ml-0" />
                     )}
                 </button>
             </form>
@@ -4283,7 +4324,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                     onClick={() => !isBlocking && setShowBlockModal(false)}
                 >
                     <div 
-                        className="bg-white dark:bg-gray-900 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 border border-red-100 dark:border-red-900/40" 
+                        className="bg-white dark:bg-gray-900 rounded-3xl w-full max-w-md max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 border border-red-100 dark:border-red-900/40" 
                         onClick={e => e.stopPropagation()}
                     >
                         {/* Header */}
@@ -4306,7 +4347,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         </div>
 
                         {/* Modal Body */}
-                        <div className="p-5 sm:p-6 space-y-4 max-h-[calc(85vh-200px)] overflow-y-auto">
+                        <div className="p-5 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto">
                             {/* Safety Notice */}
                             <div className="p-3.5 bg-gray-50 dark:bg-gray-800/60 rounded-2xl border border-gray-100 dark:border-gray-700/60 text-xs text-gray-600 dark:text-gray-300 space-y-1.5">
                                 <div className="flex items-start gap-2">

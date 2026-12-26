@@ -160,12 +160,16 @@ export default function RewardedAdModal({
     return createPortal(
         <div
             className="fixed inset-0 z-[100050] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
-            onClick={(e) => { if (!isPlayingAd && e.target === e.currentTarget) onClose(); }}
+            onClick={(e) => {
+                e.stopPropagation();
+                if (!isPlayingAd && e.target === e.currentTarget) onClose();
+            }}
         >
             <div
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="rewarded-ad-title"
+                onClick={(e) => e.stopPropagation()}
                 className="relative w-full max-w-md max-h-[92dvh] overflow-y-auto no-scrollbar bg-gradient-to-b from-slate-900 via-gray-900 to-slate-950 text-white rounded-3xl border border-indigo-500/30 shadow-2xl p-5 sm:p-6 space-y-5"
             >
 
@@ -174,7 +178,10 @@ export default function RewardedAdModal({
                     <button
                         type="button"
                         aria-label="Close modal"
-                        onClick={onClose}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onClose();
+                        }}
                         className="absolute top-4 right-4 h-9 w-9 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
                         title="Close"
                     >

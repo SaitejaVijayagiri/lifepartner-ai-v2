@@ -539,7 +539,7 @@ export default function ChatMusicJukebox({
         <div className="fixed inset-0 z-[99990] h-[100dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] bg-slate-900/60 dark:bg-black/80 backdrop-blur-xl flex flex-col justify-between overflow-hidden select-none animate-in fade-in duration-200">
             <div className="w-full h-full flex flex-col justify-between bg-gradient-to-b from-white via-slate-50 to-pink-50/20 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 text-gray-900 dark:text-white overflow-hidden">
                 {/* Header */}
-                <div className="bg-white/95 dark:bg-slate-900/90 border-b border-gray-200/80 dark:border-slate-800 shadow-sm backdrop-blur-md">
+                <div className="shrink-0 relative z-20 bg-white/95 dark:bg-slate-900/90 border-b border-gray-200/80 dark:border-slate-800 shadow-sm backdrop-blur-md">
                     <div className="max-w-3xl mx-auto w-full flex items-center justify-between gap-2 p-3 sm:p-4">
                         <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0 flex-1">
                             <span className="flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-2xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-500 text-white shadow-lg shadow-pink-500/25">
@@ -589,7 +589,7 @@ export default function ChatMusicJukebox({
                 </div>
 
                 {/* View Mode Switcher Tabs */}
-                <div className="bg-gray-50/80 dark:bg-slate-950 border-b border-gray-200/80 dark:border-slate-900">
+                <div className="shrink-0 relative z-20 bg-gray-50/80 dark:bg-slate-950 border-b border-gray-200/80 dark:border-slate-900">
                     <div className="max-w-3xl mx-auto w-full flex items-center justify-center p-2.5 sm:p-3 gap-2.5 sm:gap-3">
                         <button
                             onClick={() => {
@@ -626,7 +626,7 @@ export default function ChatMusicJukebox({
                 </div>
 
                 {/* Search & Mood Chips Header (Mood chips compactly hidden on mobile Video tab for extra player height) */}
-                <div className="bg-white/80 dark:bg-slate-950 border-b border-gray-200/70 dark:border-slate-900/50">
+                <div className="shrink-0 relative z-20 bg-white/80 dark:bg-slate-950 border-b border-gray-200/70 dark:border-slate-900/50">
                     <div className="max-w-3xl mx-auto w-full px-3 py-2 sm:p-4 sm:pb-2">
                         <div className="relative">
                             <Search className="w-4 h-4 sm:w-5 sm:h-5 text-gray-400 dark:text-slate-400 absolute left-3.5 top-3" />
@@ -696,7 +696,7 @@ export default function ChatMusicJukebox({
                             )}
                         </div>
                     ) : (
-                        <div className="flex-1 overflow-y-auto no-scrollbar px-3 sm:px-4 py-2">
+                        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-3 sm:px-4 py-2">
                             <div className="max-w-3xl mx-auto w-full space-y-2.5">
                             {tracks.map(track => {
                                 const isCurrent = activeTrack?.id === track.id;
@@ -847,7 +847,7 @@ export default function ChatMusicJukebox({
                     )
                 ) : (
                     /* Native In-Chat Video Player & Video Catalog */
-                    <div className="flex-1 flex flex-col items-center justify-start p-3 sm:p-4 bg-slate-100/70 dark:bg-black overflow-y-auto no-scrollbar space-y-4">
+                    <div className="flex-1 min-h-0 flex flex-col items-center justify-start p-3 sm:p-4 bg-slate-100/70 dark:bg-black overflow-y-auto no-scrollbar space-y-4">
                         {activeTrack ? (
                             <div className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl overflow-hidden border border-gray-200 dark:border-slate-800 shadow-2xl flex flex-col flex-shrink-0">
                                 {/* Value-Exchange Pass Status */}

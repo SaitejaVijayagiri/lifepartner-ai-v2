@@ -38,11 +38,13 @@ interface ChatWindowProps {
     isCallMode?: boolean;
     onMessagesRead?: () => void;
     onMessageSent?: (msg?: any) => void;
+    currentUser?: any;
 }
 
-export default function ChatWindow({ connectionId, partner, initialMessage, onClose, onVideoCall, onAudioCall, className, isCallMode = false, onMessagesRead, onMessageSent }: ChatWindowProps) {
+export default function ChatWindow({ connectionId, partner, initialMessage, onClose, onVideoCall, onAudioCall, className, isCallMode = false, onMessagesRead, onMessageSent, currentUser: currentUserProp }: ChatWindowProps) {
     const { socket, onlineUsers } = useSocket() as any;
-    const { user, login, updateUser } = useAuth() as any;
+    const { user: authUser, login, updateUser } = useAuth() as any;
+    const user = currentUserProp ?? authUser;
     const { startCall } = useCall();
     const toast = useToast();
     

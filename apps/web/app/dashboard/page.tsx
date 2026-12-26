@@ -2560,6 +2560,7 @@ function DashboardContent() {
 
             {selectedConnection && (
                 <ChatWindow
+                    currentUser={currentUser}
                     connectionId={selectedConnection.interactionId || selectedConnection.id}
                     partner={selectedConnection.partner || {
                         id: selectedConnection.id,

@@ -8,10 +8,12 @@ import { Input } from '@/components/ui/input';
 import { api, restorePersistentAuthSession, hasExplicitLogoutFlag, clearExplicitLogoutFlag } from '@/lib/api';
 import { resolveAuthenticatedRedirectPath } from '@/lib/onboardingUtils';
 import { Notifications, startGoogleOAuthFlow, cacheSessionBackup } from '@/lib/notifications';
+import { useAuth } from '@/context/AuthContext';
 import { Eye, EyeOff, ArrowLeft, Sparkles } from 'lucide-react';
 
 export default function LoginPage() {
     const router = useRouter();
+    const { login: authLogin } = useAuth();
     const [form, setForm] = useState({ email: '', password: '' });
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
@@ -75,7 +77,16 @@ export default function LoginPage() {
             const res = await api.auth.login({ email: form.email.trim().toLowerCase(), password: form.password.trim() });
             const requiresOnboarding = Boolean(res.isNewUser || res.requiresOnboarding);
             // Token is persisted across localStorage, AndroidBridge, IndexedDB, CacheStorage, and HttpOnly session cookie.
-            if (res.token) {
+            if (res.token && res.user) {
+                await authLogin(
+                    {
+                        ...res.user,
+                        id: res.user.id || res.userId,
+                    },
+                    res.token,
+                    requiresOnboarding
+                );
+            } else if (res.token) {
                 await cacheSessionBackup({
                     token: res.token,
                     userId: res.userId,

@@ -101,11 +101,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             .trim()
             .toLowerCase();
 
-    let posts = BLOG_POSTS.map(post => ({
-        slug: post.slug,
-        title: post.title,
-        date: post.date
-    }));
+    const isSubstantialPost = (content?: string) => {
+        const plain = String(content || '').replace(/<[^>]+>/g, ' ').trim();
+        const isCjk = /[\u3040-\u30ff\u4e00-\u9faf\uac00-\ud7af]/.test(plain);
+        const wc = plain ? plain.split(/\s+/).filter(Boolean).length : 0;
+        return isCjk ? plain.length >= 300 : wc >= 250;
+    };
+
+    let posts = BLOG_POSTS
+        .filter(post => isSubstantialPost(post.content))
+        .map(post => ({
+            slug: post.slug,
+            title: post.title,
+            date: post.date
+        }));
 
     try {
         const envUrl = process.env.NEXT_PUBLIC_API_URL;

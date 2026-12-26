@@ -25,13 +25,22 @@ interface BlogPost {
     created_at: string;
 }
 
-const staticPosts: BlogPost[] = BLOG_POSTS.map((p, i) => ({
-    id: String(i),
-    slug: p.slug,
-    title: p.title,
-    excerpt: p.excerpt,
-    created_at: p.date,
-}));
+const isSubstantialPost = (content?: string) => {
+    const plain = String(content || '').replace(/<[^>]+>/g, ' ').trim();
+    const isCjk = /[\u3040-\u30ff\u4e00-\u9faf\uac00-\ud7af]/.test(plain);
+    const wc = plain ? plain.split(/\s+/).filter(Boolean).length : 0;
+    return isCjk ? plain.length >= 300 : wc >= 250;
+};
+
+const staticPosts: BlogPost[] = BLOG_POSTS
+    .filter((p) => isSubstantialPost(p.content))
+    .map((p, i) => ({
+        id: String(i),
+        slug: p.slug,
+        title: p.title,
+        excerpt: p.excerpt,
+        created_at: p.date,
+    }));
 
 const normalizeBlogTitle = (title: string) =>
     String(title || '')

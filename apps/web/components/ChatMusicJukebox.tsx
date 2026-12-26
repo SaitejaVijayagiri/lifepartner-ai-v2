@@ -846,13 +846,11 @@ export default function ChatMusicJukebox({
                         </div>
                     )
                 ) : (
-                    /* Native In-Chat Video Player & Video Catalog */
-                    <div
-                        style={{ contain: 'paint', clipPath: 'inset(0)', transform: 'translateZ(0)' }}
-                        className="relative z-0 isolate flex-1 min-h-0 flex flex-col items-center justify-start p-3 sm:p-4 bg-slate-100/70 dark:bg-black overflow-y-auto overflow-x-hidden no-scrollbar space-y-4"
-                    >
-                        {activeTrack ? (
-                            <div className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl overflow-hidden border border-gray-200 dark:border-slate-800 shadow-2xl flex flex-col flex-shrink-0">
+                    /* Native In-Chat Video Player (pinned above list so iframe never bleeds under header) & Scrolling Catalog */
+                    <div className="flex-1 min-h-0 flex flex-col items-center justify-start bg-slate-100/70 dark:bg-black overflow-hidden">
+                        {activeTrack && (
+                            <div className="w-full max-w-2xl px-3 pt-2.5 sm:px-4 sm:pt-3 shrink-0">
+                            <div className="w-full bg-white dark:bg-slate-900 rounded-3xl overflow-hidden border border-gray-200 dark:border-slate-800 shadow-2xl flex flex-col">
                                 {/* Value-Exchange Pass Status */}
                                 <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 dark:bg-slate-950/80 border-b border-gray-200 dark:border-slate-800 text-xs">
                                     <span className="text-gray-700 dark:text-slate-400 font-bold flex items-center gap-1.5">🎬 Full HD Video Stream</span>
@@ -938,12 +936,12 @@ export default function ChatMusicJukebox({
                                 )}
 
                                 {/* Video Info & Share Action */}
-                                <div className="p-3.5 sm:p-4 bg-white dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between">
+                                <div className="p-2.5 sm:p-3.5 bg-white dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between">
                                     <div className="flex items-center space-x-3 min-w-0 flex-1 pr-2">
-                                        <img src={activeTrack.coverUrl} className="w-12 h-12 rounded-xl object-cover flex-shrink-0 shadow-sm bg-gray-100 dark:bg-slate-800" />
+                                        <img src={activeTrack.coverUrl} className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-cover flex-shrink-0 shadow-sm bg-gray-100 dark:bg-slate-800" />
                                         <div className="min-w-0 flex-1">
-                                            <h4 className="font-black text-sm text-gray-950 dark:text-white truncate">{activeTrack.title}</h4>
-                                            <p className="text-xs text-pink-600 dark:text-pink-400 font-bold truncate">{activeTrack.artist} • In-Chat Video</p>
+                                            <h4 className="font-black text-xs sm:text-sm text-gray-950 dark:text-white truncate">{activeTrack.title}</h4>
+                                            <p className="text-[11px] sm:text-xs text-pink-600 dark:text-pink-400 font-bold truncate">{activeTrack.artist} • In-Chat Video</p>
                                         </div>
                                     </div>
 
@@ -961,7 +959,7 @@ export default function ChatMusicJukebox({
                                                     });
                                                     onClose();
                                                 }}
-                                                className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-md active:scale-95 transition-transform cursor-pointer"
+                                                className="px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center space-x-1.5 shadow-md active:scale-95 transition-transform cursor-pointer"
                                                 title="Listen together in real-time"
                                             >
                                                 <Headphones className="w-4 h-4" />
@@ -973,28 +971,29 @@ export default function ChatMusicJukebox({
                                             <button
                                                 disabled={isSharingTrack}
                                                 onClick={() => handleShareTrack(activeTrack)}
-                                                className="px-4 py-2 rounded-xl bg-gradient-to-r from-pink-500 to-rose-500 text-white font-bold text-xs flex items-center space-x-1.5 shadow-md shadow-pink-500/25 flex-shrink-0 hover:scale-105 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                                                className="px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-pink-500 to-rose-500 text-white font-bold text-xs flex items-center space-x-1.5 shadow-md shadow-pink-500/25 flex-shrink-0 hover:scale-105 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
                                             >
                                                 {isSharingTrack ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                                                <span>{isSharingTrack ? 'Sharing...' : 'Share Video to Chat'}</span>
+                                                <span>{isSharingTrack ? 'Sharing...' : 'Share Video'}</span>
                                             </button>
                                         )}
                                     </div>
                                 </div>
-
-                                {/* Companion Web Google AdSense Banner (skipped inside native Android WebView) */}
-                                {!isUserVip && !isNativeApp && (
-                                    <div className="w-full bg-gray-50/50 dark:bg-slate-950/40 border-t border-gray-100 dark:border-slate-800 px-2 py-1">
-                                        <GoogleAdBanner slotId="1994444490" format="horizontal" compact />
-                                    </div>
-                                )}
                             </div>
-                        ) : (
-                            <div className="text-gray-500 dark:text-slate-500 font-medium text-sm py-8">Select a track from the list to play its video!</div>
+                            </div>
                         )}
 
-                        {/* Videos Catalog List */}
-                        <div className="w-full max-w-2xl space-y-2">
+                        {/* Scrolling Video Catalog List (video stays pinned above, like YouTube mobile!) */}
+                        <div className="flex-1 min-h-0 w-full overflow-y-auto no-scrollbar px-3 py-3 sm:px-4 sm:py-4">
+                        <div className="w-full max-w-2xl mx-auto space-y-2.5">
+                            {!activeTrack && (
+                                <div className="text-gray-500 dark:text-slate-500 font-medium text-sm py-6 text-center">Select a track from the list to play its video!</div>
+                            )}
+                            {!isUserVip && !isNativeApp && activeTrack && (
+                                <div className="w-full bg-white/80 dark:bg-slate-900/60 border border-gray-200/70 dark:border-slate-800 rounded-2xl px-2 py-1">
+                                    <GoogleAdBanner slotId="1994444490" format="horizontal" compact />
+                                </div>
+                            )}
                             <h4 className="text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider px-1">Select Video Track:</h4>
                             {tracks.map(track => {
                                 const isCurrent = activeTrack?.id === track.id;
@@ -1052,6 +1051,7 @@ export default function ChatMusicJukebox({
                                     </div>
                                 );
                             })}
+                        </div>
                         </div>
                     </div>
                 )}

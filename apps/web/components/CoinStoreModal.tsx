@@ -39,6 +39,9 @@ export default function CoinStoreModal({
     const [isFemaleVip, setIsFemaleVip] = useState(false);
     const [showCoinAdModal, setShowCoinAdModal] = useState(false);
     const [claimingCoinAd, setClaimingCoinAd] = useState(false);
+    const [paypalEnabled, setPaypalEnabled] = useState(false);
+    const [defaultProvider, setDefaultProvider] = useState<'razorpay' | 'cashfree'>('razorpay');
+    const [selectedMethod, setSelectedMethod] = useState<'india' | 'paypal'>('india');
     const { updateUser } = useAuth();
     const toast = useToast();
 
@@ -63,7 +66,7 @@ export default function CoinStoreModal({
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isOpen, onClose]);
 
-    // Fetch latest balance whenever modal opens
+    // Fetch latest balance & payment gateway config whenever modal opens
     useEffect(() => {
         if (isOpen) {
             setActiveTab(isNativeApp ? 'spend' : initialTab);
@@ -74,6 +77,16 @@ export default function CoinStoreModal({
                     }
                 })
                 .catch(() => {});
+            if (!isNativeApp) {
+                api.payments.getConfig()
+                    .then((cfg: any) => {
+                        if (cfg?.paypalEnabled) setPaypalEnabled(true);
+                        if (cfg?.provider === 'cashfree' || cfg?.provider === 'razorpay') {
+                            setDefaultProvider(cfg.provider);
+                        }
+                    })
+                    .catch(() => {});
+            }
         }
     }, [isOpen, initialTab, isNativeApp]);
 
@@ -104,10 +117,12 @@ export default function CoinStoreModal({
         }
         setLoading(true);
         try {
+            const chosenProvider = paypalEnabled && selectedMethod === 'paypal' ? 'paypal' : defaultProvider;
             const orderRes = await api.payments.createOrder(
                 item.price,
                 type,
-                item.coins || 0
+                item.coins || 0,
+                chosenProvider
             );
 
             await openGatewayCheckout(orderRes, {
@@ -386,6 +401,32 @@ export default function CoinStoreModal({
                                     {claimingCoinAd ? 'Crediting...' : 'Watch Ad (+15)'}
                                 </button>
                             </div>
+                            {paypalEnabled && (
+                                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedMethod('india')}
+                                        className={`py-2 px-2.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                                            selectedMethod === 'india'
+                                                ? 'bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                                                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                                        }`}
+                                    >
+                                        India • UPI / Card (₹)
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedMethod('paypal')}
+                                        className={`py-2 px-2.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                                            selectedMethod === 'paypal'
+                                                ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                                                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                                        }`}
+                                    >
+                                        International • PayPal ($)
+                                    </button>
+                                </div>
+                            )}
                             {COIN_BUNDLES.map((bundle) => (
                                 <div
                                     key={bundle.id}
@@ -421,8 +462,8 @@ export default function CoinStoreModal({
                                     <button className={`px-4 py-2.5 rounded-xl font-black text-xs transition-all text-right ${bundle.popular
                                         ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md hover:shadow-lg'
                                         : 'bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 hover:bg-gray-800'}`}>
-                                        <div>₹{bundle.price}</div>
-                                        <div className="text-[9px] font-semibold opacity-80">~{bundle.usdApprox}</div>
+                                        <div>{paypalEnabled && selectedMethod === 'paypal' ? bundle.usdApprox : `₹${bundle.price}`}</div>
+                                        <div className="text-[9px] font-semibold opacity-80">{paypalEnabled && selectedMethod === 'paypal' ? 'USD • PayPal' : `~${bundle.usdApprox}`}</div>
                                     </button>
                                 </div>
                             ))}
@@ -482,14 +523,50 @@ export default function CoinStoreModal({
                                     <span>Queen VIP Included Free (₹0)</span>
                                 </button>
                             ) : (
-                                <button
-                                    onClick={() => !loading && handlePurchase({ price: 499, coins: 0 }, 'PREMIUM')}
-                                    disabled={loading}
-                                    className="w-full py-3.5 bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-700 hover:to-purple-700 text-white font-black text-sm rounded-2xl shadow-xl shadow-indigo-500/25 active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                                >
-                                    <Crown size={18} />
-                                    <span>Get VIP Premium — ₹499/year (~$6 USD)</span>
-                                </button>
+                                <div className="space-y-2.5">
+                                    {paypalEnabled && (
+                                        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectedMethod('india')}
+                                                className={`py-2 px-2.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                                                    selectedMethod === 'india'
+                                                        ? 'bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                                                        : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                                                }`}
+                                            >
+                                                India • UPI / Card (₹)
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectedMethod('paypal')}
+                                                className={`py-2 px-2.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                                                    selectedMethod === 'paypal'
+                                                        ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                                                        : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                                                }`}
+                                            >
+                                                International • PayPal ($)
+                                            </button>
+                                        </div>
+                                    )}
+                                    <button
+                                        onClick={() => !loading && handlePurchase({ price: 499, coins: 0 }, 'PREMIUM')}
+                                        disabled={loading}
+                                        className={`w-full py-3.5 text-white font-black text-sm rounded-2xl shadow-xl active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
+                                            paypalEnabled && selectedMethod === 'paypal'
+                                                ? 'bg-[#0070ba] hover:bg-[#005ea6] shadow-blue-500/25'
+                                                : 'bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-700 hover:to-purple-700 shadow-indigo-500/25'
+                                        }`}
+                                    >
+                                        <Crown size={18} />
+                                        <span>
+                                            {paypalEnabled && selectedMethod === 'paypal'
+                                                ? 'Pay $6.00 USD with PayPal (1 Year)'
+                                                : 'Get VIP Premium — ₹499/year (~$6 USD)'}
+                                        </span>
+                                    </button>
+                                </div>
                             )}
 
                             <div className="flex items-center justify-center gap-4 text-xs text-gray-400">

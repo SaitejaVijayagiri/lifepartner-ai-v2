@@ -20,6 +20,21 @@ export const PremiumModal = ({ isOpen, onClose, user, onSuccess }: PremiumModalP
     const toast = useToast();
     const [loading, setLoading] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
+    const [paypalEnabled, setPaypalEnabled] = useState(false);
+    const [defaultProvider, setDefaultProvider] = useState<'razorpay' | 'cashfree'>('razorpay');
+    const [selectedMethod, setSelectedMethod] = useState<'india' | 'paypal'>('india');
+
+    useEffect(() => {
+        if (!isOpen || isNativePlatform()) return;
+        api.payments.getConfig()
+            .then((cfg: any) => {
+                if (cfg?.paypalEnabled) setPaypalEnabled(true);
+                if (cfg?.provider === 'cashfree' || cfg?.provider === 'razorpay') {
+                    setDefaultProvider(cfg.provider);
+                }
+            })
+            .catch(() => {});
+    }, [isOpen]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -72,8 +87,9 @@ export const PremiumModal = ({ isOpen, onClose, user, onSuccess }: PremiumModalP
         setLoading(true);
         try {
             // console.log("Starting Payment Flow...");
-            // 1. Create Order (Amount in INR: 499)
-            const orderRes = await api.payments.createOrder(499, 'PREMIUM');
+            const chosenProvider = paypalEnabled && selectedMethod === 'paypal' ? 'paypal' : defaultProvider;
+            // 1. Create Order (Authoritative INR 499 / USD 6.00 server-side)
+            const orderRes = await api.payments.createOrder(499, 'PREMIUM', 0, chosenProvider);
 
             await openGatewayCheckout(orderRes, {
                 description: 'VIP Premium Membership (1 Year)',
@@ -117,20 +133,60 @@ export const PremiumModal = ({ isOpen, onClose, user, onSuccess }: PremiumModalP
 
                     {/* Price & Action */}
                     <div className="p-6 bg-gray-50 dark:bg-gray-950/60 border-t border-gray-100 dark:border-gray-800 text-center">
-                        <div className="mb-6">
-                            <span className="text-3xl font-bold text-gray-900 dark:text-white">₹499</span>
-                            <span className="text-gray-500 dark:text-gray-400 text-sm"> / year (~$6 USD)</span>
+                        <div className="mb-4">
+                            {paypalEnabled && selectedMethod === 'paypal' ? (
+                                <>
+                                    <span className="text-3xl font-bold text-gray-900 dark:text-white">$6.00</span>
+                                    <span className="text-gray-500 dark:text-gray-400 text-sm"> USD / year</span>
+                                </>
+                            ) : (
+                                <>
+                                    <span className="text-3xl font-bold text-gray-900 dark:text-white">₹499</span>
+                                    <span className="text-gray-500 dark:text-gray-400 text-sm"> / year (~$6 USD)</span>
+                                </>
+                            )}
                         </div>
+
+                        {paypalEnabled && (
+                            <div className="grid grid-cols-2 gap-1.5 p-1 mb-4 rounded-xl bg-gray-200/70 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedMethod('india')}
+                                    className={`py-2 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                                        selectedMethod === 'india'
+                                            ? 'bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                                            : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                                    }`}
+                                >
+                                    India • UPI / Card (₹)
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedMethod('paypal')}
+                                    className={`py-2 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                                        selectedMethod === 'paypal'
+                                            ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                                            : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                                    }`}
+                                >
+                                    International • PayPal ($)
+                                </button>
+                            </div>
+                        )}
 
                         <Button
                             onClick={handlePayment}
                             disabled={loading}
-                            className="w-full h-12 text-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-500/30 transition-all hover:scale-[1.02]"
+                            className={`w-full h-12 text-lg text-white shadow-lg transition-all hover:scale-[1.02] ${
+                                paypalEnabled && selectedMethod === 'paypal'
+                                    ? 'bg-[#0070ba] hover:bg-[#005ea6] shadow-blue-500/30'
+                                    : 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-500/30'
+                            }`}
                         >
                             {loading ? (
                                 <><Loader2 className="w-5 h-5 mr-2 animate-spin" /> Processing...</>
                             ) : (
-                                "Get Premium Now"
+                                paypalEnabled && selectedMethod === 'paypal' ? "Pay with PayPal ($6 USD)" : "Get Premium Now"
                             )}
                         </Button>
                         <p className="mt-4 text-xs text-gray-400 dark:text-gray-500">Secure global checkout (International Cards, UPI &amp; Net Banking)</p>

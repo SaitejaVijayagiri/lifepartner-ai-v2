@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Sparkles, Send, CheckCircle2, RotateCcw, Loader2, ShieldCheck, ArrowRight } from 'lucide-react';
+import { X, Sparkles, Send, CheckCircle2, RotateCcw, Loader2, ShieldCheck, ArrowRight, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
 
@@ -116,7 +116,89 @@ export default function GuruProfileInterviewModal({
     const [draftProfile, setDraftProfile] = useState<any | null>(null);
     const [draftTraits, setDraftTraits] = useState<any | null>(null);
     const [extractSource, setExtractSource] = useState<'ai' | 'fallback'>('ai');
+    const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(true);
+    const [isListening, setIsListening] = useState(false);
+    const [isSpeaking, setIsSpeaking] = useState(false);
+    const recognitionRef = useRef<any>(null);
     const endRef = useRef<HTMLDivElement>(null);
+
+    const stopSpeaking = () => {
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+        try {
+            window.speechSynthesis.cancel();
+        } catch {}
+        setIsSpeaking(false);
+    };
+
+    const stopListening = () => {
+        try {
+            recognitionRef.current?.stop?.();
+        } catch {}
+        setIsListening(false);
+    };
+
+    const speakText = (text: string) => {
+        if (!voiceOutputEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+        try {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            const voices = window.speechSynthesis.getVoices?.() || [];
+            const preferred =
+                voices.find((v) => /en-IN/i.test(v.lang) && /female|neerja|heera|veena|google/i.test(v.name)) ||
+                voices.find((v) => /en-IN/i.test(v.lang)) ||
+                voices.find((v) => /en-US|en-GB/i.test(v.lang));
+            if (preferred) utterance.voice = preferred;
+            utterance.lang = preferred?.lang || 'en-IN';
+            utterance.rate = 0.98;
+            utterance.pitch = 1.02;
+            utterance.onstart = () => setIsSpeaking(true);
+            utterance.onend = () => setIsSpeaking(false);
+            utterance.onerror = () => setIsSpeaking(false);
+            window.speechSynthesis.speak(utterance);
+        } catch {
+            setIsSpeaking(false);
+        }
+    };
+
+    const toggleMic = () => {
+        if (isListening) {
+            stopListening();
+            return;
+        }
+        if (typeof window === 'undefined') return;
+        const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            toast.info('Voice typing is not supported on this browser. Try Chrome or type/tap a chip below.');
+            return;
+        }
+        stopSpeaking();
+        try {
+            const recognition = new SpeechRecognition();
+            recognition.lang = 'en-IN';
+            recognition.interimResults = true;
+            recognition.continuous = false;
+            recognition.onstart = () => setIsListening(true);
+            recognition.onresult = (event: any) => {
+                let transcript = '';
+                for (let i = 0; i < event.results.length; i += 1) {
+                    transcript += event.results[i][0].transcript;
+                }
+                setInput(transcript.trim());
+            };
+            recognition.onerror = (event: any) => {
+                setIsListening(false);
+                if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
+                    toast.error('Microphone permission denied. Please allow mic access or type/tap a chip.');
+                }
+            };
+            recognition.onend = () => setIsListening(false);
+            recognitionRef.current = recognition;
+            recognition.start();
+        } catch {
+            setIsListening(false);
+            toast.error('Could not start microphone.');
+        }
+    };
 
     useEffect(() => {
         setMounted(true);
@@ -161,8 +243,20 @@ export default function GuruProfileInterviewModal({
 
         return () => {
             cancelled = true;
+            stopSpeaking();
+            stopListening();
         };
     }, [isOpen]);
+
+    // Auto-read latest Guru question aloud when voice output is ON
+    useEffect(() => {
+        if (!isOpen || phase !== 'chat' || !voiceOutputEnabled) return;
+        const latestGuru = [...messages].reverse().find((m) => m.role === 'guru');
+        if (latestGuru?.text) {
+            speakText(latestGuru.text);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [stepIndex, isOpen, phase, voiceOutputEnabled]);
 
     useEffect(() => {
         endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -197,6 +291,8 @@ export default function GuruProfileInterviewModal({
     const submitAnswer = (rawText: string) => {
         const text = rawText.trim();
         if (!text || !currentQ || phase !== 'chat') return;
+        stopListening();
+        stopSpeaking();
 
         const nextAnswers = [
             ...answers,
@@ -306,14 +402,38 @@ export default function GuruProfileInterviewModal({
                                 </p>
                             </div>
                         </div>
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            aria-label="Close AI Guru interview"
-                            className="p-2 rounded-xl hover:bg-white/20 transition-colors cursor-pointer shrink-0"
-                        >
-                            <X size={18} />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (voiceOutputEnabled) {
+                                        stopSpeaking();
+                                        setVoiceOutputEnabled(false);
+                                    } else {
+                                        setVoiceOutputEnabled(true);
+                                    }
+                                }}
+                                aria-label={voiceOutputEnabled ? 'Mute AI Guru voice' : 'Unmute AI Guru voice'}
+                                title={voiceOutputEnabled ? (isSpeaking ? 'Speaking — tap to mute' : 'Guru Voice ON') : 'Guru Voice Muted'}
+                                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                                    isSpeaking ? 'bg-white/30 animate-pulse' : 'hover:bg-white/20'
+                                }`}
+                            >
+                                {voiceOutputEnabled ? <Volume2 size={18} /> : <VolumeX size={18} className="opacity-70" />}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    stopSpeaking();
+                                    stopListening();
+                                    onClose();
+                                }}
+                                aria-label="Close AI Guru interview"
+                                className="p-2 rounded-xl hover:bg-white/20 transition-colors cursor-pointer shrink-0"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
                     </div>
                     <div className="w-full h-1.5 bg-white/20 rounded-full overflow-hidden mt-3">
                         <div
@@ -378,6 +498,19 @@ export default function GuruProfileInterviewModal({
                                         placeholder={currentQ.placeholder}
                                         className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl text-sm bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                     />
+                                    <button
+                                        type="button"
+                                        onClick={toggleMic}
+                                        aria-label={isListening ? 'Stop listening' : 'Speak your answer'}
+                                        title={isListening ? 'Listening... tap to stop' : 'Tap to speak your answer'}
+                                        className={`p-2.5 rounded-xl transition-all cursor-pointer shrink-0 ${
+                                            isListening
+                                                ? 'bg-rose-500 text-white animate-pulse ring-2 ring-rose-300'
+                                                : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 border border-indigo-200/70 dark:border-indigo-800/60'
+                                        }`}
+                                    >
+                                        {isListening ? <MicOff size={17} /> : <Mic size={17} />}
+                                    </button>
                                     <button
                                         type="submit"
                                         disabled={!input.trim()}

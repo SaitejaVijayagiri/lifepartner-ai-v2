@@ -2805,7 +2805,7 @@ function DashboardContent() {
                 </div>
             )}
 
-            {activeTab === 'matches' && <FloatingLoveGuru />}
+            {(activeTab === 'home' || activeTab === 'matches' || activeTab === 'profile') && <FloatingLoveGuru />}
 
             {activeStorySet && (
                 <StoryModal

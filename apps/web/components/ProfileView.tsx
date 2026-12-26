@@ -672,6 +672,60 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                                     &ldquo;{profile.aboutMe || "No bio added yet."}&rdquo;
                                 </p>
                             </div>
+
+                            {(() => {
+                                const guru = profile?.guruCompatibility || profile?.metadata?.guruCompatibility;
+                                if (!guru || typeof guru !== 'object') return null;
+                                const rows = [
+                                    { label: '💍 Marriage View', value: guru.marriageView },
+                                    { label: '🕊️ Handling Disagreements', value: guru.conflictStyle },
+                                    { label: '⚖️ Career & Family', value: guru.careerFamilyBalance },
+                                    { label: '🏡 Everyday Lifestyle', value: guru.lifestyle },
+                                    { label: '💬 Communication Style', value: guru.communicationStyle },
+                                ].filter(r => r.value);
+                                if (rows.length === 0 && !guru.summary) return null;
+                                return (
+                                    <div className="bg-white dark:bg-gray-900/80 p-5 rounded-2xl border border-purple-200/70 dark:border-purple-900/50 shadow-sm space-y-3.5">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-lg">🧘</span>
+                                                <h4 className="font-extrabold text-sm text-purple-900 dark:text-purple-200">
+                                                    AI Guru Compatibility Profile
+                                                </h4>
+                                            </div>
+                                            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
+                                                Values
+                                            </span>
+                                        </div>
+                                        <div className="grid sm:grid-cols-2 gap-2.5">
+                                            {rows.map((r) => (
+                                                <div key={r.label} className="rounded-xl p-3 bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-700/60">
+                                                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">{r.label}</p>
+                                                    <p className="text-xs text-gray-800 dark:text-gray-200 leading-snug">{r.value}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        {Array.isArray(guru.topValues) && guru.topValues.length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                                {guru.topValues.map((val: string, idx: number) => (
+                                                    <span key={idx} className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">
+                                                        ✓ {val}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                        {Array.isArray(guru.dealbreakers) && guru.dealbreakers.length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {guru.dealbreakers.map((d: string, idx: number) => (
+                                                    <span key={idx} className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800/60">
+                                                        ✕ {d}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })()}
                             <div className="grid grid-cols-2 gap-4">
                                 <InfoCard label="Age / Height" value={`${profile.age} Yrs, ${profile.height || "-"}`} />
                                 <InfoCard label="Marital Status" value={(!profile.maritalStatus || profile.maritalStatus === "Never Married" || profile.maritalStatus === "Single / Never Married") ? "Single" : profile.maritalStatus} />

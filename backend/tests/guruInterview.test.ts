@@ -1,0 +1,90 @@
+import {
+    GURU_INTERVIEW_QUESTIONS,
+    buildDeterministicGuruProfile,
+    sanitizeGuruCompatibilityProfile,
+    computeGuruCompatibilityBoost,
+} from '../src/services/guruInterviewService';
+import { AIMatchEngine } from '../src/services/aiMatchEngine';
+
+describe('AI Guru Conversational Compatibility Interview', () => {
+    it('exposes 6 structured interview questions with quick replies', () => {
+        expect(GURU_INTERVIEW_QUESTIONS.length).toBe(6);
+        for (const q of GURU_INTERVIEW_QUESTIONS) {
+            expect(q.id).toBeTruthy();
+            expect(q.question.length).toBeGreaterThan(10);
+            expect(q.quickReplies.length).toBeGreaterThanOrEqual(3);
+        }
+    });
+
+    it('builds a complete structured profile deterministically when AI is unavailable', () => {
+        const result = buildDeterministicGuruProfile([
+            { questionId: 'marriage_meaning', answer: 'Best friends & equal partners supporting each other' },
+            { questionId: 'conflict_style', answer: 'Stay calm and talk it out right away' },
+            { questionId: 'career_family', answer: 'Support both careers equally while prioritizing family' },
+            { questionId: 'lifestyle', answer: 'Peaceful home life, cooking together & cozy evenings' },
+            { questionId: 'communication', answer: 'Quality time & deep honest conversations' },
+            { questionId: 'dealbreakers', answer: 'Honesty and respect. No dishonesty or smoking.' },
+        ]);
+
+        expect(result.source).toBe('fallback');
+        expect(result.profile.tags.marriageTag).toBe('partnership');
+        expect(result.profile.tags.conflictTag).toBe('calm_talk');
+        expect(result.profile.tags.careerFamilyTag).toBe('dual_career');
+        expect(result.profile.tags.lifestyleTag).toBe('homebody');
+        expect(result.profile.dealbreakers).toEqual(expect.arrayContaining(['Dishonesty', 'Smoking']));
+        expect(result.profile.topValues.length).toBeGreaterThanOrEqual(2);
+        expect(result.traits.agreeableness).toBeGreaterThanOrEqual(0.7);
+    });
+
+    it('sanitizes malformed/oversized inputs safely', () => {
+        const clean = sanitizeGuruCompatibilityProfile({
+            marriageView: 'x'.repeat(500),
+            topValues: ['Trust', 'trust', 'Respect', 'A', 'B', 'C', 'D', 'E'],
+            tags: { marriageTag: 'INVALID_TAG' },
+        });
+        expect(clean.marriageView.length).toBeLessThanOrEqual(220);
+        expect(clean.topValues.length).toBeLessThanOrEqual(6);
+        expect(clean.topValues.filter((v) => v.toLowerCase() === 'trust').length).toBe(1);
+        expect(['partnership', 'family_first', 'growth', 'companionship']).toContain(clean.tags.marriageTag);
+    });
+
+    it('rewards aligned Guru compatibility profiles in computeGuruCompatibilityBoost & AIMatchEngine', () => {
+        const guruA = buildDeterministicGuruProfile([
+            { questionId: 'marriage_meaning', answer: 'Best friends and equal partners' },
+            { questionId: 'conflict_style', answer: 'Stay calm and talk it out right away' },
+            { questionId: 'career_family', answer: 'Support both careers equally' },
+            { questionId: 'lifestyle', answer: 'Travel and exploring new cultures' },
+        ]).profile;
+
+        const guruB = buildDeterministicGuruProfile([
+            { questionId: 'marriage_meaning', answer: 'Equal partners and lifelong friends' },
+            { questionId: 'conflict_style', answer: 'Stay calm and talk it out peacefully' },
+            { questionId: 'career_family', answer: 'Dual career support and mutual growth' },
+            { questionId: 'lifestyle', answer: 'Weekend trips, travel and exploring' },
+        ]).profile;
+
+        const boost = computeGuruCompatibilityBoost(guruA, guruB);
+        expect(boost.valuesBonus).toBeGreaterThanOrEqual(15);
+        expect(boost.personalityBonus).toBe(8);
+        expect(boost.lifestyleBonus).toBe(8);
+        expect(boost.reasons).toEqual(
+            expect.arrayContaining([
+                '💍 Shared Marriage Vision',
+                '🕊️ Matching Conflict Style',
+                '⚖️ Aligned Career & Family Goals',
+                '🏡 Compatible Everyday Lifestyle',
+            ])
+        );
+
+        const baseUserA = { id: 'a', full_name: 'A', age: 27, city: 'Hyderabad', profiles: { metadata: {} } };
+        const baseUserB = { id: 'b', full_name: 'B', age: 26, city: 'Hyderabad', profiles: { metadata: {} } };
+        const withoutGuru = AIMatchEngine.computeMatch(baseUserA, baseUserB);
+
+        const withGuru = AIMatchEngine.computeMatch(
+            { ...baseUserA, profiles: { metadata: { guruCompatibility: guruA } } },
+            { ...baseUserB, profiles: { metadata: { guruCompatibility: guruB } } }
+        );
+        expect(withGuru.score).toBeGreaterThan(withoutGuru.score);
+        expect(withGuru.reasons).toContain('💍 Shared Marriage Vision');
+    });
+});

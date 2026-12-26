@@ -1497,6 +1497,7 @@ router.get('/recommendations', authenticateToken, async (req: any, res) => {
                     hobbies: Array.isArray(meta.lifestyle?.hobbies) ? meta.lifestyle.hobbies.join(', ') : (meta.lifestyle?.hobbies || hobbiesList.join(', '))
                 },
                 partnerPreferences: meta.partnerPreferences || {},
+                guruCompatibility: meta.guruCompatibility || null,
                 aboutMe: (c.profiles?.raw_prompt && c.profiles.raw_prompt.trim()) || meta.aboutMe || meta.bio || "",
                 bio: meta.bio || meta.aboutMe || (c.profiles?.raw_prompt && c.profiles.raw_prompt.trim()) || "",
                 expectations: meta.expectations || "",
@@ -2345,6 +2346,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                     hobbies: Array.isArray(meta.lifestyle?.hobbies) ? meta.lifestyle.hobbies.join(', ') : (meta.lifestyle?.hobbies || hobbiesList.join(', '))
                 },
                 partnerPreferences: meta.partnerPreferences || {},
+                guruCompatibility: meta.guruCompatibility || null,
                 aboutMe: (c.profiles?.raw_prompt && c.profiles.raw_prompt.trim()) || meta.aboutMe || meta.bio || "",
                 bio: meta.bio || meta.aboutMe || (c.profiles?.raw_prompt && c.profiles.raw_prompt.trim()) || "",
                 expectations: meta.expectations || "",
@@ -2465,6 +2467,7 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 })(),
                 lifestyle: meta.lifestyle || {},
                 partnerPreferences: meta.partnerPreferences || {},
+                guruCompatibility: meta.guruCompatibility || null,
                 aboutMe: (c.profiles?.raw_prompt && c.profiles.raw_prompt.trim()) || meta.aboutMe || meta.bio || "",
                 bio: meta.bio || meta.aboutMe || (c.profiles?.raw_prompt && c.profiles.raw_prompt.trim()) || "",
                 expectations: meta.expectations || "",

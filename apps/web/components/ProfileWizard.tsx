@@ -12,6 +12,7 @@ import { detectGpsOrIpLocation, fetchIpAutoLocation, normalizeCountryName } from
 import { mergeIpAutoLocation, buildSerializableOnboardingDraft } from '@/lib/onboardingUtils';
 import { compressProfilePhotos, MAX_PROFILE_PHOTOS } from '@/lib/imageUpload';
 import RequestVerificationButton from '@/components/RequestVerificationButton';
+import GuruProfileInterviewModal from '@/components/GuruProfileInterviewModal';
 
 const STORAGE_KEY = 'lifepartner_onboarding_data';
 const STEP_STORAGE_KEY = 'lifepartner_onboarding_step';
@@ -114,6 +115,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
     const [isGenderLocked, setIsGenderLocked] = useState(false);
     const [partnerMinAge, setPartnerMinAge] = useState<string>('');
     const [partnerMaxAge, setPartnerMaxAge] = useState<string>('');
+    const [showGuruInterview, setShowGuruInterview] = useState(false);
     const [data, setData] = useState<any>({
         // Basics
         name: '', age: '', dob: '', gender: '', height: '', city: '', district: '', state: '', country: 'India', lat: '', lng: '', aboutMe: '',
@@ -1116,6 +1118,23 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                     {/* STEP 3: PARTNER EXPECTATIONS */}
                     {stepId === 'expectations' && (
                         <div className="space-y-6 animate-in slide-in-from-right duration-500">
+                            <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div>
+                                    <h3 className="text-sm font-extrabold flex items-center gap-1.5">
+                                        <Sparkles size={15} /> Skip typing — Talk to AI Guru (90s)
+                                    </h3>
+                                    <p className="text-xs text-white/85 mt-0.5">
+                                        Answer 6 quick questions about marriage, conflicts, career &amp; lifestyle. We&apos;ll build your compatibility profile automatically!
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowGuruInterview(true)}
+                                    className="px-4 py-2 rounded-xl bg-white text-indigo-700 hover:bg-indigo-50 text-xs font-extrabold whitespace-nowrap shadow-sm cursor-pointer shrink-0"
+                                >
+                                    Start Guru Chat →
+                                </button>
+                            </div>
                             <div className="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/50 space-y-4">
                                 <h3 className="text-sm font-extrabold text-rose-900 dark:text-rose-200 uppercase tracking-wider flex items-center gap-1.5">
                                     <span>💫</span>
@@ -1416,6 +1435,26 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                     </div>
                 </div>
             </div>
+
+            <GuruProfileInterviewModal
+                isOpen={showGuruInterview}
+                onClose={() => setShowGuruInterview(false)}
+                onSaved={(saved) => {
+                    const summary = saved?.guruCompatibility?.summary || saved?.aboutMe || '';
+                    if (summary) {
+                        setData((prev: any) => ({
+                            ...prev,
+                            aboutMe: (!prev.aboutMe || String(prev.aboutMe).trim().length < 15) ? summary : prev.aboutMe,
+                            expectations: (!prev.expectations || String(prev.expectations).trim().length < 15)
+                                ? `${saved?.guruCompatibility?.marriageView || ''} ${(saved?.guruCompatibility?.topValues || []).join(', ')}`.trim()
+                                : prev.expectations,
+                            prompt: (!prev.prompt || String(prev.prompt).trim().length < 15)
+                                ? `${saved?.guruCompatibility?.marriageView || ''} ${(saved?.guruCompatibility?.topValues || []).join(', ')}`.trim()
+                                : prev.prompt,
+                        }));
+                    }
+                }}
+            />
         </div>
     );
 }

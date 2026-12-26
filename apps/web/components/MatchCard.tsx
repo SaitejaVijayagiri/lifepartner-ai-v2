@@ -723,6 +723,15 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                                 <span className="text-xs sm:text-sm font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-green-400">{match?.score ?? 85}%</span>
                                 <span className="text-[8px] font-bold text-emerald-200 tracking-wider uppercase">Match</span>
                             </div>
+                            {(match?.guruCompatibility || match?.metadata?.guruCompatibility) && (
+                                <div
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-600/75 border border-purple-300/60 text-white text-[9px] font-extrabold backdrop-blur-md shadow-sm"
+                                    title="Completed AI Guru Compatibility Interview"
+                                >
+                                    <span>🧘</span>
+                                    <span>AI Values</span>
+                                </div>
+                            )}
                             {hasValidKundli && (
                                 <button
                                     type="button"

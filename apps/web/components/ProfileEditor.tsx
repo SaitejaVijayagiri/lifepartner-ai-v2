@@ -10,6 +10,7 @@ import Cropper from 'react-easy-crop';
 import { Edit2, Trash2, Camera, X, RotateCw, Sparkles, Wand2, Lock } from 'lucide-react';
 import { compressProfilePhotos, MAX_PROFILE_PHOTOS } from '@/lib/imageUpload';
 import { detectGpsOrIpLocation } from '@/lib/locationAutofill';
+import GuruProfileInterviewModal from './GuruProfileInterviewModal';
 
 interface ProfileEditorProps {
     initialData: any;
@@ -175,6 +176,7 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
 
     const [loading, setLoading] = useState(false);
     const [roasting, setRoasting] = useState(false);
+    const [showGuruInterview, setShowGuruInterview] = useState(false);
     const [roastResult, setRoastResult] = useState<{roast: string, score: number, tips: string[]} | null>(null);
 
     // AI Bio Generator States
@@ -359,7 +361,14 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
                     </p>
                 </div>
                 
-                <div className="flex flex-row gap-2 w-full md:w-auto">
+                <div className="flex flex-row gap-2 w-full md:w-auto flex-wrap">
+                    <Button
+                        type="button"
+                        onClick={() => setShowGuruInterview(true)}
+                        className="flex-1 sm:flex-none bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold shadow-lg shadow-indigo-500/20 whitespace-nowrap text-xs h-9 sm:h-10 px-3 sm:px-4"
+                    >
+                        🧘 Guru Interview
+                    </Button>
                     {/* The Roast Button */}
                     <Button 
                         onClick={handleRoast} 
@@ -1371,6 +1380,19 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
                     </div>
                 </div>
             )}
+
+            <GuruProfileInterviewModal
+                isOpen={showGuruInterview}
+                onClose={() => setShowGuruInterview(false)}
+                onSaved={(data) => {
+                    setFormData((prev: any) => ({
+                        ...prev,
+                        guruCompatibility: data.guruCompatibility,
+                        aboutMe: (!prev.aboutMe || String(prev.aboutMe).trim().length < 15) && data.aboutMe ? data.aboutMe : prev.aboutMe,
+                        bio: (!prev.bio || String(prev.bio).trim().length < 15) && data.aboutMe ? data.aboutMe : prev.bio,
+                    }));
+                }}
+            />
         </div >
     );
 }

@@ -1,4 +1,5 @@
 import { AstrologyService } from './astrology';
+import { computeGuruCompatibilityBoost } from './guruInterviewService';
 
 const astrologyService = new AstrologyService();
 
@@ -417,6 +418,16 @@ export class AIMatchEngine {
             const topHobbies = sharedHobbies.slice(0, 2).map(h => h.charAt(0).toUpperCase() + h.slice(1));
             reasons.push(`✨ Shared Passions: ${topHobbies.join(' & ')}`);
             strengths.push(`Shared enthusiasm for ${topHobbies.join(' & ')}`);
+        }
+
+        // Structured AI Guru Compatibility Profile synergy (when both users completed interview)
+        const guruBoost = computeGuruCompatibilityBoost(metaA.guruCompatibility, metaB.guruCompatibility);
+        if (guruBoost.valuesBonus || guruBoost.personalityBonus || guruBoost.lifestyleBonus) {
+            valuesScore = Math.max(40, Math.min(99, valuesScore + guruBoost.valuesBonus));
+            personalityScore = Math.max(40, Math.min(99, personalityScore + guruBoost.personalityBonus));
+            lifestyleScore += guruBoost.lifestyleBonus;
+            reasons.unshift(...guruBoost.reasons);
+            strengths.unshift(...guruBoost.strengths);
         }
 
         lifestyleScore = Math.max(35, Math.min(99, lifestyleScore));

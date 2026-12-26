@@ -9,6 +9,12 @@ import { guruResponse, FALLBACK_RESPONSES, personalize, pickRandom } from '../se
 import { AIMatchEngine } from '../services/aiMatchEngine';
 import { callGeminiGenerate, isGeminiConfigured } from '../utils/geminiClient';
 import { trackFeatureActivity } from '../services/featureAnalytics';
+import {
+    GURU_INTERVIEW_QUESTIONS,
+    extractGuruCompatibilityProfile,
+    sanitizeGuruCompatibilityProfile,
+    sanitizeGuruTraits,
+} from '../services/guruInterviewService';
 
 const router = express.Router();
 
@@ -611,6 +617,103 @@ router.post('/report', authenticateToken, async (req: any, res) => {
     } catch (error: any) {
         console.error("AI Report Error:", error);
         res.status(500).json({ error: "Failed to submit AI content report" });
+    }
+});
+
+// ── AI Guru Conversational Compatibility Interview ──────────────────────────
+// GET /ai/guru-interview/questions
+router.get('/guru-interview/questions', authenticateToken, (_req, res) => {
+    res.json({ questions: GURU_INTERVIEW_QUESTIONS });
+});
+
+// POST /ai/guru-interview/extract
+router.post('/guru-interview/extract', authenticateToken, aiChatLimiter, async (req: any, res) => {
+    try {
+        const rawAnswers = req.body?.answers;
+        if (!Array.isArray(rawAnswers) || rawAnswers.length === 0) {
+            return res.status(400).json({ error: 'Please answer at least one question before generating your profile.' });
+        }
+        const result = await extractGuruCompatibilityProfile(rawAnswers);
+        res.json(result);
+    } catch (error: any) {
+        console.error('AI Guru Interview Extract Error:', error);
+        res.status(500).json({ error: 'Could not generate compatibility profile right now.' });
+    }
+});
+
+// POST /ai/guru-interview/save
+router.post('/guru-interview/save', authenticateToken, async (req: any, res) => {
+    try {
+        const userId = req.user.userId;
+        const rawProfile = req.body?.profile;
+        if (!rawProfile || typeof rawProfile !== 'object') {
+            return res.status(400).json({ error: 'Structured compatibility profile is required.' });
+        }
+
+        const profile = sanitizeGuruCompatibilityProfile(rawProfile);
+        const traits = sanitizeGuruTraits(req.body?.traits);
+
+        const existing = await prisma.profiles.findUnique({
+            where: { user_id: userId },
+            select: { metadata: true, raw_prompt: true },
+        });
+        const existingMeta = (existing?.metadata && typeof existing.metadata === 'object' && !Array.isArray(existing.metadata))
+            ? (existing.metadata as Record<string, any>)
+            : {};
+
+        const updatedMeta: Record<string, any> = {
+            ...existingMeta,
+            guruCompatibility: profile,
+        };
+        if (!existingMeta.aboutMe || String(existingMeta.aboutMe).trim().length < 15) {
+            updatedMeta.aboutMe = profile.summary;
+        }
+        if (!existingMeta.bio || String(existingMeta.bio).trim().length < 15) {
+            updatedMeta.bio = profile.summary;
+        }
+
+        const rawPromptNext =
+            !existing?.raw_prompt || String(existing.raw_prompt).trim().length < 15
+                ? profile.summary
+                : existing.raw_prompt;
+
+        await prisma.profiles.upsert({
+            where: { user_id: userId },
+            create: {
+                user_id: userId,
+                raw_prompt: profile.summary,
+                traits: traits as any,
+                values: profile.topValues as any,
+                dealbreakers: profile.dealbreakers as any,
+                metadata: updatedMeta as any,
+                updated_at: new Date(),
+            },
+            update: {
+                raw_prompt: rawPromptNext,
+                traits: traits as any,
+                values: profile.topValues as any,
+                dealbreakers: profile.dealbreakers as any,
+                metadata: updatedMeta as any,
+                updated_at: new Date(),
+            },
+        });
+
+        trackFeatureActivity('ai_spotlight', {
+            userId,
+            req,
+            action: 'guru_interview_saved',
+            throttleMs: 5_000,
+        }).catch(() => {});
+
+        res.json({
+            success: true,
+            guruCompatibility: profile,
+            traits,
+            aboutMe: updatedMeta.aboutMe,
+        });
+    } catch (error: any) {
+        console.error('AI Guru Interview Save Error:', error);
+        res.status(500).json({ error: 'Failed to save your compatibility profile.' });
     }
 });
 

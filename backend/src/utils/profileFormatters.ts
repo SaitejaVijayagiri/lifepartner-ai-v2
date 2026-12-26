@@ -299,6 +299,7 @@ export function formatFullProfile(user: any, profileRecord: any, isIdVerifiedOve
             };
         })(),
         partnerPreferences: meta.partnerPreferences || {},
+        guruCompatibility: meta.guruCompatibility || null,
         motherTongue: meta.motherTongue || "",
         maritalStatus: meta.maritalStatus || "",
         dob: meta.dob,

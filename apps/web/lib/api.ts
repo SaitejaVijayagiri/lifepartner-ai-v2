@@ -1216,6 +1216,17 @@ export const api = {
             body: JSON.stringify({ message, history })
         }),
         profileRoast: () => fetchAPI('/ai/profile-roast', { method: 'POST' }),
+        getGuruQuestions: () => fetchAPI('/ai/guru-interview/questions'),
+        extractGuruProfile: (answers: Array<{ questionId: string; question?: string; answer: string }>) =>
+            fetchAPI('/ai/guru-interview/extract', {
+                method: 'POST',
+                body: JSON.stringify({ answers })
+            }),
+        saveGuruProfile: (profile: any, traits?: any) =>
+            fetchAPI('/ai/guru-interview/save', {
+                method: 'POST',
+                body: JSON.stringify({ profile, traits })
+            }),
         reportResponse: (content: string, reason: string = 'Inappropriate AI Content', details?: string) => fetchAPI('/ai/report', {
             method: 'POST',
             body: JSON.stringify({ content, reason, details })

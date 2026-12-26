@@ -1,0 +1,549 @@
+'use client';
+
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { X, Sparkles, Send, CheckCircle2, RotateCcw, Loader2, ShieldCheck, ArrowRight } from 'lucide-react';
+import { api } from '@/lib/api';
+import { useToast } from '@/components/ui/Toast';
+
+export interface GuruQuestionItem {
+    id: string;
+    shortLabel: string;
+    question: string;
+    placeholder: string;
+    quickReplies: string[];
+}
+
+const DEFAULT_QUESTIONS: GuruQuestionItem[] = [
+    {
+        id: 'marriage_meaning',
+        shortLabel: 'Marriage View',
+        question: 'First, what does marriage truly mean to you?',
+        placeholder: 'e.g., A lifelong friendship built on trust, mutual respect, and growing together...',
+        quickReplies: [
+            'Best friends & equal partners supporting each other',
+            'Building a warm, stable family with shared traditions',
+            'Growing together personally, spiritually & emotionally',
+            'Loyal companionship through every high and low',
+        ],
+    },
+    {
+        id: 'conflict_style',
+        shortLabel: 'Disagreements',
+        question: 'Every couple disagrees sometimes — how do you usually handle conflicts?',
+        placeholder: 'e.g., I stay calm, take a short breather if needed, and talk it through honestly...',
+        quickReplies: [
+            'Stay calm and talk it out right away',
+            'Take a short breather, then discuss peacefully',
+            'Listen first and look for a fair compromise',
+            'Be direct and honest, never hold grudges',
+        ],
+    },
+    {
+        id: 'career_family',
+        shortLabel: 'Career & Family',
+        question: 'What are your career and family priorities over the next 5 years?',
+        placeholder: 'e.g., Dual-career support, quality time with parents, and saving for a home...',
+        quickReplies: [
+            'Support both careers equally while prioritizing family',
+            'Family time comes first with steady work-life balance',
+            'Ambitious career growth with strong mutual encouragement',
+            'Close to parents with healthy boundaries and teamwork',
+        ],
+    },
+    {
+        id: 'lifestyle',
+        shortLabel: 'Lifestyle',
+        question: 'What kind of everyday lifestyle do you expect with your life partner?',
+        placeholder: 'e.g., Peaceful weekdays, home-cooked dinners, fitness, and weekend trips...',
+        quickReplies: [
+            'Peaceful home life, cooking together & cozy evenings',
+            'Fitness, healthy routines & occasional weekend travel',
+            'Active social life, cafes, movies & family gatherings',
+            'Travel, exploring new cultures & trying new experiences',
+        ],
+    },
+    {
+        id: 'communication',
+        shortLabel: 'Communication',
+        question: 'How do you express love and stay emotionally connected in a relationship?',
+        placeholder: 'e.g., Daily check-ins, thoughtful gestures, deep late-night talks...',
+        quickReplies: [
+            'Quality time & deep honest conversations',
+            'Daily check-ins, humor & checking how their day went',
+            'Acts of care, helping out & being reliably present',
+            'Open affection, encouragement & celebrating small wins',
+        ],
+    },
+    {
+        id: 'dealbreakers',
+        shortLabel: 'Values & Dealbreakers',
+        question: 'Last one! What core values matter most — and any clear dealbreakers?',
+        placeholder: 'e.g., Honesty, kindness, respect for family. Dealbreakers: dishonesty, smoking, disrespect...',
+        quickReplies: [
+            'Honesty, kindness & respect — no dishonesty or anger issues',
+            'Loyalty, empathy & stability — no smoking or heavy drinking',
+            'Equal respect & open mind — no controlling behavior',
+            'Family respect & financial discipline — no poor communication',
+        ],
+    },
+];
+
+interface ChatBubble {
+    role: 'guru' | 'user';
+    text: string;
+}
+
+interface GuruProfileInterviewModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    onSaved?: (data: { guruCompatibility: any; traits?: any; aboutMe?: string }) => void;
+}
+
+export default function GuruProfileInterviewModal({
+    isOpen,
+    onClose,
+    onSaved,
+}: GuruProfileInterviewModalProps) {
+    const toast = useToast();
+    const [mounted, setMounted] = useState(false);
+    const [questions, setQuestions] = useState<GuruQuestionItem[]>(DEFAULT_QUESTIONS);
+    const [stepIndex, setStepIndex] = useState(0);
+    const [answers, setAnswers] = useState<Array<{ questionId: string; question: string; answer: string }>>([]);
+    const [messages, setMessages] = useState<ChatBubble[]>([]);
+    const [input, setInput] = useState('');
+    const [phase, setPhase] = useState<'chat' | 'extracting' | 'review' | 'saving'>('chat');
+    const [draftProfile, setDraftProfile] = useState<any | null>(null);
+    const [draftTraits, setDraftTraits] = useState<any | null>(null);
+    const [extractSource, setExtractSource] = useState<'ai' | 'fallback'>('ai');
+    const endRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        setMounted(true);
+    }, []);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [isOpen, onClose]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        let cancelled = false;
+        setStepIndex(0);
+        setAnswers([]);
+        setInput('');
+        setPhase('chat');
+        setDraftProfile(null);
+        setDraftTraits(null);
+        setMessages([
+            {
+                role: 'guru',
+                text: `Namaste! Instead of filling long profile forms, just chat with me for 90 seconds. I'll turn your answers into a structured Compatibility Profile so better matches can find you.`,
+            },
+            {
+                role: 'guru',
+                text: DEFAULT_QUESTIONS[0].question,
+            },
+        ]);
+
+        api.ai.getGuruQuestions()
+            .then((res: any) => {
+                if (!cancelled && Array.isArray(res?.questions) && res.questions.length > 0) {
+                    setQuestions(res.questions);
+                }
+            })
+            .catch(() => {});
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen]);
+
+    useEffect(() => {
+        endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [messages, phase]);
+
+    if (!isOpen || !mounted || typeof document === 'undefined') return null;
+
+    const currentQ = questions[stepIndex];
+    const progressPct = phase === 'review' || phase === 'saving'
+        ? 100
+        : Math.round(((stepIndex) / Math.max(1, questions.length)) * 100);
+
+    const finalizeInterview = async (finalAnswers: Array<{ questionId: string; question: string; answer: string }>) => {
+        if (finalAnswers.length === 0) {
+            toast.error('Answer at least one question to build your compatibility profile.');
+            return;
+        }
+        setPhase('extracting');
+        try {
+            const res = await api.ai.extractGuruProfile(finalAnswers);
+            if (!res?.profile) throw new Error('Empty response');
+            setDraftProfile(res.profile);
+            setDraftTraits(res.traits || null);
+            setExtractSource(res.source === 'ai' ? 'ai' : 'fallback');
+            setPhase('review');
+        } catch (err: any) {
+            toast.error(err?.message || 'Could not generate your compatibility profile right now.');
+            setPhase('chat');
+        }
+    };
+
+    const submitAnswer = (rawText: string) => {
+        const text = rawText.trim();
+        if (!text || !currentQ || phase !== 'chat') return;
+
+        const nextAnswers = [
+            ...answers,
+            { questionId: currentQ.id, question: currentQ.question, answer: text },
+        ];
+        setAnswers(nextAnswers);
+        setInput('');
+
+        const nextIdx = stepIndex + 1;
+        if (nextIdx < questions.length) {
+            setMessages((prev) => [
+                ...prev,
+                { role: 'user', text },
+                { role: 'guru', text: questions[nextIdx].question },
+            ]);
+            setStepIndex(nextIdx);
+        } else {
+            setMessages((prev) => [
+                ...prev,
+                { role: 'user', text },
+                { role: 'guru', text: 'Thank you for sharing openly! Creating your structured Compatibility Profile now...' },
+            ]);
+            finalizeInterview(nextAnswers);
+        }
+    };
+
+    const handleSkip = () => {
+        if (!currentQ || phase !== 'chat') return;
+        const nextIdx = stepIndex + 1;
+        if (nextIdx < questions.length) {
+            setMessages((prev) => [
+                ...prev,
+                { role: 'guru', text: `No problem! ${questions[nextIdx].question}` },
+            ]);
+            setStepIndex(nextIdx);
+        } else if (answers.length > 0) {
+            finalizeInterview(answers);
+        } else {
+            toast.error('Please answer at least one question before finishing.');
+        }
+    };
+
+    const handleRestart = () => {
+        setStepIndex(0);
+        setAnswers([]);
+        setInput('');
+        setDraftProfile(null);
+        setDraftTraits(null);
+        setPhase('chat');
+        setMessages([
+            {
+                role: 'guru',
+                text: `Let's start fresh! Answer naturally in your own words or tap a quick option.`,
+            },
+            {
+                role: 'guru',
+                text: questions[0].question,
+            },
+        ]);
+    };
+
+    const handleSave = async () => {
+        if (!draftProfile) return;
+        setPhase('saving');
+        try {
+            const res = await api.ai.saveGuruProfile(draftProfile, draftTraits);
+            toast.success('✨ AI Guru Compatibility Profile saved! Matches will now rank using your values.');
+            onSaved?.({
+                guruCompatibility: res?.guruCompatibility || draftProfile,
+                traits: res?.traits || draftTraits,
+                aboutMe: res?.aboutMe,
+            });
+            onClose();
+        } catch (err: any) {
+            toast.error(err?.message || 'Failed to save your compatibility profile.');
+            setPhase('review');
+        }
+    };
+
+    return createPortal(
+        <div
+            className="fixed inset-0 z-[100020] bg-black/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 animate-in fade-in duration-200"
+            onClick={onClose}
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Build Compatibility Profile with AI Guru"
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-xl bg-white dark:bg-gray-900 rounded-3xl border border-indigo-200/70 dark:border-indigo-800/60 shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]"
+            >
+                {/* Header */}
+                <div className="shrink-0 px-5 py-4 bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+                                <Sparkles size={18} />
+                            </div>
+                            <div className="min-w-0">
+                                <h2 className="font-extrabold text-base sm:text-lg leading-tight truncate">
+                                    AI Guru Compatibility Interview
+                                </h2>
+                                <p className="text-[11px] text-white/85 truncate">
+                                    {phase === 'review' || phase === 'saving'
+                                        ? 'Review & save your structured values profile'
+                                        : `Question ${Math.min(stepIndex + 1, questions.length)} of ${questions.length} • ~90 seconds`}
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            aria-label="Close AI Guru interview"
+                            className="p-2 rounded-xl hover:bg-white/20 transition-colors cursor-pointer shrink-0"
+                        >
+                            <X size={18} />
+                        </button>
+                    </div>
+                    <div className="w-full h-1.5 bg-white/20 rounded-full overflow-hidden mt-3">
+                        <div
+                            className="h-full bg-white rounded-full transition-all duration-300"
+                            style={{ width: `${progressPct}%` }}
+                        />
+                    </div>
+                </div>
+
+                {/* Body */}
+                {(phase === 'chat' || phase === 'extracting') && (
+                    <>
+                        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3 bg-slate-50/70 dark:bg-gray-950/50">
+                            {messages.map((m, i) => (
+                                <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                                    <div
+                                        className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
+                                            m.role === 'user'
+                                                ? 'bg-indigo-600 text-white rounded-br-sm'
+                                                : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 border border-gray-200/80 dark:border-gray-700 rounded-bl-sm'
+                                        }`}
+                                    >
+                                        {m.text}
+                                    </div>
+                                </div>
+                            ))}
+                            {phase === 'extracting' && (
+                                <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 px-2 py-2">
+                                    <Loader2 size={15} className="animate-spin" />
+                                    <span>Converting your answers into a structured compatibility profile...</span>
+                                </div>
+                            )}
+                            <div ref={endRef} />
+                        </div>
+
+                        {phase === 'chat' && currentQ && (
+                            <div className="shrink-0 p-3.5 sm:p-4 bg-white dark:bg-gray-900 border-t border-gray-200/80 dark:border-gray-800 space-y-2.5">
+                                <div className="flex flex-wrap gap-1.5">
+                                    {currentQ.quickReplies.map((chip) => (
+                                        <button
+                                            key={chip}
+                                            type="button"
+                                            onClick={() => submitAnswer(chip)}
+                                            className="text-left text-[11px] font-semibold px-2.5 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60 transition-colors cursor-pointer"
+                                        >
+                                            {chip}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <form
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        submitAnswer(input);
+                                    }}
+                                    className="flex items-center gap-2"
+                                >
+                                    <input
+                                        type="text"
+                                        value={input}
+                                        onChange={(e) => setInput(e.target.value)}
+                                        placeholder={currentQ.placeholder}
+                                        className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl text-sm bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={!input.trim()}
+                                        aria-label="Send answer"
+                                        className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white transition-colors cursor-pointer shrink-0"
+                                    >
+                                        <Send size={17} />
+                                    </button>
+                                </form>
+
+                                <div className="flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400">
+                                    <span>{currentQ.shortLabel}</span>
+                                    <div className="flex items-center gap-3">
+                                        {answers.length > 0 && stepIndex < questions.length - 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => finalizeInterview(answers)}
+                                                className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                            >
+                                                Finish early
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={handleSkip}
+                                            className="hover:text-gray-800 dark:hover:text-gray-200 cursor-pointer"
+                                        >
+                                            Skip →
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </>
+                )}
+
+                {(phase === 'review' || phase === 'saving') && draftProfile && (
+                    <>
+                        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3 bg-slate-50/70 dark:bg-gray-950/50">
+                            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                                <CheckCircle2 size={15} className="shrink-0" />
+                                <span>
+                                    Ready! Edit anything below before saving to your profile ({extractSource === 'ai' ? 'AI-structured' : 'Smart-structured'}).
+                                </span>
+                            </div>
+
+                            <EditableGuruField
+                                label="Profile Summary (shown in Matches)"
+                                value={draftProfile.summary || ''}
+                                multiline
+                                onChange={(v) => setDraftProfile({ ...draftProfile, summary: v })}
+                            />
+                            <EditableGuruField
+                                label="What Marriage Means"
+                                value={draftProfile.marriageView || ''}
+                                onChange={(v) => setDraftProfile({ ...draftProfile, marriageView: v })}
+                            />
+                            <EditableGuruField
+                                label="How You Handle Disagreements"
+                                value={draftProfile.conflictStyle || ''}
+                                onChange={(v) => setDraftProfile({ ...draftProfile, conflictStyle: v })}
+                            />
+                            <EditableGuruField
+                                label="Career & Family Priorities"
+                                value={draftProfile.careerFamilyBalance || ''}
+                                onChange={(v) => setDraftProfile({ ...draftProfile, careerFamilyBalance: v })}
+                            />
+                            <EditableGuruField
+                                label="Expected Everyday Lifestyle"
+                                value={draftProfile.lifestyle || ''}
+                                onChange={(v) => setDraftProfile({ ...draftProfile, lifestyle: v })}
+                            />
+                            <EditableGuruField
+                                label="Communication & Care Style"
+                                value={draftProfile.communicationStyle || ''}
+                                onChange={(v) => setDraftProfile({ ...draftProfile, communicationStyle: v })}
+                            />
+
+                            {Array.isArray(draftProfile.topValues) && draftProfile.topValues.length > 0 && (
+                                <div className="bg-white dark:bg-gray-900 rounded-2xl p-3 border border-gray-200 dark:border-gray-800">
+                                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">Core Values</p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {draftProfile.topValues.map((v: string, i: number) => (
+                                            <span key={i} className="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60">
+                                                {v}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {Array.isArray(draftProfile.dealbreakers) && draftProfile.dealbreakers.length > 0 && (
+                                <div className="bg-white dark:bg-gray-900 rounded-2xl p-3 border border-gray-200 dark:border-gray-800">
+                                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">Dealbreakers</p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {draftProfile.dealbreakers.map((d: string, i: number) => (
+                                            <span key={i} className="px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60">
+                                                {d}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="shrink-0 p-4 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2.5">
+                            <button
+                                type="button"
+                                onClick={handleRestart}
+                                disabled={phase === 'saving'}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer disabled:opacity-50"
+                            >
+                                <RotateCcw size={14} /> Redo
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleSave}
+                                disabled={phase === 'saving'}
+                                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:opacity-95 text-white text-sm font-extrabold shadow-lg cursor-pointer disabled:opacity-50"
+                            >
+                                {phase === 'saving' ? (
+                                    <><Loader2 size={16} className="animate-spin" /> Saving...</>
+                                ) : (
+                                    <><ShieldCheck size={16} /> Save Compatibility Profile <ArrowRight size={15} /></>
+                                )}
+                            </button>
+                        </div>
+                    </>
+                )}
+            </div>
+        </div>,
+        document.body
+    );
+}
+
+function EditableGuruField({
+    label,
+    value,
+    onChange,
+    multiline = false,
+}: {
+    label: string;
+    value: string;
+    onChange: (val: string) => void;
+    multiline?: boolean;
+}) {
+    return (
+        <div className="bg-white dark:bg-gray-900 rounded-2xl p-3 border border-gray-200 dark:border-gray-800">
+            <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">
+                {label}
+            </label>
+            {multiline ? (
+                <textarea
+                    rows={2}
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    className="w-full text-sm text-gray-800 dark:text-gray-100 bg-transparent focus:outline-none resize-none"
+                />
+            ) : (
+                <input
+                    type="text"
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                    className="w-full text-sm text-gray-800 dark:text-gray-100 bg-transparent focus:outline-none"
+                />
+            )}
+        </div>
+    );
+}

@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { usePathname, useRouter } from 'next/navigation';
 import { Sparkles, Heart, User, Flag, Lock } from 'lucide-react';
 import ProfileModal from './ProfileModal';
+import GuruProfileInterviewModal from './GuruProfileInterviewModal';
 import { useToast } from '@/components/ui/Toast';
 import { notifyIfPhotoRequired } from '@/lib/photoRequirement';
 import { useVisualViewport } from '@/lib/useVisualViewport';
@@ -45,6 +46,7 @@ export default function FloatingLoveGuru() {
     const [input, setInput] = useState('');
     const [loading, setLoading] = useState(false);
     const [selectedProfile, setSelectedProfile] = useState<any | null>(null);
+    const [showGuruInterview, setShowGuruInterview] = useState(false);
     const [userBio, setUserBio] = useState<any | null>(null);
     const [reportedIndexes, setReportedIndexes] = useState<number[]>([]);
     const endOfMessagesRef = useRef<HTMLDivElement>(null);
@@ -374,6 +376,13 @@ export default function FloatingLoveGuru() {
             {!(isViewportMobile && isKeyboardOpen) && (
                 <div className="px-3 py-2 bg-gray-100/80 dark:bg-gray-900 border-t border-gray-200/50 dark:border-gray-800 flex gap-1.5 overflow-x-auto scrollbar-none shrink-0">
                     <button
+                        onClick={() => setShowGuruInterview(true)}
+                        disabled={loading}
+                        className="whitespace-nowrap px-3 py-1 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-full text-[11px] font-extrabold transition-all shrink-0 cursor-pointer shadow-sm hover:opacity-95"
+                    >
+                        🧘 Build Values Profile (90s)
+                    </button>
+                    <button
                         onClick={() => handleSend("🎯 Find my most compatible matches based on my bio-data")}
                         disabled={loading}
                         className="whitespace-nowrap px-3 py-1 bg-white dark:bg-gray-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 rounded-full text-[11px] font-extrabold transition-all shrink-0 cursor-pointer shadow-xs"
@@ -443,6 +452,22 @@ export default function FloatingLoveGuru() {
             </form>
 
             {/* Profile Modal when user clicks "View Profile" */}
+            {showGuruInterview && (
+                <GuruProfileInterviewModal
+                    isOpen={showGuruInterview}
+                    onClose={() => setShowGuruInterview(false)}
+                    onSaved={(data) => {
+                        setUserBio((prev: any) => prev ? { ...prev, guruCompatibility: data.guruCompatibility, aboutMe: prev.aboutMe || data.aboutMe } : prev);
+                        setMessages((prev) => [
+                            ...prev,
+                            {
+                                role: 'assistant',
+                                content: `✨ Your Compatibility Profile is saved!\n\n"${data.guruCompatibility?.summary || ''}"\n\nI'll now rank your matches using your marriage view, conflict style, career/family balance, and lifestyle.`,
+                            },
+                        ]);
+                    }}
+                />
+            )}
             {selectedProfile && typeof document !== 'undefined' && createPortal(
                 <ProfileModal
                     profile={selectedProfile}

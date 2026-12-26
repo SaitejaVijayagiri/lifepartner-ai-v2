@@ -110,7 +110,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     try {
         const envUrl = process.env.NEXT_PUBLIC_API_URL;
         const apiUrl = (envUrl && !envUrl.includes('onrender.com')) ? envUrl : 'https://lifepartner-backend-295663053086.asia-south1.run.app';
-        const res = await fetch(`${apiUrl}/blog?limit=500`, {
+        const res = await fetch(`${apiUrl}/blog?limit=500&minWords=250`, {
             signal: AbortSignal.timeout(3000)
         });
         if (res.ok) {

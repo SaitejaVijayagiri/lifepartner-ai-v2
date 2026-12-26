@@ -15,6 +15,7 @@ router.get('/', async (req, res) => {
     try {
         const page = Math.max(1, parseInt(req.query.page as string) || 1);
         const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 10, 1), 500);
+        const minWords = Math.max(0, Math.min(2000, parseInt(req.query.minWords as string) || 0));
         const skip = (page - 1) * limit;
 
         const allPosts = await prisma.blog_posts.findMany({
@@ -25,6 +26,7 @@ router.get('/', async (req, res) => {
                 excerpt: true,
                 keywords: true,
                 created_at: true,
+                ...(minWords > 0 ? { content: true } : {}),
             },
             orderBy: {
                 created_at: 'desc'
@@ -34,7 +36,7 @@ router.get('/', async (req, res) => {
 
         const seenSlugs = new Set<string>();
         const seenTitles = new Set<string>();
-        const deduped = allPosts.filter((p) => {
+        const deduped = allPosts.filter((p: any) => {
             const slugKey = String(p.slug || '').trim().toLowerCase();
             const titleKey = normalizeBlogTitle(p.title);
             if (
@@ -45,12 +47,20 @@ router.get('/', async (req, res) => {
             ) {
                 return false;
             }
+            if (minWords > 0) {
+                const plain = String(p.content || '').replace(/<[^>]+>/g, ' ').trim();
+                const isCjk = /[\u3040-\u30ff\u4e00-\u9faf\uac00-\ud7af]/.test(plain);
+                const wc = plain ? plain.split(/\s+/).filter(Boolean).length : 0;
+                if (isCjk ? plain.length < 300 : wc < minWords) {
+                    return false;
+                }
+            }
             seenSlugs.add(slugKey);
             if (titleKey) seenTitles.add(titleKey);
             return true;
         });
 
-        const posts = deduped.slice(skip, skip + limit);
+        const posts = deduped.slice(skip, skip + limit).map(({ content: _omit, ...rest }: any) => rest);
         const total = deduped.length;
 
         res.set('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');

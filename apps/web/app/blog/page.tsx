@@ -64,7 +64,7 @@ async function getBlogPosts(): Promise<{ posts: BlogPost[] }> {
     try {
         const rawApi = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL;
         const apiUrl = (rawApi && !rawApi.includes('onrender.com')) ? rawApi : PRODUCTION_BACKEND_URL;
-        const fetchUrl = `${apiUrl}/blog?limit=100`;
+        const fetchUrl = `${apiUrl}/blog?limit=100&minWords=250`;
 
         const res = await fetch(fetchUrl, {
             next: { revalidate: 1800 },

@@ -1217,10 +1217,10 @@ export const api = {
         }),
         profileRoast: () => fetchAPI('/ai/profile-roast', { method: 'POST' }),
         getGuruQuestions: () => fetchAPI('/ai/guru-interview/questions'),
-        getGuruWarmReply: (question: string, answer: string) =>
+        getGuruWarmReply: (question: string, answer: string, opts?: { includeAudio?: boolean; voice?: string }) =>
             fetchAPI('/ai/guru-interview/reply', {
                 method: 'POST',
-                body: JSON.stringify({ question, answer })
+                body: JSON.stringify({ question, answer, ...(opts || {}) })
             }),
         synthesizeGuruVoice: async (text: string, voice: string = 'Aoede'): Promise<Blob | null> => {
             try {

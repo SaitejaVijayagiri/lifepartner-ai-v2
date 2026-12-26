@@ -8,9 +8,10 @@ interface CacheEntry {
     createdAt: number;
 }
 
-const MAX_CACHE_ENTRIES = 50;
+const MAX_CACHE_ENTRIES = 100;
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const ttsCache = new Map<string, CacheEntry>();
+const warmedVoices = new Set<GuruVoiceName>();
 
 /**
  * Wraps raw 16-bit signed little-endian mono PCM into a standard RIFF/WAVE Buffer
@@ -149,6 +150,27 @@ export async function synthesizeGuruSpeech(
     }
 
     return null;
+}
+
+/**
+ * Lazily pre-warms TTS cache for standard interview questions so users get instant <50ms audio.
+ * Runs sequentially with low concurrency to avoid bursting Gemini rate limits.
+ */
+export function warmGuruQuestionCache(voiceInput: unknown, phrases: string[]): void {
+    if (!isGeminiConfigured()) return;
+    const voice = sanitizeVoiceName(voiceInput);
+    if (warmedVoices.has(voice)) return;
+    warmedVoices.add(voice);
+
+    (async () => {
+        for (const phrase of phrases.slice(0, 8)) {
+            try {
+                await synthesizeGuruSpeech(phrase, voice);
+            } catch {
+                // Best-effort warmup; ignore errors
+            }
+        }
+    })().catch(() => {});
 }
 
 const FALLBACK_WARM_REPLIES = [

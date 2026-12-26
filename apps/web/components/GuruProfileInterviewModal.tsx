@@ -17,6 +17,7 @@ import {
     VolumeX,
     Play,
     Headphones,
+    Square,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
@@ -33,6 +34,12 @@ const VOICE_OPTIONS = [
     { id: 'Aoede', label: 'Aoede' },
     { id: 'Kore', label: 'Kore' },
     { id: 'Charon', label: 'Charon' },
+] as const;
+
+const MIC_LANGS = [
+    { code: 'en-IN', label: 'EN' },
+    { code: 'hi-IN', label: 'हि' },
+    { code: 'te-IN', label: 'తె' },
 ] as const;
 
 const DEFAULT_QUESTIONS: GuruQuestionItem[] = [
@@ -121,6 +128,20 @@ interface GuruProfileInterviewModalProps {
     onSaved?: (data: { guruCompatibility: any; traits?: any; aboutMe?: string }) => void;
 }
 
+function base64WavToObjectUrl(base64: string, mimeType = 'audio/wav'): string | null {
+    try {
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        const blob = new Blob([bytes], { type: mimeType });
+        return blob.size >= 200 ? URL.createObjectURL(blob) : null;
+    } catch {
+        return null;
+    }
+}
+
 export default function GuruProfileInterviewModal({
     isOpen,
     onClose,
@@ -141,6 +162,7 @@ export default function GuruProfileInterviewModal({
     // Voice & Realism States
     const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(true);
     const [selectedVoice, setSelectedVoice] = useState<string>('Aoede');
+    const [micLang, setMicLang] = useState<string>('en-IN');
     const [autoListen, setAutoListen] = useState(false);
     const [isListening, setIsListening] = useState(false);
     const [isSpeaking, setIsSpeaking] = useState(false);
@@ -150,9 +172,13 @@ export default function GuruProfileInterviewModal({
 
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const audioCacheRef = useRef<Map<string, string>>(new Map());
+    const tempUrlsRef = useRef<string[]>([]);
     const pendingSpeakTextRef = useRef<string>('');
     const speakSeqRef = useRef(0);
     const recognitionRef = useRef<any>(null);
+    const transcriptRef = useRef<string>('');
+    const autoSendTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const submitAnswerRef = useRef<(rawText: string) => void>(() => {});
     const autoListenRef = useRef(false);
     const phaseRef = useRef(phase);
     const endRef = useRef<HTMLDivElement>(null);
@@ -163,14 +189,23 @@ export default function GuruProfileInterviewModal({
     useEffect(() => {
         setMounted(true);
         return () => {
+            if (autoSendTimerRef.current) clearTimeout(autoSendTimerRef.current);
             audioCacheRef.current.forEach((url) => {
                 try { URL.revokeObjectURL(url); } catch {}
             });
             audioCacheRef.current.clear();
+            tempUrlsRef.current.forEach((url) => {
+                try { URL.revokeObjectURL(url); } catch {}
+            });
+            tempUrlsRef.current = [];
         };
     }, []);
 
     const stopListening = useCallback(() => {
+        if (autoSendTimerRef.current) {
+            clearTimeout(autoSendTimerRef.current);
+            autoSendTimerRef.current = null;
+        }
         try {
             recognitionRef.current?.stop?.();
         } catch {}
@@ -202,9 +237,10 @@ export default function GuruProfileInterviewModal({
             return;
         }
         stopSpeaking();
+        transcriptRef.current = '';
         try {
             const recognition = new SpeechRecognition();
-            recognition.lang = 'en-IN';
+            recognition.lang = micLang;
             recognition.interimResults = true;
             recognition.continuous = false;
             recognition.onstart = () => setIsListening(true);
@@ -213,7 +249,9 @@ export default function GuruProfileInterviewModal({
                 for (let i = 0; i < event.results.length; i += 1) {
                     transcript += event.results[i][0].transcript;
                 }
-                setInput(transcript.trim());
+                const cleaned = transcript.trim();
+                transcriptRef.current = cleaned;
+                setInput(cleaned);
             };
             recognition.onerror = (event: any) => {
                 setIsListening(false);
@@ -221,14 +259,26 @@ export default function GuruProfileInterviewModal({
                     toast.error('Microphone permission denied. Please allow mic access or type/tap a chip.');
                 }
             };
-            recognition.onend = () => setIsListening(false);
+            recognition.onend = () => {
+                setIsListening(false);
+                // True hands-free: auto-submit spoken answer when user pauses after >= 2 words
+                const spoken = transcriptRef.current.trim();
+                if (autoListenRef.current && phaseRef.current === 'chat' && spoken.split(/\s+/).length >= 2) {
+                    autoSendTimerRef.current = setTimeout(() => {
+                        if (phaseRef.current === 'chat' && transcriptRef.current.trim()) {
+                            submitAnswerRef.current(transcriptRef.current.trim());
+                            transcriptRef.current = '';
+                        }
+                    }, 500);
+                }
+            };
             recognitionRef.current = recognition;
             recognition.start();
         } catch {
             setIsListening(false);
             toast.error('Could not start microphone.');
         }
-    }, [stopSpeaking, toast]);
+    }, [stopSpeaking, toast, micLang]);
 
     const toggleMic = () => {
         if (isListening) {
@@ -295,62 +345,86 @@ export default function GuruProfileInterviewModal({
         }
     }, [startMic]);
 
-    const speakText = useCallback(async (text: string, voiceOverride?: string) => {
-        pendingSpeakTextRef.current = text;
+    const playSingleUrl = useCallback(async (url: string, seq: number): Promise<'ended' | 'aborted' | 'blocked' | 'error'> => {
+        const audio = audioRef.current;
+        if (!audio) return 'error';
+        return new Promise((resolve) => {
+            if (speakSeqRef.current !== seq) {
+                resolve('aborted');
+                return;
+            }
+            audio.muted = false;
+            audio.volume = 1.0;
+            audio.src = url;
+            audio.load();
+            audio.onplay = () => {
+                if (speakSeqRef.current === seq) {
+                    setVoiceEngine('gemini');
+                    setIsSpeaking(true);
+                    setAutoplayBlocked(false);
+                }
+            };
+            audio.onended = () => {
+                resolve(speakSeqRef.current === seq ? 'ended' : 'aborted');
+            };
+            audio.onerror = () => {
+                resolve(speakSeqRef.current === seq ? 'error' : 'aborted');
+            };
+            audio.play().catch(() => {
+                resolve(speakSeqRef.current === seq ? 'blocked' : 'aborted');
+            });
+        });
+    }, []);
+
+    const playQueue = useCallback(async (items: Array<{ url?: string | null; text?: string }>, voice: string) => {
         if (!voiceOutputEnabled) return;
         stopSpeaking();
         const seq = speakSeqRef.current;
-        const voice = voiceOverride || selectedVoice;
         setAutoplayBlocked(false);
-        setIsLoadingVoice(true);
+        const fullText = items.map((it) => it.text || '').filter(Boolean).join(' ').trim();
+        if (fullText) pendingSpeakTextRef.current = fullText;
 
-        const url = await fetchAudioUrl(text, voice);
-        if (speakSeqRef.current !== seq) return;
-        setIsLoadingVoice(false);
-
-        if (url && audioRef.current) {
-            try {
-                const audio = audioRef.current;
-                audio.muted = false;
-                audio.volume = 1.0;
-                audio.src = url;
-                audio.load();
-                audio.onplay = () => {
-                    if (speakSeqRef.current === seq) {
-                        setVoiceEngine('gemini');
-                        setIsSpeaking(true);
-                        setAutoplayBlocked(false);
-                    }
-                };
-                audio.onended = () => {
-                    if (speakSeqRef.current === seq) {
-                        setIsSpeaking(false);
-                        if (autoListenRef.current && phaseRef.current === 'chat') {
-                            startMic();
-                        }
-                    }
-                };
-                audio.onerror = () => {
-                    if (speakSeqRef.current === seq) {
-                        setIsSpeaking(false);
-                        speakWithBrowserFallback(text, seq);
-                    }
-                };
-                await audio.play();
-                return;
-            } catch {
-                // Usually browser autoplay policy on initial unprompted load
-                if (speakSeqRef.current === seq) {
-                    setIsSpeaking(false);
-                    setAutoplayBlocked(true);
+        for (let i = 0; i < items.length; i += 1) {
+            if (speakSeqRef.current !== seq) return;
+            const item = items[i];
+            let url = item.url || null;
+            if (!url && item.text) {
+                setIsLoadingVoice(true);
+                url = await fetchAudioUrl(item.text, voice);
+                if (speakSeqRef.current !== seq) return;
+                setIsLoadingVoice(false);
+            }
+            if (!url) {
+                if (item.text) {
+                    speakWithBrowserFallback(item.text, seq);
+                    return;
                 }
+                continue;
+            }
+            const result = await playSingleUrl(url, seq);
+            if (result === 'aborted') return;
+            if (result === 'blocked') {
+                setIsSpeaking(false);
+                setAutoplayBlocked(true);
+                return;
+            }
+            if (result === 'error' && item.text) {
+                speakWithBrowserFallback(item.text, seq);
                 return;
             }
         }
 
-        // Backend TTS unavailable -> fallback cleanly to browser SpeechSynthesis
-        speakWithBrowserFallback(text, seq);
-    }, [voiceOutputEnabled, selectedVoice, stopSpeaking, fetchAudioUrl, speakWithBrowserFallback, startMic]);
+        if (speakSeqRef.current === seq) {
+            setIsSpeaking(false);
+            if (autoListenRef.current && phaseRef.current === 'chat') {
+                startMic();
+            }
+        }
+    }, [voiceOutputEnabled, stopSpeaking, fetchAudioUrl, playSingleUrl, speakWithBrowserFallback, startMic]);
+
+    const speakText = useCallback(async (text: string, voiceOverride?: string) => {
+        await playQueue([{ text }], voiceOverride || selectedVoice);
+    }, [playQueue, selectedVoice]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -388,12 +462,12 @@ export default function GuruProfileInterviewModal({
             },
         ]);
 
-        // Speak Q1 naturally using real Gemini TTS
+        // Speak Q1 immediately using real Gemini Studio HD voice
         setTimeout(() => {
             if (!cancelled) {
                 speakText(openingText);
             }
-        }, 120);
+        }, 80);
 
         api.ai.getGuruQuestions()
             .then((res: any) => {
@@ -411,20 +485,25 @@ export default function GuruProfileInterviewModal({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen]);
 
-    // Quietly prefetch the next question's studio voice while the user answers the current one
+    // Prefetch next TWO questions quietly so every transition has 0ms question audio lag
     useEffect(() => {
         if (!isOpen || !voiceOutputEnabled) return;
-        const nextQ = questions[stepIndex + 1];
-        if (nextQ?.question) {
-            fetchAudioUrl(nextQ.question, selectedVoice).catch(() => {});
+        const qNext1 = questions[stepIndex + 1];
+        const qNext2 = questions[stepIndex + 2];
+        if (qNext1?.question) {
+            fetchAudioUrl(qNext1.question, selectedVoice).catch(() => {});
+        }
+        if (qNext2?.question) {
+            const t = setTimeout(() => {
+                fetchAudioUrl(qNext2.question, selectedVoice).catch(() => {});
+            }, 900);
+            return () => clearTimeout(t);
         }
     }, [isOpen, stepIndex, questions, voiceOutputEnabled, selectedVoice, fetchAudioUrl]);
 
     useEffect(() => {
         endRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, [messages, phase]);
-
-    if (!isOpen || !mounted || typeof document === 'undefined') return null;
 
     const currentQ = questions[stepIndex];
     const progressPct = phase === 'review' || phase === 'saving'
@@ -472,9 +551,18 @@ export default function GuruProfileInterviewModal({
         if (nextIdx < questions.length) {
             setPhase('replying');
             let ack = '';
+            let inlineAckUrl: string | null = null;
             try {
-                const ackRes = await api.ai.getGuruWarmReply(currentQ.question, text);
+                // Single round-trip: returns BOTH warm 1-sentence reply AND studio WAV audio!
+                const ackRes = await api.ai.getGuruWarmReply(currentQ.question, text, {
+                    includeAudio: voiceOutputEnabled,
+                    voice: selectedVoice,
+                });
                 ack = typeof ackRes?.ack === 'string' ? ackRes.ack.trim() : '';
+                if (ackRes?.audioBase64) {
+                    inlineAckUrl = base64WavToObjectUrl(ackRes.audioBase64, ackRes.mimeType || 'audio/wav');
+                    if (inlineAckUrl) tempUrlsRef.current.push(inlineAckUrl);
+                }
             } catch {}
 
             const nextQuestion = questions[nextIdx].question;
@@ -483,8 +571,13 @@ export default function GuruProfileInterviewModal({
             setMessages((prev) => [...prev, { role: 'guru', text: combinedText }]);
             setStepIndex(nextIdx);
             setPhase('chat');
+
             if (voiceOutputEnabled) {
-                speakText(combinedText);
+                // Fast queue: play short inline ack NOW, then 0ms prefetched next question!
+                const queue: Array<{ url?: string | null; text?: string }> = [];
+                if (ack) queue.push({ url: inlineAckUrl, text: ack });
+                queue.push({ text: nextQuestion });
+                playQueue(queue, selectedVoice);
             }
         } else {
             setMessages((prev) => [
@@ -495,6 +588,10 @@ export default function GuruProfileInterviewModal({
         }
     };
 
+    submitAnswerRef.current = submitAnswer;
+
+    if (!isOpen || !mounted || typeof document === 'undefined') return null;
+
     const handleSkip = () => {
         if (!currentQ || phase !== 'chat') return;
         stopListening();
@@ -503,7 +600,9 @@ export default function GuruProfileInterviewModal({
             const skipText = `No problem! ${questions[nextIdx].question}`;
             setMessages((prev) => [...prev, { role: 'guru', text: skipText }]);
             setStepIndex(nextIdx);
-            if (voiceOutputEnabled) speakText(skipText);
+            if (voiceOutputEnabled) {
+                playQueue([{ text: questions[nextIdx].question }], selectedVoice);
+            }
         } else if (answers.length > 0) {
             finalizeInterview(answers);
         } else {
@@ -560,7 +659,13 @@ export default function GuruProfileInterviewModal({
             }}
         >
             {/* Persistent audio element unlocked on user tap (avoid display:none for WebView compatibility) */}
-            <audio ref={audioRef} playsInline preload="auto" aria-hidden="true" style={{ position: 'absolute', width: 0, height: 0, opacity: 0, pointerEvents: 'none' }} />
+            <audio
+                ref={audioRef}
+                playsInline
+                preload="auto"
+                aria-hidden="true"
+                style={{ position: 'absolute', width: 0, height: 0, opacity: 0, pointerEvents: 'none' }}
+            />
 
             <div
                 role="dialog"
@@ -573,7 +678,18 @@ export default function GuruProfileInterviewModal({
                 <div className="shrink-0 px-4 sm:px-5 py-3.5 bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white">
                     <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                            <div className={`w-9 h-9 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 ${isSpeaking ? 'ring-2 ring-white/80' : ''}`}>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (isSpeaking) stopSpeaking();
+                                    else if (messages[latestGuruIdx]?.text) {
+                                        setVoiceOutputEnabled(true);
+                                        speakText(messages[latestGuruIdx].text);
+                                    }
+                                }}
+                                title={isSpeaking ? 'Tap to interrupt Guru' : 'Tap to hear Guru'}
+                                className={`w-9 h-9 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 cursor-pointer transition-all ${isSpeaking ? 'ring-2 ring-white/80 hover:bg-white/30' : 'hover:bg-white/30'}`}
+                            >
                                 {isSpeaking ? (
                                     <div className="flex items-end gap-0.5 h-4">
                                         <span className="w-1 bg-white rounded-full animate-bounce h-2.5" style={{ animationDelay: '0ms' }} />
@@ -586,7 +702,7 @@ export default function GuruProfileInterviewModal({
                                 ) : (
                                     <Sparkles size={18} />
                                 )}
-                            </div>
+                            </button>
                             <div className="min-w-0">
                                 <h2 className="font-extrabold text-sm sm:text-base leading-tight truncate">
                                     AI Guru Compatibility Interview
@@ -594,12 +710,12 @@ export default function GuruProfileInterviewModal({
                                 <p className="text-[11px] text-white/85 truncate">
                                     {isSpeaking
                                         ? (voiceEngine === 'gemini'
-                                            ? `Studio HD (${selectedVoice})...`
+                                            ? `Studio HD (${selectedVoice})... tap to stop`
                                             : `Device Voice (${selectedVoice})...`)
                                         : isLoadingVoice
                                             ? 'Preparing Guru voice...'
                                             : isListening
-                                                ? 'Listening to you...'
+                                                ? (autoListen ? 'Listening — pause to send...' : 'Listening to you...')
                                                 : phase === 'review' || phase === 'saving'
                                                     ? 'Review & save your structured values profile'
                                                     : `Question ${Math.min(stepIndex + 1, questions.length)} of ${questions.length} • Studio AI Voice`}
@@ -670,7 +786,7 @@ export default function GuruProfileInterviewModal({
                             <button
                                 type="button"
                                 onClick={() => setAutoListen((prev) => !prev)}
-                                title="Hands-free: auto-open mic after Guru finishes speaking"
+                                title="Hands-free: auto-open mic after Guru speaks and auto-send when you pause"
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
                                     autoListen
                                         ? 'bg-emerald-400 text-slate-950 shadow-sm'
@@ -683,15 +799,30 @@ export default function GuruProfileInterviewModal({
                         </div>
                     )}
 
-                    <div className="w-full h-1.5 bg-white/20 rounded-full overflow-hidden mt-2.5">
-                        <div
-                            className="h-full bg-white rounded-full transition-all duration-300"
-                            style={{ width: `${progressPct}%` }}
-                        />
+                    {/* Step Progress Dots */}
+                    <div className="flex items-center gap-1.5 mt-2.5">
+                        {questions.map((q, i) => {
+                            const done = i < stepIndex || phase === 'review' || phase === 'saving';
+                            const active = i === stepIndex && (phase === 'chat' || phase === 'replying');
+                            return (
+                                <div
+                                    key={q.id}
+                                    title={q.shortLabel}
+                                    className={`h-1.5 flex-1 rounded-full transition-all duration-300 ${
+                                        done
+                                            ? 'bg-emerald-300'
+                                            : active
+                                                ? 'bg-white'
+                                                : 'bg-white/25'
+                                    }`}
+                                />
+                            );
+                        })}
+                        <span className="sr-only">{progressPct}%</span>
                     </div>
                 </div>
 
-                {/* Autoplay Unlock Banner (only appears if browser blocked initial audio) */}
+                {/* Autoplay Unlock Banner */}
                 {autoplayBlocked && voiceOutputEnabled && phase === 'chat' && (
                     <button
                         type="button"
@@ -723,17 +854,21 @@ export default function GuruProfileInterviewModal({
                                         {m.text}
                                     </div>
                                     {m.role === 'guru' && i === latestGuruIdx && (
-                                        <div className="mt-1 ml-1 flex items-center gap-2">
+                                        <div className="mt-1 ml-1 flex items-center gap-2.5">
                                             <button
                                                 type="button"
                                                 onClick={() => {
-                                                    setVoiceOutputEnabled(true);
-                                                    speakText(m.text);
+                                                    if (isSpeaking) {
+                                                        stopSpeaking();
+                                                    } else {
+                                                        setVoiceOutputEnabled(true);
+                                                        speakText(m.text);
+                                                    }
                                                 }}
                                                 className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
                                             >
-                                                <Volume2 size={11} />
-                                                <span>{isSpeaking ? 'Speaking...' : 'Play voice'}</span>
+                                                {isSpeaking ? <Square size={9} fill="currentColor" /> : <Volume2 size={11} />}
+                                                <span>{isSpeaking ? 'Stop' : 'Play voice'}</span>
                                             </button>
                                             {voiceEngine === 'browser' && (
                                                 <span className="text-[9px] text-amber-600 dark:text-amber-400 font-semibold">
@@ -815,9 +950,28 @@ export default function GuruProfileInterviewModal({
                                     </button>
                                 </form>
 
-                                <div className="flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400">
-                                    <span>{currentQ.shortLabel}</span>
-                                    <div className="flex items-center gap-3">
+                                <div className="flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400 gap-2">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <span className="truncate">{currentQ.shortLabel}</span>
+                                        <div className="flex items-center gap-0.5 bg-gray-100 dark:bg-gray-800 rounded-full p-0.5 shrink-0">
+                                            {MIC_LANGS.map((l) => (
+                                                <button
+                                                    key={l.code}
+                                                    type="button"
+                                                    onClick={() => setMicLang(l.code)}
+                                                    title={`Mic language: ${l.code}`}
+                                                    className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold transition-colors cursor-pointer ${
+                                                        micLang === l.code
+                                                            ? 'bg-white dark:bg-gray-900 text-indigo-600 dark:text-indigo-300 shadow-sm'
+                                                            : 'text-gray-500 dark:text-gray-400'
+                                                    }`}
+                                                >
+                                                    {l.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-3 shrink-0">
                                         {answers.length > 0 && stepIndex < questions.length - 1 && (
                                             <button
                                                 type="button"

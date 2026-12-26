@@ -18,6 +18,7 @@ import {
 import {
     synthesizeGuruSpeech,
     generateWarmGuruAck,
+    warmGuruQuestionCache,
 } from '../services/guruTtsService';
 
 const router = express.Router();
@@ -630,13 +631,30 @@ router.get('/guru-interview/questions', authenticateToken, (_req, res) => {
     res.json({ questions: GURU_INTERVIEW_QUESTIONS });
 });
 
-// POST /ai/guru-interview/reply — warm, human 1-sentence acknowledgment of user's answer
+// POST /ai/guru-interview/reply — warm, human 1-sentence acknowledgment (+ optional inline WAV audio for 1-RTT speed)
 router.post('/guru-interview/reply', authenticateToken, aiChatLimiter, async (req: any, res) => {
     try {
         const question = typeof req.body?.question === 'string' ? req.body.question : '';
         const answer = typeof req.body?.answer === 'string' ? req.body.answer : '';
+        const includeAudio = Boolean(req.body?.includeAudio);
+        const voice = req.body?.voice;
+
         const ack = await generateWarmGuruAck(question, answer);
-        res.json({ ack });
+
+        let audioBase64: string | null = null;
+        let usedVoice: string | null = null;
+        if (includeAudio && ack) {
+            const synth = await synthesizeGuruSpeech(ack, voice).catch(() => null);
+            if (synth?.wav) {
+                audioBase64 = synth.wav.toString('base64');
+                usedVoice = synth.voice;
+            }
+        }
+
+        res.json({
+            ack,
+            ...(audioBase64 ? { audioBase64, mimeType: 'audio/wav', voice: usedVoice } : {}),
+        });
     } catch (error: any) {
         console.error('AI Guru Ack Error:', error);
         res.json({ ack: 'That is genuinely thoughtful — thank you for sharing that.' });
@@ -651,6 +669,9 @@ router.post('/guru-tts', authenticateToken, aiChatLimiter, async (req: any, res)
         if (!text.trim()) {
             return res.status(400).json({ error: 'Text is required for speech synthesis.' });
         }
+        // Lazily warm all 6 standard questions for this voice in background
+        warmGuruQuestionCache(voice, GURU_INTERVIEW_QUESTIONS.map((q) => q.question));
+
         const synth = await synthesizeGuruSpeech(text, voice);
         if (!synth) {
             return res.status(503).json({ error: 'Voice synthesis unavailable.' });

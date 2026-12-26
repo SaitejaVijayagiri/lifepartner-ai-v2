@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Sparkles, Play, Crown, X, CheckCircle2, ShieldCheck, Coins, MessageCircle } from 'lucide-react';
 import { grantMediaUnlockReward } from '@/lib/adRewards';
@@ -61,13 +61,19 @@ export default function RewardedAdModal({
         onClose();
     }, [rewardType, toast, onUnlocked, onClose]);
 
+    // Keep latest callbacks in refs so parent re-renders never delete window.onNativeAd* mid-ad
+    const completeRewardRef = useRef(completeReward);
+    completeRewardRef.current = completeReward;
+    const toastRef = useRef(toast);
+    toastRef.current = toast;
+
     // Register Native Android Bridge Callbacks ONLY while this modal instance is actively open
     // (Prevents closed ChatSharedMediaCard modals from hijacking window.onNativeAdFallback!)
     useEffect(() => {
         if (!isOpen || typeof window === 'undefined') return;
 
         (window as any).onNativeAdRewardEarned = () => {
-            completeReward();
+            completeRewardRef.current();
         };
 
         (window as any).onNativeAdFallback = () => {
@@ -78,7 +84,7 @@ export default function RewardedAdModal({
 
         (window as any).onNativeAdDismissed = () => {
             setIsPlayingAd(false);
-            toast.info('Please watch the full ad to claim your free reward.');
+            toastRef.current.info('Please watch the full ad to claim your free reward.');
         };
 
         return () => {
@@ -86,7 +92,7 @@ export default function RewardedAdModal({
             delete (window as any).onNativeAdFallback;
             delete (window as any).onNativeAdDismissed;
         };
-    }, [isOpen, completeReward, toast]);
+    }, [isOpen]);
 
     // Countdown timer for Web / In-Modal Sponsor Fallback
     useEffect(() => {
@@ -118,10 +124,15 @@ export default function RewardedAdModal({
 
     const handleStartAd = () => {
         // 1. Try Native Android AdMob Rewarded Video first
-        if (typeof window !== 'undefined' && (window as any).AndroidBridge?.showRewardedVideoAd) {
+        const bridge = typeof window !== 'undefined' ? (window as any).AndroidBridge : null;
+        if (bridge?.showRewardedVideoAd) {
             try {
-                (window as any).AndroidBridge.showRewardedVideoAd();
-                return;
+                const isReady = typeof bridge.isRewardedAdReady === 'function' ? Boolean(bridge.isRewardedAdReady()) : true;
+                bridge.showRewardedVideoAd();
+                if (isReady) {
+                    return;
+                }
+                // Not ready yet: let native retry loading and immediately show the 12s sponsor video fallback
             } catch (_) {}
         }
 
@@ -148,7 +159,7 @@ export default function RewardedAdModal({
 
     return createPortal(
         <div
-            className="fixed inset-0 z-[10060] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+            className="fixed inset-0 z-[100050] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
             onClick={(e) => { if (!isPlayingAd && e.target === e.currentTarget) onClose(); }}
         >
             <div

@@ -68,6 +68,10 @@ export const ChatSharedMediaCard = ({
         e.stopPropagation();
 
         if (resolvedYtId) {
+            if (!isUnlocked) {
+                setShowRewardModal(true);
+                return;
+            }
             setShowVideo(prev => !prev);
             return;
         }

@@ -236,7 +236,7 @@ export default function PricingPage() {
                                 <strong>Instant Digital Fulfillment:</strong> All purchased Coins, Profile Boosts, and VIP Premium memberships are digital services credited to your registered LifePartner AI account immediately after successful payment verification.
                             </p>
                             <p>
-                                <strong>Authorized Payment Partners:</strong> Web checkouts are securely processed via authorized payment providers (<strong>PayPal</strong> for international USD payments, and <strong>Razorpay / Cashfree Payments</strong> for India UPI, Debit/Credit Cards, and Net Banking). We do not store card numbers, CVVs, or UPI PINs on our servers.
+                                <strong>Authorized Payment Partners:</strong> Web checkouts are securely processed via authorized payment providers (<strong>Razorpay</strong> for India UPI, Debit/Credit Cards, and Net Banking; <strong>PayPal</strong> for international USD payments). We do not store card numbers, CVVs, or UPI PINs on our servers.
                             </p>
                         </div>
                         <div className="space-y-2">
@@ -250,6 +250,12 @@ export default function PricingPage() {
                                 <Link href="/contact" className="hover:underline">Contact Support</Link>
                             </p>
                         </div>
+                    </div>
+                    <div className="pt-4 border-t border-gray-100 dark:border-gray-800 text-xs text-gray-500 dark:text-gray-400 flex flex-wrap gap-x-6 gap-y-1">
+                        <span><strong>Entity:</strong> LifePartner AI (Online Matrimony &amp; Matchmaking Service)</span>
+                        <span><strong>Udyam:</strong> UDYAM-TS-03-0090464</span>
+                        <span><strong>Support:</strong> <a href="mailto:lifepartnerai.in@gmail.com" className="text-indigo-600 dark:text-indigo-400 hover:underline">lifepartnerai.in@gmail.com</a> &bull; +91 9014836399</span>
+                        <span><strong>Address:</strong> 1-2-11, Near Bus stand, Mainroad, Opposite Union Bank, Jammikunta, Karimnagar, Telangana 505122, India</span>
                     </div>
                 </section>
             </div>

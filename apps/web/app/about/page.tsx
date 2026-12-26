@@ -7,8 +7,8 @@ import Script from 'next/script';
 
 export const metadata: Metadata = {
     title: 'About Our Mission | Founder Saiteja Vijayagiri | LifePartner AI',
-    description: "Learn why Founder Saiteja Vijayagiri built India's first 100% Free, AI-Powered, Screenshot-Protected and Transparent matchmaking platform without fake profiles or paywalls.",
-    keywords: ['about lifepartner ai', 'free matrimony mission', 'saiteja founder matrimony', 'saiteja vijayagiri', 'transparent matchmaking', 'no paywall matrimony', 'screenshot protected snaps dating'],
+    description: "Learn how Founder Saiteja Vijayagiri built LifePartner AI — an Udyam-registered, privacy-first online matrimony and AI matchmaking platform with free core chat and optional digital upgrades.",
+    keywords: ['about lifepartner ai', 'matrimony platform india', 'saiteja founder matrimony', 'saiteja vijayagiri', 'privacy first matchmaking', 'verified matrimony', 'lifepartner ai udyam'],
     alternates: {
         canonical: 'https://www.lifepartnerai.in/about',
     }
@@ -29,7 +29,7 @@ export default function AboutPage() {
         "sameAs": [
             "https://www.lifepartnerai.in"
         ],
-        "description": "Founder & CEO of LifePartner AI, building India's first 100% free AI-driven matrimony and matchmaking platform."
+        "description": "Founder & CEO of LifePartner AI, an Udyam-registered AI-powered matrimony and privacy-first matchmaking platform."
     };
 
     return (
@@ -52,7 +52,7 @@ export default function AboutPage() {
                             Our Mission
                         </h1>
                         <p className="text-lg md:text-xl text-gray-600 dark:text-gray-300 leading-relaxed max-w-2xl mx-auto">
-                            We are building India's first <b>100% Free, AI-Powered, Screenshot-Protected, and Transparent</b> matchmaking platform.
+                            We are building a <b>privacy-first, AI-powered, and transparent online matrimony &amp; matchmaking platform</b> &mdash; free to start, with optional one-time digital upgrades.
                         </p>
                     </div>
 
@@ -85,7 +85,7 @@ export default function AboutPage() {
                                 <b>LifePartner AI was created to solve these exact pain points.</b>
                             </p>
                             <p>
-                                I engineered this platform to leverage state-of-the-art AI technology and human verification so real people can connect for serious matrimony and marriage—100% free, transparent, and completely protected.
+                                I engineered this platform to leverage state-of-the-art AI technology and human verification so real people can connect for serious matrimony and marriage—free to start, transparent, and privacy-protected.
                             </p>
                             
                             {/* Founder Promises Grid */}
@@ -96,11 +96,11 @@ export default function AboutPage() {
                                 <ul className="grid sm:grid-cols-2 gap-4 text-sm md:text-base text-gray-800 dark:text-gray-300">
                                     <li className="flex items-center gap-3 p-2 rounded-xl bg-green-50/50 dark:bg-green-950/20 border border-green-100 dark:border-green-900/30">
                                         <ShieldCheck size={20} className="text-green-600 dark:text-green-400 shrink-0" />
-                                        <span><b>Zero Fake Profiles:</b> Verified by human moderation & AI.</span>
+                                        <span><b>Active Anti-Fake Verification:</b> Email OTP, selfie checks &amp; AI moderation.</span>
                                     </li>
                                     <li className="flex items-center gap-3 p-2 rounded-xl bg-pink-50/50 dark:bg-pink-950/20 border border-pink-100 dark:border-pink-900/30">
                                         <Heart size={20} className="text-pink-600 dark:text-pink-400 shrink-0" />
-                                        <span><b>100% Free Chat:</b> Zero paywalls to unlock messaging.</span>
+                                        <span><b>Free Core Chat:</b> Mutual-match messaging free, plus complimentary Queen VIP for women.</span>
                                     </li>
                                     <li className="flex items-center gap-3 p-2 rounded-xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/30">
                                         <Lock size={20} className="text-purple-600 dark:text-purple-400 shrink-0" />
@@ -131,12 +131,31 @@ export default function AboutPage() {
                         </div>
                     </div>
 
+                    {/* Registered Business Details */}
+                    <div className="bg-white dark:bg-gray-950 rounded-3xl p-7 border border-gray-200 dark:border-gray-800 shadow-sm mb-14 text-sm text-gray-700 dark:text-gray-300">
+                        <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-3">Registered Business Information</h3>
+                        <div className="grid sm:grid-cols-2 gap-3">
+                            <p><strong>Entity / Brand:</strong> LifePartner AI (Online Matrimony &amp; Matchmaking Service)</p>
+                            <p><strong>Udyam Registration:</strong> UDYAM-TS-03-0090464</p>
+                            <p><strong>Email:</strong> <a href="mailto:lifepartnerai.in@gmail.com" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">lifepartnerai.in@gmail.com</a></p>
+                            <p><strong>Phone:</strong> <a href="tel:+919014836399" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">+91 9014836399</a></p>
+                            <p className="sm:col-span-2"><strong>Registered Office:</strong> 1-2-11, Near Bus stand, Mainroad, Opposite Union Bank, Jammikunta, Karimnagar, Telangana 505122, India</p>
+                        </div>
+                        <div className="flex flex-wrap gap-x-4 gap-y-2 mt-4 pt-4 border-t border-gray-100 dark:border-gray-800 font-semibold text-indigo-600 dark:text-indigo-400">
+                            <Link href="/pricing" className="hover:underline">Pricing &amp; Plans</Link>
+                            <Link href="/refund-policy" className="hover:underline">Refund Policy</Link>
+                            <Link href="/terms" className="hover:underline">Terms of Service</Link>
+                            <Link href="/privacy" className="hover:underline">Privacy Policy</Link>
+                            <Link href="/contact" className="hover:underline">Contact Us</Link>
+                        </div>
+                    </div>
+
                     {/* We Are Hiring / Contact Section */}
                     <div className="text-center">
                         <span className="inline-block py-1 px-3 rounded-full bg-purple-100 dark:bg-purple-950/50 text-purple-600 dark:text-purple-300 text-xs font-bold uppercase tracking-wider mb-3">We Are Hiring</span>
                         <h3 className="text-2xl font-bold mb-3 text-gray-900 dark:text-white">Want to build this with me?</h3>
                         <p className="text-gray-600 dark:text-gray-400 max-w-xl mx-auto mb-6 text-sm md:text-base">
-                            If you are a developer, marketer, or problem solver who wants to transform the dating and matrimony industry, reach out directly.
+                            If you are a developer, marketer, or problem solver who wants to build safer, modern online matrimony, reach out directly.
                         </p>
                         <p className="font-semibold text-indigo-700 dark:text-indigo-400 text-base">
                             Send your resume or say "Hi" to <a href="mailto:lifepartnerai.in@gmail.com" className="underline hover:text-indigo-600 dark:hover:text-indigo-300">lifepartnerai.in@gmail.com</a>

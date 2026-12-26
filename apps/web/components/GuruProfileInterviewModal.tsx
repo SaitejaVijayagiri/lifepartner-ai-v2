@@ -647,30 +647,16 @@ export default function GuruProfileInterviewModal({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen]);
 
-    // Pre-warm instant reaction WAVs + next 2 questions whenever step, language, or voice changes -> 0ms transitions!
+    // Prefetch ONLY the single next question to keep latency low without hitting TTS rate limits
     useEffect(() => {
         if (!isOpen || !voiceOutputEnabled) return;
         const pack = packs[lang] || LOCAL_PACKS['en-IN'];
-        const targets: string[] = [];
         const q1 = pack.questions[stepIndex + 1];
-        const q2 = pack.questions[stepIndex + 2];
-        if (q1?.question) targets.push(q1.question);
-        if (pack.instantReactions[0]) targets.push(pack.instantReactions[0]);
-        if (pack.instantReactions[1]) targets.push(pack.instantReactions[1]);
-        if (q2?.question) targets.push(q2.question);
-
-        let aborted = false;
-        const timers: Array<ReturnType<typeof setTimeout>> = [];
-        targets.forEach((phrase, idx) => {
-            const t = setTimeout(() => {
-                if (!aborted) fetchAudioUrl(phrase, selectedVoice, lang).catch(() => {});
-            }, idx * 250);
-            timers.push(t);
-        });
-        return () => {
-            aborted = true;
-            timers.forEach(clearTimeout);
-        };
+        if (!q1?.question) return;
+        const t = setTimeout(() => {
+            fetchAudioUrl(q1.question, selectedVoice, lang).catch(() => {});
+        }, 1200);
+        return () => clearTimeout(t);
     }, [isOpen, stepIndex, lang, selectedVoice, voiceOutputEnabled, packs, fetchAudioUrl]);
 
     useEffect(() => {
@@ -751,9 +737,10 @@ export default function GuruProfileInterviewModal({
             ]);
             setStepIndex(nextIdx);
 
-            // ZERO-WAIT (<150ms!) voice playback: play cached instant reaction WAV -> prefetched Q(n+1) WAV immediately!
+            // ZERO-WAIT (<150ms!) voice playback: play instant ack only if cached, then 0ms prefetched Q(n+1) WAV (saves TTS quota!)
             if (voiceOutputEnabled) {
-                playQueue([instantAck, nextQuestion], selectedVoice, activeLang);
+                const cachedAck = getCachedAudioUrl(instantAck, selectedVoice, activeLang);
+                playQueue(cachedAck ? [instantAck, nextQuestion] : [nextQuestion], selectedVoice, activeLang);
             }
 
             // In parallel (non-blocking!): personalize the visible text bubble with a zero-thinking Gemini reply

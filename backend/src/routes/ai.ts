@@ -20,7 +20,6 @@ import {
 import {
     synthesizeGuruSpeech,
     generateWarmGuruAck,
-    warmGuruQuestionCache,
 } from '../services/guruTtsService';
 
 const router = express.Router();
@@ -683,14 +682,6 @@ router.post('/guru-tts', authenticateToken, aiChatLimiter, async (req: any, res)
         if (!text.trim()) {
             return res.status(400).json({ error: 'Text is required for speech synthesis.' });
         }
-        // Lazily warm all 6 standard questions + instant reactions for this voice in background
-        const pack = GURU_LOCALIZED_PACKS[lang];
-        warmGuruQuestionCache(
-            voice,
-            lang === 'en-IN'
-                ? [...pack.instantReactions, ...GURU_INTERVIEW_QUESTIONS.map((q) => q.question)]
-                : [...pack.instantReactions, ...pack.questions.slice(0, 3).map((q) => q.question)]
-        );
 
         const synth = await synthesizeGuruSpeech(text, voice);
         if (!synth) {

@@ -11,6 +11,7 @@ interface CacheEntry {
 const MAX_CACHE_ENTRIES = 100;
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const ttsCache = new Map<string, CacheEntry>();
+const modelCooldownUntil = new Map<string, number>();
 const warmedVoices = new Set<GuruVoiceName>();
 
 /**
@@ -95,6 +96,8 @@ export async function synthesizeGuruSpeech(
     const candidateModels = Array.from(new Set([primaryModel, 'gemini-2.5-flash-preview-tts']));
 
     for (const model of candidateModels) {
+        const cooledUntil = modelCooldownUntil.get(model) || 0;
+        if (cooledUntil > Date.now()) continue;
         try {
             const resp = await fetch(
                 `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
@@ -127,6 +130,9 @@ export async function synthesizeGuruSpeech(
             );
 
             if (!resp.ok) {
+                if (resp.status === 429) {
+                    modelCooldownUntil.set(model, Date.now() + 60_000);
+                }
                 const errBody = await resp.text().catch(() => '');
                 console.warn(`[GuruTTS:${model}] HTTP ${resp.status}: ${errBody.slice(0, 140)}`);
                 continue;

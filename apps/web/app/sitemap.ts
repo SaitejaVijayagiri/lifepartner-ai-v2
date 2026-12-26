@@ -9,6 +9,8 @@ import {
     DATING_FEATURED_INTENTS,
 } from '@/lib/seoDirectories';
 
+export const revalidate = 3600;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const baseUrl = 'https://www.lifepartnerai.in';
 
@@ -120,7 +122,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         const envUrl = process.env.NEXT_PUBLIC_API_URL;
         const apiUrl = (envUrl && !envUrl.includes('onrender.com')) ? envUrl : 'https://lifepartner-backend-295663053086.asia-south1.run.app';
         const res = await fetch(`${apiUrl}/blog?limit=500&minWords=250`, {
-            signal: AbortSignal.timeout(3000)
+            next: { revalidate: 3600 },
+            signal: AbortSignal.timeout(5000)
         });
         if (res.ok) {
             const data = await res.json();

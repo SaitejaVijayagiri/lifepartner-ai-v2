@@ -34,8 +34,28 @@ export default function GoogleAdBanner({
         }
 
         let cancelled = false;
-        const timer = setTimeout(() => {
+        let attempts = 0;
+        let timer: ReturnType<typeof setTimeout> | null = null;
+
+        const tryPushAd = () => {
             if (cancelled || initialized.current) return;
+            const el = insRef.current;
+            if (!el) return;
+            const rect = el.getBoundingClientRect();
+            const parentRect = el.parentElement?.getBoundingClientRect();
+            const availableWidth = Math.max(rect.width, parentRect?.width || 0);
+
+            // Avoid AdSense TagError: "No slot size for availableWidth=0" in hidden/unlaid-out containers
+            if (availableWidth < 50) {
+                attempts += 1;
+                if (attempts < 10) {
+                    timer = setTimeout(tryPushAd, 250);
+                } else {
+                    setHidden(true);
+                }
+                return;
+            }
+
             try {
                 (window as any).__ensureWebAdSense?.();
                 (window.adsbygoogle = window.adsbygoogle || []).push({});
@@ -44,7 +64,9 @@ export default function GoogleAdBanner({
                 console.error('AdSense Error:', err);
                 setHidden(true);
             }
-        }, 120);
+        };
+
+        timer = setTimeout(tryPushAd, 120);
 
         // Collapse gracefully if AdSense marks slot unfilled or adblocker blocks rendering
         const observer = typeof MutationObserver !== 'undefined' && insRef.current
@@ -71,7 +93,7 @@ export default function GoogleAdBanner({
 
         return () => {
             cancelled = true;
-            clearTimeout(timer);
+            if (timer) clearTimeout(timer);
             clearTimeout(fallbackCheck);
             observer?.disconnect();
         };

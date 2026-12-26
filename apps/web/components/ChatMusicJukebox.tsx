@@ -848,7 +848,7 @@ export default function ChatMusicJukebox({
                 ) : (
                     /* Native In-Chat Video Player & Video Catalog */
                     <div
-                        style={{ contain: 'paint' }}
+                        style={{ contain: 'paint', clipPath: 'inset(0)', transform: 'translateZ(0)' }}
                         className="relative z-0 isolate flex-1 min-h-0 flex flex-col items-center justify-start p-3 sm:p-4 bg-slate-100/70 dark:bg-black overflow-y-auto overflow-x-hidden no-scrollbar space-y-4"
                     >
                         {activeTrack ? (

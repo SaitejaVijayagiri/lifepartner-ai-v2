@@ -10,6 +10,7 @@ import { MUSIC_CATALOG } from './StoryMusicStudio';
 import { useToast } from '@/components/ui/Toast';
 import { notifyIfPhotoRequired } from '@/lib/photoRequirement';
 import { useVisualViewport } from '@/lib/useVisualViewport';
+import { QuestionReplyModal, HighlightNameModal, DeleteStoryConfirmModal } from './story/StorySubModals';
 
 interface Story {
     id: string;
@@ -1553,188 +1554,93 @@ const StoryModal = ({
 
             {/* Question Sticker Reply Overlay */}
             {activeQuestionSticker && (
-                <div
-                    className="absolute inset-0 bg-black/80 backdrop-blur-md z-[1300] flex items-center justify-center p-6 animate-in fade-in duration-150"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => setActiveQuestionSticker(null)}
-                >
-                    <div
-                        className="bg-slate-900 border border-white/20 rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-2xl"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300">💬 Ask / Answer</span>
-                            <button type="button" onClick={() => setActiveQuestionSticker(null)} className="text-white/60 hover:text-white cursor-pointer">
-                                <X size={18} />
-                            </button>
-                        </div>
-                        <p className="text-sm font-bold text-white">{activeQuestionSticker.content}</p>
-                        <textarea
-                            autoFocus
-                            rows={3}
-                            maxLength={180}
-                            value={questionAnswer}
-                            onChange={(e) => setQuestionAnswer(e.target.value)}
-                            placeholder="Write your reply..."
-                            className="w-full rounded-2xl bg-slate-800 border border-white/15 p-3 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-amber-400 resize-none"
-                        />
-                        <button
-                            type="button"
-                            disabled={!questionAnswer.trim() || submittingSticker}
-                            onClick={async () => {
-                                if (!story?.id || !activeUser?.id || !questionAnswer.trim()) return;
-                                setSubmittingSticker(true);
-                                try {
-                                    const sk = String(activeQuestionSticker.id || 'question');
-                                    await api.profile.respondToStorySticker(activeUser.id, story.id, {
-                                        stickerId: sk,
-                                        stickerType: 'question',
-                                        value: questionAnswer.trim()
-                                    });
-                                    setAnsweredStickerIds(prev => ({ ...prev, [sk]: true }));
-                                    toast.success('Response sent!');
-                                    setActiveQuestionSticker(null);
-                                } catch (e: any) {
-                                    toast.error(e?.message || 'Failed to send response');
-                                } finally {
-                                    setSubmittingSticker(false);
-                                }
-                            }}
-                            className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-slate-950 font-black text-xs disabled:opacity-50 cursor-pointer"
-                        >
-                            {submittingSticker ? 'Sending...' : 'Send Response'}
-                        </button>
-                    </div>
-                </div>
+                <QuestionReplyModal
+                    promptText={activeQuestionSticker.content}
+                    value={questionAnswer}
+                    submitting={submittingSticker}
+                    onChange={setQuestionAnswer}
+                    onClose={() => setActiveQuestionSticker(null)}
+                    onSubmit={async () => {
+                        if (!story?.id || !activeUser?.id || !questionAnswer.trim()) return;
+                        setSubmittingSticker(true);
+                        try {
+                            const sk = String(activeQuestionSticker.id || 'question');
+                            await api.profile.respondToStorySticker(activeUser.id, story.id, {
+                                stickerId: sk,
+                                stickerType: 'question',
+                                value: questionAnswer.trim()
+                            });
+                            setAnsweredStickerIds(prev => ({ ...prev, [sk]: true }));
+                            toast.success('Response sent!');
+                            setActiveQuestionSticker(null);
+                        } catch (e: any) {
+                            toast.error(e?.message || 'Failed to send response');
+                        } finally {
+                            setSubmittingSticker(false);
+                        }
+                    }}
+                />
             )}
 
             {/* Name Highlight Modal (Instagram-style highlight naming) */}
             {showHighlightPrompt && (
-                <div
-                    className="absolute inset-0 bg-black/80 backdrop-blur-md z-[1300] flex items-center justify-center p-6 animate-in fade-in duration-150"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => setShowHighlightPrompt(false)}
-                >
-                    <div
-                        className="bg-slate-900 border border-white/20 rounded-3xl max-w-xs w-full p-5 space-y-4 shadow-2xl"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="flex items-center justify-between">
-                            <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                                <Star size={14} fill="currentColor" /> Add to Highlights
-                            </span>
-                            <button type="button" onClick={() => setShowHighlightPrompt(false)} className="text-white/60 hover:text-white cursor-pointer">
-                                <X size={18} />
-                            </button>
-                        </div>
-                        <input
-                            type="text"
-                            autoFocus
-                            maxLength={28}
-                            value={highlightTitleInput}
-                            onChange={(e) => setHighlightTitleInput(e.target.value)}
-                            placeholder="Highlight name (e.g. Travel, Vibes)..."
-                            className="w-full rounded-xl bg-slate-800 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-amber-400"
-                        />
-                        <div className="flex flex-wrap gap-1.5">
-                            {['Moments', 'Travel', 'Family', 'Favorites'].map(preset => (
-                                <button
-                                    key={preset}
-                                    type="button"
-                                    onClick={() => setHighlightTitleInput(preset)}
-                                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-white/85 cursor-pointer"
-                                >
-                                    {preset}
-                                </button>
-                            ))}
-                        </div>
-                        <button
-                            type="button"
-                            onClick={async () => {
-                                if (!story?.id) return;
-                                const cleanTitle = highlightTitleInput.trim() || undefined;
-                                try {
-                                    const res = await api.profile.toggleStoryHighlight(story.id, cleanTitle);
-                                    if (res?.success) {
-                                        setIsHighlighted(res.isHighlight);
-                                        story.isHighlight = res.isHighlight;
-                                        if (res.highlightTitle) story.highlightTitle = res.highlightTitle;
-                                        onHighlightToggle?.(story.id, res.isHighlight, res.highlightTitle);
-                                        toast.success(`Pinned${res.highlightTitle ? ` "${res.highlightTitle}"` : ''} to Profile Highlights ⭐`);
-                                    }
-                                    setShowHighlightPrompt(false);
-                                } catch (err: any) {
-                                    toast.error(err?.message || 'Failed to save highlight');
-                                }
-                            }}
-                            className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer flex items-center justify-center gap-1.5"
-                        >
-                            <Check size={14} /> Pin Highlight
-                        </button>
-                    </div>
-                </div>
+                <HighlightNameModal
+                    value={highlightTitleInput}
+                    onChange={setHighlightTitleInput}
+                    onClose={() => setShowHighlightPrompt(false)}
+                    onConfirm={async () => {
+                        if (!story?.id) return;
+                        const cleanTitle = highlightTitleInput.trim() || undefined;
+                        try {
+                            const res = await api.profile.toggleStoryHighlight(story.id, cleanTitle);
+                            if (res?.success) {
+                                setIsHighlighted(res.isHighlight);
+                                story.isHighlight = res.isHighlight;
+                                if (res.highlightTitle) story.highlightTitle = res.highlightTitle;
+                                onHighlightToggle?.(story.id, res.isHighlight, res.highlightTitle);
+                                toast.success(`Pinned${res.highlightTitle ? ` "${res.highlightTitle}"` : ''} to Profile Highlights ⭐`);
+                            }
+                            setShowHighlightPrompt(false);
+                        } catch (err: any) {
+                            toast.error(err?.message || 'Failed to save highlight');
+                        }
+                    }}
+                />
             )}
 
             {/* Delete Confirmation Modal */}
             {isConfirmingDelete && (
-                <div 
-                    className="absolute inset-0 bg-black/80 backdrop-blur-md z-[100] flex items-center justify-center p-6 animate-in fade-in duration-200"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    <div className="bg-[#1e1e24] border border-white/20 p-6 rounded-3xl max-w-xs w-full text-center space-y-4 shadow-2xl">
-                        <div className="w-14 h-14 bg-red-500/20 text-red-400 rounded-full flex items-center justify-center mx-auto border border-red-500/30">
-                            <Trash2 size={28} />
-                        </div>
-                        <div>
-                            <h3 className="text-white font-extrabold text-lg">Delete Story?</h3>
-                            <p className="text-white/60 text-xs mt-1">This story will be permanently removed from your profile and feed.</p>
-                        </div>
-                        <div className="flex gap-3 pt-2">
-                            <button
-                                type="button"
-                                onClick={() => setIsConfirmingDelete(false)}
-                                className="flex-1 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-all cursor-pointer"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                onClick={async () => {
-                                    setIsConfirmingDelete(false);
-                                    if (story?.id) {
-                                        try {
-                                            if (onDelete) {
-                                                await onDelete(story.id);
-                                            } else {
-                                                await api.profile.deleteStory(story.id);
-                                            }
-                                            toast.success('Story deleted! 🗑️');
-                                            
-                                            const remaining = storiesList.filter(s => String(s.id) !== String(story.id));
-                                            if (hasUserQueue) {
-                                                setQueueOverrides(prev => ({ ...prev, [activeUserId]: remaining }));
-                                            }
-                                            if (remaining.length > 0) {
-                                                setStoriesList(remaining);
-                                                setCurrentIndex(prev => Math.min(prev, remaining.length - 1));
-                                            } else if (hasUserQueue && queueIndex < userQueue!.length - 1) {
-                                                goToQueueUser(queueIndex + 1, 0);
-                                            } else {
-                                                onClose();
-                                            }
-                                        } catch (err: any) {
-                                            toast.error(err.message || 'Failed to delete story');
-                                        }
-                                    }
-                                }}
-                                className="flex-1 py-2.5 bg-red-500 hover:bg-red-600 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-red-500/30 cursor-pointer"
-                            >
-                                Delete
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <DeleteStoryConfirmModal
+                    onCancel={() => setIsConfirmingDelete(false)}
+                    onConfirm={async () => {
+                        setIsConfirmingDelete(false);
+                        if (story?.id) {
+                            try {
+                                if (onDelete) {
+                                    await onDelete(story.id);
+                                } else {
+                                    await api.profile.deleteStory(story.id);
+                                }
+                                toast.success('Story deleted! 🗑️');
+
+                                const remaining = storiesList.filter(s => String(s.id) !== String(story.id));
+                                if (hasUserQueue) {
+                                    setQueueOverrides(prev => ({ ...prev, [activeUserId]: remaining }));
+                                }
+                                if (remaining.length > 0) {
+                                    setStoriesList(remaining);
+                                    setCurrentIndex(prev => Math.min(prev, remaining.length - 1));
+                                } else if (hasUserQueue && queueIndex < userQueue!.length - 1) {
+                                    goToQueueUser(queueIndex + 1, 0);
+                                } else {
+                                    onClose();
+                                }
+                            } catch (err: any) {
+                                toast.error(err.message || 'Failed to delete story');
+                            }
+                        }
+                    }}
+                />
             )}
 
             {/* Hidden helper functions */}

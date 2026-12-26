@@ -21,6 +21,7 @@ export interface GeminiGenerateOptions {
     responseSchema?: Record<string, any>;
     timeoutMs?: number;
     models?: string[];
+    thinkingBudget?: number;
 }
 
 export function isGeminiConfigured(): boolean {
@@ -62,6 +63,9 @@ export async function callGeminiGenerate(options: GeminiGenerateOptions): Promis
     }
     if (options.responseSchema) {
         generationConfig.responseSchema = options.responseSchema;
+    }
+    if (typeof options.thinkingBudget === 'number') {
+        generationConfig.thinkingConfig = { thinkingBudget: options.thinkingBudget };
     }
 
     let lastStatus: number | undefined;

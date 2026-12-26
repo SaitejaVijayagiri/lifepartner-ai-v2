@@ -1216,13 +1216,13 @@ export const api = {
             body: JSON.stringify({ message, history })
         }),
         profileRoast: () => fetchAPI('/ai/profile-roast', { method: 'POST' }),
-        getGuruQuestions: () => fetchAPI('/ai/guru-interview/questions'),
-        getGuruWarmReply: (question: string, answer: string, opts?: { includeAudio?: boolean; voice?: string }) =>
+        getGuruQuestions: (lang: string = 'en-IN') => fetchAPI(`/ai/guru-interview/questions?lang=${encodeURIComponent(lang)}`),
+        getGuruWarmReply: (question: string, answer: string, opts?: { includeAudio?: boolean; voice?: string; lang?: string }) =>
             fetchAPI('/ai/guru-interview/reply', {
                 method: 'POST',
                 body: JSON.stringify({ question, answer, ...(opts || {}) })
             }),
-        synthesizeGuruVoice: async (text: string, voice: string = 'Aoede'): Promise<Blob | null> => {
+        synthesizeGuruVoice: async (text: string, voice: string = 'Aoede', lang: string = 'en-IN'): Promise<Blob | null> => {
             try {
                 const token = typeof window !== 'undefined' ? (localStorage.getItem('token') || sessionStorage.getItem('token')) : null;
                 const resp = await fetch(`${API_URL}/ai/guru-tts`, {
@@ -1232,7 +1232,7 @@ export const api = {
                         ...(token ? { Authorization: `Bearer ${token}` } : {}),
                     },
                     credentials: 'include',
-                    body: JSON.stringify({ text, voice }),
+                    body: JSON.stringify({ text, voice, lang }),
                 });
                 if (!resp.ok) {
                     console.warn(`[GuruTTS] HTTP ${resp.status}`);

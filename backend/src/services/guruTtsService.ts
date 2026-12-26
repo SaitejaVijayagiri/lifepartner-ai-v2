@@ -122,7 +122,7 @@ export async function synthesizeGuruSpeech(
                             },
                         },
                     }),
-                    signal: AbortSignal.timeout(15000),
+                    signal: AbortSignal.timeout(10000),
                 }
             );
 
@@ -173,40 +173,63 @@ export function warmGuruQuestionCache(voiceInput: unknown, phrases: string[]): v
     })().catch(() => {});
 }
 
-const FALLBACK_WARM_REPLIES = [
-    'That is genuinely thoughtful — thank you for sharing that openly.',
-    'I really appreciate your clarity on that; it tells me a lot about your heart.',
-    'That makes complete sense — values like that build strong, lasting partnerships.',
-    'So grounded and honest. That will help me match you with someone truly aligned.',
-    'Wonderful perspective — emotional clarity like that is rare and attractive.',
-];
+const FALLBACK_WARM_REPLIES_BY_LANG: Record<'en-IN' | 'hi-IN' | 'te-IN', string[]> = {
+    'en-IN': [
+        'That is genuinely thoughtful — thank you for sharing that openly.',
+        'I really appreciate your clarity on that; it tells me a lot about your heart.',
+        'That makes complete sense — values like that build strong, lasting partnerships.',
+        'So grounded and honest. That will help me match you with someone truly aligned.',
+        'Wonderful perspective — emotional clarity like that is rare and attractive.',
+    ],
+    'hi-IN': [
+        'यह वाकई बहुत प्यारी और समझदारी भरी सोच है — खुलकर बताने के लिए धन्यवाद।',
+        'आपकी यह स्पष्टता बहुत अच्छी लगी, इससे आपके व्यक्तित्व की खूबसूरती झलकती है।',
+        'ऐसे मूल्य एक मज़बूत और खुशहाल रिश्ते की सबसे अच्छी नींव होते हैं।',
+    ],
+    'te-IN': [
+        'ఇది నిజంగా ఎంతో ఆలోచనాత్మకమైన దృక్పథం — మనసు విప్పి చెప్పినందుకు ధన్యవాదాలు.',
+        'మీ స్పష్టత చాలా బాగుంది, ఇది మీ వ్యక్తిత్వాన్ని అందంగా చూపిస్తుంది.',
+        'ఇలాంటి విలువలపైనే బలమైన, సంతోషకరమైన దాంపత్యం నిర్మించబడుతుంది.',
+    ],
+};
 
 /**
  * Generates a short, warm, human-sounding 1-sentence acknowledgment of the user's
- * answer before AI Guru asks the next question.
+ * answer in the selected language (`en-IN`, `hi-IN`, or `te-IN`) with zero thinking overhead.
  */
 export async function generateWarmGuruAck(
     question: string,
-    answer: string
+    answer: string,
+    lang: 'en-IN' | 'hi-IN' | 'te-IN' = 'en-IN'
 ): Promise<string> {
     const cleanAnswer = String(answer || '').trim().slice(0, 400);
-    const fallback = FALLBACK_WARM_REPLIES[Math.floor(Math.random() * FALLBACK_WARM_REPLIES.length)];
+    const list = FALLBACK_WARM_REPLIES_BY_LANG[lang] || FALLBACK_WARM_REPLIES_BY_LANG['en-IN'];
+    const fallback = list[Math.floor(Math.random() * list.length)];
     if (!cleanAnswer || !isGeminiConfigured()) return fallback;
+
+    const langInstruction =
+        lang === 'hi-IN'
+            ? 'Reply naturally in warm Hindi (Devanagari script).'
+            : lang === 'te-IN'
+                ? 'Reply naturally in warm Telugu (Telugu script).'
+                : 'Reply naturally in warm Indian English.';
 
     try {
         const res = await callGeminiGenerate({
-            prompt: `You are a warm, empathetic Indian matchmaking Guru speaking directly to a user during a voice compatibility chat.
-Question asked: "${String(question || '').slice(0, 200)}"
+            prompt: `You are a warm, empathetic Indian matchmaking Guru.
+${langInstruction}
+Question: "${String(question || '').slice(0, 200)}"
 User answered: "${cleanAnswer}"
 
-Reply with ONE short, natural, warm sentence (max 20 words) that genuinely reflects what they said. Do NOT ask a question, do NOT use emojis or markdown, and do NOT repeat their sentence verbatim.`,
-            temperature: 0.75,
-            maxOutputTokens: 80,
-            timeoutMs: 6000,
+Reply with ONE short, warm sentence (max 16 words) that genuinely reflects what they said. Do NOT ask a question, do NOT use emojis or markdown.`,
+            temperature: 0.7,
+            maxOutputTokens: 60,
+            thinkingBudget: 0,
+            timeoutMs: 4500,
             models: ['gemini-2.5-flash'],
         });
         const text = (res.text || '').replace(/^["']|["']$/g, '').replace(/\s+/g, ' ').trim();
-        if (text && text.length >= 12 && text.length <= 180) {
+        if (text && text.length >= 8 && text.length <= 180) {
             return text;
         }
     } catch {

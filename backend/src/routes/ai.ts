@@ -11,6 +11,8 @@ import { callGeminiGenerate, isGeminiConfigured } from '../utils/geminiClient';
 import { trackFeatureActivity } from '../services/featureAnalytics';
 import {
     GURU_INTERVIEW_QUESTIONS,
+    GURU_LOCALIZED_PACKS,
+    sanitizeGuruLang,
     extractGuruCompatibilityProfile,
     sanitizeGuruCompatibilityProfile,
     sanitizeGuruTraits,
@@ -626,20 +628,30 @@ router.post('/report', authenticateToken, async (req: any, res) => {
 });
 
 // ── AI Guru Conversational Compatibility Interview ──────────────────────────
-// GET /ai/guru-interview/questions
-router.get('/guru-interview/questions', authenticateToken, (_req, res) => {
-    res.json({ questions: GURU_INTERVIEW_QUESTIONS });
+// GET /ai/guru-interview/questions?lang=en-IN|hi-IN|te-IN
+router.get('/guru-interview/questions', authenticateToken, (req, res) => {
+    const lang = sanitizeGuruLang(req.query?.lang);
+    const pack = GURU_LOCALIZED_PACKS[lang];
+    res.json({
+        lang,
+        opening: pack.opening,
+        wrapUp: pack.wrapUp,
+        instantReactions: pack.instantReactions,
+        questions: pack.questions,
+        packs: GURU_LOCALIZED_PACKS,
+    });
 });
 
-// POST /ai/guru-interview/reply — warm, human 1-sentence acknowledgment (+ optional inline WAV audio for 1-RTT speed)
+// POST /ai/guru-interview/reply — warm, human 1-sentence acknowledgment in chosen language (+ optional inline WAV)
 router.post('/guru-interview/reply', authenticateToken, aiChatLimiter, async (req: any, res) => {
     try {
         const question = typeof req.body?.question === 'string' ? req.body.question : '';
         const answer = typeof req.body?.answer === 'string' ? req.body.answer : '';
+        const lang = sanitizeGuruLang(req.body?.lang);
         const includeAudio = Boolean(req.body?.includeAudio);
         const voice = req.body?.voice;
 
-        const ack = await generateWarmGuruAck(question, answer);
+        const ack = await generateWarmGuruAck(question, answer, lang);
 
         let audioBase64: string | null = null;
         let usedVoice: string | null = null;
@@ -653,6 +665,7 @@ router.post('/guru-interview/reply', authenticateToken, aiChatLimiter, async (re
 
         res.json({
             ack,
+            lang,
             ...(audioBase64 ? { audioBase64, mimeType: 'audio/wav', voice: usedVoice } : {}),
         });
     } catch (error: any) {
@@ -666,11 +679,18 @@ router.post('/guru-tts', authenticateToken, aiChatLimiter, async (req: any, res)
     try {
         const text = typeof req.body?.text === 'string' ? req.body.text : '';
         const voice = req.body?.voice;
+        const lang = sanitizeGuruLang(req.body?.lang);
         if (!text.trim()) {
             return res.status(400).json({ error: 'Text is required for speech synthesis.' });
         }
-        // Lazily warm all 6 standard questions for this voice in background
-        warmGuruQuestionCache(voice, GURU_INTERVIEW_QUESTIONS.map((q) => q.question));
+        // Lazily warm all 6 standard questions + instant reactions for this voice in background
+        const pack = GURU_LOCALIZED_PACKS[lang];
+        warmGuruQuestionCache(
+            voice,
+            lang === 'en-IN'
+                ? [...pack.instantReactions, ...GURU_INTERVIEW_QUESTIONS.map((q) => q.question)]
+                : [...pack.instantReactions, ...pack.questions.slice(0, 3).map((q) => q.question)]
+        );
 
         const synth = await synthesizeGuruSpeech(text, voice);
         if (!synth) {

@@ -1,5 +1,7 @@
 import {
     GURU_INTERVIEW_QUESTIONS,
+    GURU_LOCALIZED_PACKS,
+    sanitizeGuruLang,
     buildDeterministicGuruProfile,
     sanitizeGuruCompatibilityProfile,
     computeGuruCompatibilityBoost,
@@ -101,5 +103,22 @@ describe('AI Guru Conversational Compatibility Interview', () => {
         expect(sanitizeVoiceName('Charon')).toBe('Charon');
         expect(sanitizeVoiceName('Aoede')).toBe('Aoede');
         expect(sanitizeVoiceName('HACKED_VOICE')).toBe('Aoede');
+    });
+
+    it('provides complete localized Guru packs for en-IN, hi-IN, and te-IN', () => {
+        for (const code of ['en-IN', 'hi-IN', 'te-IN'] as const) {
+            const pack = GURU_LOCALIZED_PACKS[code];
+            expect(pack.opening.length).toBeGreaterThan(15);
+            expect(pack.wrapUp.length).toBeGreaterThan(10);
+            expect(pack.instantReactions.length).toBeGreaterThanOrEqual(3);
+            expect(pack.questions.length).toBe(6);
+            for (const q of pack.questions) {
+                expect(q.question.length).toBeGreaterThan(8);
+                expect(q.quickReplies.length).toBeGreaterThanOrEqual(3);
+            }
+        }
+        expect(sanitizeGuruLang('hi-IN')).toBe('hi-IN');
+        expect(sanitizeGuruLang('te-IN')).toBe('te-IN');
+        expect(sanitizeGuruLang('fr-FR')).toBe('en-IN');
     });
 });

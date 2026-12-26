@@ -280,72 +280,6 @@ export function generateDynamicWomenSeoTopic(existingSlugs: Set<string>): SeoTop
     return null;
 }
 
-function buildFallbackArticleContent(
-    topic: string,
-    category: SeoTopicItem['category'],
-    keywords: string[]
-): { title: string; excerpt: string; meta_title: string; meta_description: string; content: string } {
-    const title = `${topic} | LifePartner AI`;
-    const meta_title = `${topic.length > 55 ? topic.substring(0, 55).trim() : topic} | LifePartner AI`;
-    const excerpt = `Practical, safety-first guide on ${topic}. Learn how women and serious singles evaluate compatibility, protect privacy, and connect authentically on LifePartner AI.`;
-    const meta_description = `Explore ${topic}. Built for women's safety, verified profiles, masked contact privacy, and values-first compatibility on LifePartner AI.`;
-
-    const categorySection: Record<SeoTopicItem['category'], string> = {
-        'women-first': `<h3>Why Women-First Privacy Controls Matter</h3>
-<p>Many women hesitate to join online matchmaking because of unsolicited phone calls, leaked contact numbers, and unmoderated DMs. LifePartner AI puts control back in your hands:</p>
-<ol>
-    <li><strong>Masked Contact Details:</strong> Phone numbers and social handles stay hidden until you choose to share them.</li>
-    <li><strong>Blur-Until-Accept Photo Privacy:</strong> Keep profile photos private or blurred until you approve a mutual match.</li>
-    <li><strong>AI Anti-Creep &amp; Anti-Scam Shield:</strong> Automatically filters explicit harassment and suspicious financial requests.</li>
-    <li><strong>100% Free VIP for Women:</strong> Direct messaging and in-app video calls without forced paywalls.</li>
-</ol>`,
-        'safety': `<h3>Essential Verification &amp; Meetup Safeguards</h3>
-<p>Before moving a conversation offline or getting families involved, follow a structured verification routine:</p>
-<ul>
-    <li><strong>Prefer Selfie-Verified Profiles:</strong> Prioritize members who have completed live selfie review rather than relying on email-only accounts.</li>
-    <li><strong>Have a Short In-App Video Call First:</strong> Verify tone, warmth, and consistency directly inside the app without exposing WhatsApp or phone numbers.</li>
-    <li><strong>Use Safe Public Venues &amp; Share Check-Ins:</strong> Schedule your first meetup during daylight in a public cafe and use LifePartner AI's Angel Timer &amp; emergency contact check-in.</li>
-</ul>`,
-        'nri': `<h3>Navigating Cross-Border &amp; NRI Matchmaking</h3>
-<p>Balancing global careers, visa timelines, and family traditions takes honest alignment early in the conversation:</p>
-<ul>
-    <li><strong>Clarify Relocation &amp; Career Flexibility Early:</strong> Discuss city, visa, and remote-work expectations within the first few calls.</li>
-    <li><strong>Test Real Chemistry Over Video:</strong> Use in-app HD video dates across time zones before committing to international travel.</li>
-    <li><strong>Align on Values, Not Just Biodata:</strong> Compare financial goals, family involvement, and day-to-day lifestyle habits.</li>
-</ul>`,
-        'astrology': `<h3>Combining Vedic Insights with Emotional Compatibility</h3>
-<p>Traditional Ashtakoot Guna Milan provides helpful cultural context for many families, while modern psychometric compatibility reveals how two people actually communicate, resolve conflict, and support each other's ambitions day to day.</p>`,
-        'indian-metros': `<h3>Standing Out in Busy Metro Matchmaking</h3>
-<p>In fast-paced cities, specific details beat generic bios every time. Highlight your real weekend routines, non-negotiable values, and communication style so high-intent matches immediately see who you are.</p>`,
-        'general': `<h3>Intentional Matchmaking Without Pressure</h3>
-<p>Finding a life partner shouldn't require paying thousands of rupees just to say hello or enduring daily broker sales calls. Focus on shared values, transparent intent, and steady, respectful conversations.</p>`
-    };
-
-    const content = `<h2>${topic}</h2>
-<p>Choosing a life partner is one of the most meaningful decisions you will ever make, yet traditional platforms often force women and serious singles to navigate fake profiles, aggressive sales calls, and paywalls. When looking into <strong>${keywords[0] || topic}</strong>, clarity, safety, and emotional alignment matter most.</p>
-
-<h3>What to Look For in a Genuine Match</h3>
-<ul>
-    <li><strong>Verified Identity &amp; Consistent Story:</strong> Look for genuine photos, thoughtful answers about life goals, and willingness to video chat inside the platform.</li>
-    <li><strong>Shared Core Values:</strong> Long-term marriage harmony depends on aligned views on family, career growth, finances, and mutual respect.</li>
-    <li><strong>Zero Pressure &amp; Respectful Boundaries:</strong> A trustworthy match respects your pace and never pushes for personal phone numbers or financial favors.</li>
-</ul>
-
-${categorySection[category]}
-
-<h3>Quick Checklist Before Saying Yes to a First Meet</h3>
-<ol>
-    <li>Discuss long-term living location, career goals, and family expectations clearly.</li>
-    <li>Confirm comfort and consistency through an in-app voice or video call.</li>
-    <li>Keep your personal contact private until mutual trust is firmly established.</li>
-</ol>
-
-<h3>Start Safely on LifePartner AI</h3>
-<p>Ready to meet verified, values-aligned matches in a respectful space built around women's privacy? Explore our <a href="https://www.lifepartnerai.in/for-women">Women-First Safety Standard</a>, read our <a href="https://www.lifepartnerai.in/safety">Safety Guide</a>, or <a href="https://www.lifepartnerai.in/register?gender=Female">create your free profile today</a>.</p>`;
-
-    return { title, excerpt, meta_title, meta_description, content };
-}
-
 async function generateArticleWithAI(
     topic: string,
     category: SeoTopicItem['category'],
@@ -368,7 +302,7 @@ Requirements:
     const parseJsonResult = (raw: string) => {
         const cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();
         const parsed = JSON.parse(cleaned);
-        if (!parsed?.title || !parsed?.content || String(parsed.content).length < 250) {
+        if (!parsed?.title || !parsed?.content || String(parsed.content).length < 1500) {
             return null;
         }
         return {
@@ -461,15 +395,13 @@ export async function generateBlogPost(topicInput?: string): Promise<boolean> {
         }
 
         if (!selectedTopicObj && !topicInput) {
-            selectedTopicObj = generateDynamicWomenSeoTopic(existingSlugs) || undefined;
-            if (selectedTopicObj && existingTitles.has(normalizeTitle(selectedTopicObj.topic))) {
-                selectedTopicObj = undefined;
-            }
+            console.log('ℹ️ All curated HIGH_VALUE_SEO_TOPICS are already published; skipping programmatic city-swap generation to protect content quality.');
+            return false;
         }
 
         const topic = selectedTopicObj
             ? selectedTopicObj.topic
-            : (topicInput || `Safe & Values-First Matrimony Insights (${new Date().toISOString().slice(0, 10)})`);
+            : (topicInput as string);
         const category: SeoTopicItem['category'] = selectedTopicObj ? selectedTopicObj.category : 'women-first';
         const keywords = selectedTopicObj
             ? selectedTopicObj.keywords
@@ -490,8 +422,9 @@ export async function generateBlogPost(topicInput?: string): Promise<boolean> {
         }
 
         const plainWordCount = rawArticleData.content.replace(/<[^>]+>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
-        if (plainWordCount < 350) {
-            console.warn(`ℹ️ Skipping blog publish for "${topic}" (content too thin: ${plainWordCount} words).`);
+        const headingCount = (rawArticleData.content.match(/<h[23]\b/gi) || []).length;
+        if (plainWordCount < 600 || headingCount < 3) {
+            console.warn(`ℹ️ Skipping blog publish for "${topic}" (below quality bar: ${plainWordCount} words, ${headingCount} headings).`);
             return false;
         }
 

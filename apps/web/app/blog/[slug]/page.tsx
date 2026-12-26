@@ -117,8 +117,8 @@ export default async function BlogPostPage({ params }: Props) {
     const plainContent = (post.content || '').replace(/<[^>]+>/g, ' ').trim();
     const isCjkPost = /[\u3040-\u30ff\u4e00-\u9faf\uac00-\ud7af]/.test(plainContent);
     const wordCount = plainContent ? plainContent.split(/\s+/).filter(Boolean).length : 0;
-    const isThinStub = isCjkPost ? plainContent.length < 300 : wordCount < 250;
-    const showAds = !isDuplicateGuideSlug && !isThinStub;
+    const isAdEligible = isCjkPost ? plainContent.length >= 800 : wordCount >= 400;
+    const showAds = !isDuplicateGuideSlug && isAdEligible;
 
     const articleJsonLd = {
         "@context": "https://schema.org",

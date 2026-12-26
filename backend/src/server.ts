@@ -329,8 +329,8 @@ if (shouldListen) {
                     try {
                         await withCronLock('daily_seo_blog', 43200, async () => {
                             console.log("[CRON] Running Daily SEO Blog Generator for Indian & Global Matrimony...");
-                            await generateBlogPost();
-                            console.log("[CRON] Successfully generated daily SEO blog post.");
+                            const published = await generateBlogPost();
+                            console.log(published ? "[CRON] Successfully generated daily SEO blog post." : "[CRON] Daily SEO blog generation skipped (no new qualifying topic/article).");
                         });
                     } catch (error) {
                         console.error("[CRON] Failed to generate daily blog:", error);

@@ -5,6 +5,7 @@ import {
     computeGuruCompatibilityBoost,
 } from '../src/services/guruInterviewService';
 import { AIMatchEngine } from '../src/services/aiMatchEngine';
+import { pcm16ToWav, sanitizeVoiceName } from '../src/services/guruTtsService';
 
 describe('AI Guru Conversational Compatibility Interview', () => {
     it('exposes 6 structured interview questions with quick replies', () => {
@@ -86,5 +87,19 @@ describe('AI Guru Conversational Compatibility Interview', () => {
         );
         expect(withGuru.score).toBeGreaterThan(withoutGuru.score);
         expect(withGuru.reasons).toContain('💍 Shared Marriage Vision');
+    });
+
+    it('wraps raw PCM16 audio into valid RIFF/WAVE and whitelists Guru voice names', () => {
+        const pcm = Buffer.alloc(4800);
+        const wav = pcm16ToWav(pcm, 24000, 1, 16);
+        expect(wav.toString('ascii', 0, 4)).toBe('RIFF');
+        expect(wav.toString('ascii', 8, 12)).toBe('WAVE');
+        expect(wav.readUInt32LE(24)).toBe(24000);
+        expect(wav.readUInt32LE(40)).toBe(4800);
+        expect(wav.length).toBe(4844);
+
+        expect(sanitizeVoiceName('Charon')).toBe('Charon');
+        expect(sanitizeVoiceName('Aoede')).toBe('Aoede');
+        expect(sanitizeVoiceName('HACKED_VOICE')).toBe('Aoede');
     });
 });

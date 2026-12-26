@@ -15,6 +15,10 @@ import {
     sanitizeGuruCompatibilityProfile,
     sanitizeGuruTraits,
 } from '../services/guruInterviewService';
+import {
+    synthesizeGuruSpeech,
+    generateWarmGuruAck,
+} from '../services/guruTtsService';
 
 const router = express.Router();
 
@@ -624,6 +628,42 @@ router.post('/report', authenticateToken, async (req: any, res) => {
 // GET /ai/guru-interview/questions
 router.get('/guru-interview/questions', authenticateToken, (_req, res) => {
     res.json({ questions: GURU_INTERVIEW_QUESTIONS });
+});
+
+// POST /ai/guru-interview/reply — warm, human 1-sentence acknowledgment of user's answer
+router.post('/guru-interview/reply', authenticateToken, aiChatLimiter, async (req: any, res) => {
+    try {
+        const question = typeof req.body?.question === 'string' ? req.body.question : '';
+        const answer = typeof req.body?.answer === 'string' ? req.body.answer : '';
+        const ack = await generateWarmGuruAck(question, answer);
+        res.json({ ack });
+    } catch (error: any) {
+        console.error('AI Guru Ack Error:', error);
+        res.json({ ack: 'That is genuinely thoughtful — thank you for sharing that.' });
+    }
+});
+
+// POST /ai/guru-tts — natural human voice synthesis (audio/wav) via Gemini TTS
+router.post('/guru-tts', authenticateToken, aiChatLimiter, async (req: any, res) => {
+    try {
+        const text = typeof req.body?.text === 'string' ? req.body.text : '';
+        const voice = req.body?.voice;
+        if (!text.trim()) {
+            return res.status(400).json({ error: 'Text is required for speech synthesis.' });
+        }
+        const synth = await synthesizeGuruSpeech(text, voice);
+        if (!synth) {
+            return res.status(503).json({ error: 'Voice synthesis unavailable.' });
+        }
+        res.set('Content-Type', 'audio/wav');
+        res.set('Cache-Control', 'private, max-age=3600');
+        res.set('X-Guru-Voice', synth.voice);
+        res.set('X-Guru-TTS-Cache', synth.cached ? 'HIT' : 'MISS');
+        res.send(synth.wav);
+    } catch (error: any) {
+        console.error('AI Guru TTS Error:', error);
+        res.status(503).json({ error: 'Voice synthesis failed.' });
+    }
 });
 
 // POST /ai/guru-interview/extract

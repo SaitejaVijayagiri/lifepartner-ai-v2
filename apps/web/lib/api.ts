@@ -1217,6 +1217,31 @@ export const api = {
         }),
         profileRoast: () => fetchAPI('/ai/profile-roast', { method: 'POST' }),
         getGuruQuestions: () => fetchAPI('/ai/guru-interview/questions'),
+        getGuruWarmReply: (question: string, answer: string) =>
+            fetchAPI('/ai/guru-interview/reply', {
+                method: 'POST',
+                body: JSON.stringify({ question, answer })
+            }),
+        synthesizeGuruVoice: async (text: string, voice: string = 'Aoede'): Promise<Blob | null> => {
+            try {
+                const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+                const resp = await fetch(`${API_URL}/ai/guru-tts`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    },
+                    credentials: 'include',
+                    body: JSON.stringify({ text, voice }),
+                });
+                if (!resp.ok) return null;
+                const ct = resp.headers.get('content-type') || '';
+                if (!ct.includes('audio')) return null;
+                return await resp.blob();
+            } catch {
+                return null;
+            }
+        },
         extractGuruProfile: (answers: Array<{ questionId: string; question?: string; answer: string }>) =>
             fetchAPI('/ai/guru-interview/extract', {
                 method: 'POST',

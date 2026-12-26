@@ -18,7 +18,6 @@ const AISoulmateSpotlight = dynamic(() => import('@/components/AISoulmateSpotlig
 const CompatibilityModal = dynamic(() => import('@/components/CompatibilityModal'), { ssr: false });
 const InstantsBar = dynamic(() => import('@/components/InstantsBar'), { ssr: false });
 const InstantCameraModal = dynamic(() => import('@/components/InstantCameraModal'), { ssr: false });
-const GoogleAdBanner = dynamic(() => import('@/components/GoogleAdBanner'), { ssr: false });
 
 interface HomeTabProps {
     currentUser: any;
@@ -394,11 +393,6 @@ export default function HomeTab({
                     </div>
                 )}
             </div>
-
-            {/* Non-VIP Web Sponsored Banner (hidden automatically inside native Android & for VIP/Female users) */}
-            {!currentUser?.is_premium && currentUser?.gender?.toLowerCase() !== 'female' && (
-                <GoogleAdBanner slotId="1994444490" format="horizontal" className="my-2" />
-            )}
 
             {/* In-Home Music & Video Jukebox Modal */}
             {showJukebox && (

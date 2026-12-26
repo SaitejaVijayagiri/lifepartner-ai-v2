@@ -74,7 +74,7 @@ export async function generateMetadata(
     const plainContent = (post.content || '').replace(/<[^>]+>/g, ' ').trim();
     const isCjkPost = /[\u3040-\u30ff\u4e00-\u9faf\uac00-\ud7af]/.test(plainContent);
     const wordCount = plainContent ? plainContent.split(/\s+/).filter(Boolean).length : 0;
-    const isThinStub = isCjkPost ? plainContent.length < 300 : wordCount < 200;
+    const isThinStub = isCjkPost ? plainContent.length < 300 : wordCount < 250;
     const canonicalSlug = isDuplicateGuideSlug ? 'modern-matrimony-matchmaking-guide' : params.slug;
     const postTitle = post.meta_title || post.title;
     const postDesc = post.meta_description || post.excerpt;
@@ -112,6 +112,13 @@ export default async function BlogPostPage({ params }: Props) {
     if (!post) {
         notFound();
     }
+
+    const isDuplicateGuideSlug = /^modern-matrimony-matchmaking-guide-2026-\d+$/i.test(params.slug);
+    const plainContent = (post.content || '').replace(/<[^>]+>/g, ' ').trim();
+    const isCjkPost = /[\u3040-\u30ff\u4e00-\u9faf\uac00-\ud7af]/.test(plainContent);
+    const wordCount = plainContent ? plainContent.split(/\s+/).filter(Boolean).length : 0;
+    const isThinStub = isCjkPost ? plainContent.length < 300 : wordCount < 250;
+    const showAds = !isDuplicateGuideSlug && !isThinStub;
 
     const articleJsonLd = {
         "@context": "https://schema.org",
@@ -204,9 +211,11 @@ export default async function BlogPostPage({ params }: Props) {
                             </div>
                         </header>
 
-                        <div className="my-10">
-                            <GoogleAdBanner format="horizontal" />
-                        </div>
+                        {showAds && (
+                            <div className="my-10">
+                                <GoogleAdBanner format="horizontal" />
+                            </div>
+                        )}
 
                         <div
                             className="prose prose-lg prose-rose dark:prose-invert mx-auto text-gray-700 dark:text-gray-300 
@@ -245,9 +254,11 @@ export default async function BlogPostPage({ params }: Props) {
                             </div>
                         </div>
 
-                        <div className="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800">
-                            <GoogleAdBanner format="rectangle" />
-                        </div>
+                        {showAds && (
+                            <div className="mt-12 pt-8 border-t border-gray-100 dark:border-gray-800">
+                                <GoogleAdBanner format="rectangle" />
+                            </div>
+                        )}
                     </div>
                 </article>
             </main>

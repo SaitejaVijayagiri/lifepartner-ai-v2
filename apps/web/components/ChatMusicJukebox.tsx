@@ -5,9 +5,7 @@ import { createPortal } from 'react-dom';
 import { Music, Tv, Search, Play, Pause, X, Sparkles, Volume2, VolumeX, Send, Loader2, Camera, Heart, Headphones } from 'lucide-react';
 import { StoryMusicData } from './StoryMusicStudio';
 import RewardedAdModal from './RewardedAdModal';
-import GoogleAdBanner from './GoogleAdBanner';
 import { isMediaUnlocked, getRemainingUnlockedMinutes } from '@/lib/adRewards';
-import { isNativePlatform } from '@/lib/notifications';
 import { api } from '@/lib/api';
 
 interface ChatMusicJukeboxProps {
@@ -69,7 +67,6 @@ export default function ChatMusicJukebox({
     const [isLoadingFullVideo, setIsLoadingFullVideo] = useState(false);
     const [isSharingTrack, setIsSharingTrack] = useState(false);
     const [remainingMins, setRemainingMins] = useState(getRemainingUnlockedMinutes());
-    const isNativeApp = typeof window !== 'undefined' && isNativePlatform();
 
     const isUserVip = Boolean(currentUser?.is_premium || currentUser?.isPremium);
     const isUnlocked = isUserVip || isMediaUnlocked(currentUser);
@@ -988,11 +985,6 @@ export default function ChatMusicJukebox({
                         <div className="w-full max-w-2xl mx-auto space-y-2.5">
                             {!activeTrack && (
                                 <div className="text-gray-500 dark:text-slate-500 font-medium text-sm py-6 text-center">Select a track from the list to play its video!</div>
-                            )}
-                            {!isUserVip && !isNativeApp && activeTrack && (
-                                <div className="w-full bg-white/80 dark:bg-slate-900/60 border border-gray-200/70 dark:border-slate-800 rounded-2xl px-2 py-1">
-                                    <GoogleAdBanner slotId="1994444490" format="horizontal" compact />
-                                </div>
                             )}
                             <h4 className="text-xs font-black text-gray-500 dark:text-slate-400 uppercase tracking-wider px-1">Select Video Track:</h4>
                             {tracks.map(track => {

@@ -6,7 +6,6 @@ import { Sparkles, Play, Crown, X, CheckCircle2, ShieldCheck, Coins, MessageCirc
 import { grantMediaUnlockReward } from '@/lib/adRewards';
 import { useToast } from '@/components/ui/Toast';
 import { isNativePlatform } from '@/lib/notifications';
-import GoogleAdBanner from './GoogleAdBanner';
 
 export type AdRewardType = 'media_pass' | 'coins' | 'direct_message';
 
@@ -352,13 +351,6 @@ export default function RewardedAdModal({
                                 />
                             </div>
                         </div>
-
-                        {/* Web AdSense Display Banner (never rendered inside native Android WebView) */}
-                        {!isNativeApp && (
-                            <div className="rounded-xl overflow-hidden bg-black/40 border border-white/5 p-1">
-                                <GoogleAdBanner slotId="1994444490" format="horizontal" compact />
-                            </div>
-                        )}
 
                         <p className="text-[11px] text-emerald-400 font-semibold flex items-center justify-center gap-1.5">
                             <ShieldCheck size={14} />

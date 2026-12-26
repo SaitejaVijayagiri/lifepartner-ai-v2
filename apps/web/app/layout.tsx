@@ -203,7 +203,7 @@ export default function RootLayout({
           })();
         `}</Script>
 
-        {/* Google AdSense - only load on desktop/mobile web across non-auth pages, NEVER inside native Android app */}
+        {/* Google AdSense - only load on public desktop/mobile web pages, NEVER inside native Android app, auth, checkout, or logged-in app screens */}
         <Script id="adsense-loader" strategy="afterInteractive">{`
           window.__ensureWebAdSense = function() {
             if (typeof window === 'undefined') return;
@@ -216,7 +216,13 @@ export default function RootLayout({
               adPath.indexOf('/reset-password') === 0 ||
               adPath.indexOf('/auth') === 0 ||
               adPath.indexOf('/admin') === 0 ||
-              adPath.indexOf('/delete-account') === 0;
+              adPath.indexOf('/delete-account') === 0 ||
+              adPath.indexOf('/dashboard') === 0 ||
+              adPath.indexOf('/chat') === 0 ||
+              adPath.indexOf('/profile') === 0 ||
+              adPath.indexOf('/native-app') === 0 ||
+              adPath.indexOf('/pricing') === 0 ||
+              adPath.indexOf('/download') === 0;
             var isNative = document.documentElement.hasAttribute('data-capacitor') || !!window.AndroidBridge || !!window.androidBridge || /LifePartnerApp|Capacitor/i.test(navigator.userAgent);
             if (!isExcludedAdRoute && !isNative && !document.getElementById('adsense-sdk-js')) {
               var adScript = document.createElement('script');

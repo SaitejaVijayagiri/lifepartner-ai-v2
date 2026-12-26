@@ -452,22 +452,6 @@ export default function FloatingLoveGuru() {
             </form>
 
             {/* Profile Modal when user clicks "View Profile" */}
-            {showGuruInterview && (
-                <GuruProfileInterviewModal
-                    isOpen={showGuruInterview}
-                    onClose={() => setShowGuruInterview(false)}
-                    onSaved={(data) => {
-                        setUserBio((prev: any) => prev ? { ...prev, guruCompatibility: data.guruCompatibility, aboutMe: prev.aboutMe || data.aboutMe } : prev);
-                        setMessages((prev) => [
-                            ...prev,
-                            {
-                                role: 'assistant',
-                                content: `✨ Your Compatibility Profile is saved!\n\n"${data.guruCompatibility?.summary || ''}"\n\nI'll now rank your matches using your marriage view, conflict style, career/family balance, and lifestyle.`,
-                            },
-                        ]);
-                    }}
-                />
-            )}
             {selectedProfile && typeof document !== 'undefined' && createPortal(
                 <ProfileModal
                     profile={selectedProfile}
@@ -575,6 +559,23 @@ export default function FloatingLoveGuru() {
                         </span>
                     </button>
                 </motion.div>
+            )}
+            {/* Single mounted Guru Interview modal (outside responsive chatPanel clones) */}
+            {showGuruInterview && (
+                <GuruProfileInterviewModal
+                    isOpen={showGuruInterview}
+                    onClose={() => setShowGuruInterview(false)}
+                    onSaved={(data) => {
+                        setUserBio((prev: any) => prev ? { ...prev, guruCompatibility: data.guruCompatibility, aboutMe: prev.aboutMe || data.aboutMe } : prev);
+                        setMessages((prev) => [
+                            ...prev,
+                            {
+                                role: 'assistant',
+                                content: `✨ Your Compatibility Profile is saved!\n\n"${data.guruCompatibility?.summary || ''}"\n\nI'll now rank your matches using your marriage view, conflict style, career/family balance, and lifestyle.`,
+                            },
+                        ]);
+                    }}
+                />
             )}
         </div>
     );

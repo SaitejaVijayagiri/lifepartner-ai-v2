@@ -1,5 +1,6 @@
+import { PRODUCTION_BACKEND_URL } from './config';
 const envUrl = process.env.NEXT_PUBLIC_API_URL;
-const API_BASE = (envUrl && !envUrl.includes('onrender.com')) ? envUrl : 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+const API_BASE = (envUrl && !envUrl.includes('onrender.com')) ? envUrl : PRODUCTION_BACKEND_URL;
 
 // Helper to get or generate persistent anonymous session ID
 function getSessionId(): string {

@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { isNativePlatform, getNativeBridge } from '@/lib/notifications';
-import { restorePersistentAuthSession } from '@/lib/api';
+import { restorePersistentAuthSession, hasExplicitLogoutFlag } from '@/lib/api';
 import { resolveAuthenticatedRedirectPath } from '@/lib/onboardingUtils';
 
 export default function AppModeHandler() {
@@ -26,11 +26,11 @@ export default function AppModeHandler() {
     }
 
     // Direct routing for installed App container (also recovers from Bridge/IndexedDB/CacheStorage/Cookie if needed):
-    if (isInstalledApp && (pathname === '/' || pathname === '' || pathname === '/register')) {
-      const resolveDest = () =>
+    if (isInstalledApp && (pathname === '/' || pathname === '' || pathname === '/register') && !hasExplicitLogoutFlag()) {
+      const resolveDest = (fallbackUser?: any) =>
         resolveAuthenticatedRedirectPath(
           localStorage.getItem('onboarding_completed'),
-          localStorage.getItem('user')
+          localStorage.getItem('user') || (fallbackUser ? JSON.stringify(fallbackUser) : null)
         );
       const token = localStorage.getItem('token');
       const userId = localStorage.getItem('userId');
@@ -40,9 +40,9 @@ export default function AppModeHandler() {
         router.replace(resolveDest());
       } else {
         restorePersistentAuthSession().then((restored) => {
-          if (restored?.token) {
+          if (restored?.token && !hasExplicitLogoutFlag()) {
             console.log('[AppModeHandler] Restored persistent session - Redirecting');
-            router.replace(resolveDest());
+            router.replace(resolveDest(restored.user));
           }
         }).catch(() => {});
       }

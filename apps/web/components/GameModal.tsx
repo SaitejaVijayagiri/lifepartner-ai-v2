@@ -59,12 +59,19 @@ const DICE_DOTS: Record<number, string> = {
     1: '⚀', 2: '⚁', 3: '⚂', 4: '⚃', 5: '⚄', 6: '⚅'
 };
 
-/* 🎵 Web Audio API Synthesized Sound Effects (Zero External Assets) */
+/* 🎵 Web Audio API Synthesized Sound Effects (Zero External Assets, Shared AudioContext) */
+let sharedSfxCtx: AudioContext | null = null;
 function playSFX(type: 'roll' | 'ladder' | 'snake' | 'win' | 'select') {
     try {
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
         if (!AudioCtx) return;
-        const ctx = new AudioCtx();
+        if (!sharedSfxCtx || sharedSfxCtx.state === 'closed') {
+            sharedSfxCtx = new AudioCtx();
+        }
+        const ctx = sharedSfxCtx;
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
 
         if (type === 'roll') {
             const osc = ctx.createOscillator();
@@ -570,6 +577,14 @@ export default function GameModal({ onClose, partnerName, partnerId, initialMode
     };
 
     /* Share Result to Chat */
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
+
     const handleShareResult = (text: string) => {
         if (onSendChatMessage) {
             onSendChatMessage(text);
@@ -579,7 +594,7 @@ export default function GameModal({ onClose, partnerName, partnerId, initialMode
     };
 
     return (
-        <div className="fixed inset-0 h-[100dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] z-[99990] bg-slate-950 backdrop-blur-2xl flex flex-col justify-between text-white font-sans overflow-hidden animate-in fade-in duration-200">
+        <div role="dialog" aria-modal="true" aria-label="Interactive Game" className="fixed inset-0 h-[100dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] z-[99990] bg-slate-950 backdrop-blur-2xl flex flex-col justify-between text-white font-sans overflow-hidden animate-in fade-in duration-200">
             {/* Hidden Remote Audio Element for Live Audio Stream */}
             <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
 

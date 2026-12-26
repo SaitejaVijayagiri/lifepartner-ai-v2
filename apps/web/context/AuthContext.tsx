@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { api, restorePersistentAuthSession, clearPersistentAuthStorage } from '@/lib/api';
+import { api, restorePersistentAuthSession, performClientLogout, hasExplicitLogoutFlag, clearExplicitLogoutFlag } from '@/lib/api';
 import { Notifications, cacheAuthTokenForWorker, cacheSessionBackup } from '@/lib/notifications';
 import { growthTracker } from '@/lib/growthTracker';
 
@@ -52,6 +52,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     console.warn("LocalStorage blocked", storageErr);
                 }
 
+                // Respect explicit logout so we never auto-restore stale cookies or bounce to /onboarding
+                if (hasExplicitLogoutFlag() && (!token || token === 'null')) {
+                    setUser(null);
+                    setNeedsOnboarding(false);
+                    setIsLoading(false);
+                    return;
+                }
+
                 if (storedUser) {
                     // 1. Optimistic Load
                     setUser(JSON.parse(storedUser));
@@ -77,18 +85,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     // 2. Fresh Data Fetch (runs once on mount, not on every route transition)
                     try {
                         const freshProfile = await api.profile.getMe();
+                        if (hasExplicitLogoutFlag()) return;
                         
                         // 3. Attempt to fetch a token for Socket.io if missing from localStorage
                         if (!localStorage.getItem('token')) {
                             try {
                                 const { token } = await api.auth.getToken();
-                                if (token) {
+                                if (token && !hasExplicitLogoutFlag()) {
                                     localStorage.setItem('token', token);
                                 }
                             } catch (tokenErr) {
                                 console.warn("Could not silently recover socket token", tokenErr);
                             }
                         }
+
+                        if (hasExplicitLogoutFlag()) return;
 
                         // Transform profile to User object (adapter)
                         const updatedUser = {
@@ -144,6 +155,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                                 onboardingCompleted: hasCompletedOnboarding,
                             });
                         } catch (_) {}
+                        if (hasExplicitLogoutFlag()) return;
                         setNeedsOnboarding(!hasCompletedOnboarding);
                         if (!hasCompletedOnboarding) {
                             try {
@@ -222,7 +234,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, []);
 
     useEffect(() => {
-        if (!needsOnboarding || !pathname) return;
+        if (!needsOnboarding || !pathname || hasExplicitLogoutFlag()) return;
         if (user?.onboarding_completed === true || (typeof window !== 'undefined' && localStorage.getItem('onboarding_completed') === 'true')) {
             setNeedsOnboarding(false);
             return;
@@ -233,6 +245,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, [needsOnboarding, user?.onboarding_completed, pathname, router]);
 
     const login = useCallback(async (userData: User, token: string, requiresOnboarding?: boolean) => {
+        clearExplicitLogoutFlag();
         const userWithOnboarding = { ...userData, onboarding_completed: !requiresOnboarding };
         setUser(userWithOnboarding);
         setNeedsOnboarding(Boolean(requiresOnboarding));
@@ -262,16 +275,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, [router]);
 
     const logout = useCallback(async () => {
-        try {
-            await api.auth.logout();
-        } catch (e) {
-            console.error("Logout API call failed", e);
-        }
-        await clearPersistentAuthStorage();
-        localStorage.clear();
         setUser(null);
         setNeedsOnboarding(false);
-        router.push('/login');
+        await performClientLogout();
+        try { localStorage.clear(); } catch (_) {}
+        router.replace('/login?logged_out=1');
     }, [router]);
 
     const updateUser = useCallback((updates: Partial<User>) => {

@@ -37,10 +37,14 @@ export default function GiftModal({
     const toast = useToast();
 
     useEffect(() => {
-        if (isOpen) {
-            fetchBalance();
-        }
-    }, [isOpen]);
+        if (!isOpen) return;
+        fetchBalance();
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isOpen, onClose]);
 
     const fetchBalance = async () => {
         setLoadingBalance(true);
@@ -84,8 +88,8 @@ export default function GiftModal({
     if (!isOpen || typeof document === 'undefined') return null;
 
     return createPortal(
-        <div className="fixed inset-0 z-[10050] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in duration-300">
-            <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl animate-in zoom-in-95 slide-in-from-bottom-4 duration-300">
+        <div className="fixed inset-0 z-[10050] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in duration-300" onClick={onClose}>
+            <div role="dialog" aria-modal="true" aria-label="Send a Gift" onClick={(e) => e.stopPropagation()} className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-3xl w-full max-w-sm overflow-hidden shadow-2xl animate-in zoom-in-95 slide-in-from-bottom-4 duration-300">
 
                 {/* Premium Header */}
                 <div className="relative bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 p-5 text-white flex justify-between items-center overflow-hidden">

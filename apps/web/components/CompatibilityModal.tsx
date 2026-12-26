@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Sparkles, X, CheckCircle2, AlertTriangle, Star, Brain, HeartHandshake, Utensils, Compass, MessageCircle, Send } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
+import { getBackendApiUrl } from '@/lib/config';
 
 interface CompatibilityModalProps {
     isOpen: boolean;
@@ -57,8 +58,7 @@ export default function CompatibilityModal({
                 setLoading(true);
                 setError(null);
                 
-                const envUrl = process.env.NEXT_PUBLIC_API_URL;
-                const apiBase = (envUrl && !envUrl.includes('onrender.com')) ? envUrl : 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+                const apiBase = getBackendApiUrl();
                 const res = await fetch(`${apiBase}/ai/compatibility`, {
                     method: 'POST',
                     headers: {
@@ -82,8 +82,18 @@ export default function CompatibilityModal({
         fetchCompatibility();
     }, [isOpen, targetUserId]);
 
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isOpen, onClose]);
+
     // Animate score from 0 to target score
     useEffect(() => {
+        let rafId: number | null = null;
         if (report && report.score > 0) {
             let startTimestamp: number;
             const duration = 1000;
@@ -96,13 +106,16 @@ export default function CompatibilityModal({
                 setDisplayScore(Math.floor(easeProgress * report.score));
                 
                 if (progress < 1) {
-                    window.requestAnimationFrame(step);
+                    rafId = window.requestAnimationFrame(step);
                 }
             };
-            window.requestAnimationFrame(step);
+            rafId = window.requestAnimationFrame(step);
         } else {
             setDisplayScore(0);
         }
+        return () => {
+            if (rafId !== null) window.cancelAnimationFrame(rafId);
+        };
     }, [report]);
 
     if (!isOpen) return null;
@@ -125,7 +138,7 @@ export default function CompatibilityModal({
             />
 
             {/* Modal Content */}
-            <div className="relative w-full max-w-lg md:max-h-[90dvh] h-screen h-[100dvh] md:h-auto flex flex-col bg-white dark:bg-gray-950 md:rounded-[2rem] shadow-2xl overflow-hidden border-t md:border border-gray-100 dark:border-gray-800 animate-in slide-in-from-bottom-full md:zoom-in-95 duration-500 ease-out">
+            <div role="dialog" aria-modal="true" aria-label="Compatibility Report" className="relative w-full max-w-lg md:max-h-[90dvh] h-[100dvh] md:h-auto flex flex-col bg-white dark:bg-gray-950 md:rounded-[2rem] shadow-2xl overflow-hidden border-t md:border border-gray-100 dark:border-gray-800 animate-in slide-in-from-bottom-full md:zoom-in-95 duration-500 ease-out">
                 
                 {/* Decorative Background */}
                 <div className="absolute top-0 inset-x-0 h-40 bg-gradient-to-b from-indigo-50/50 to-transparent dark:from-indigo-950/20 pointer-events-none" />

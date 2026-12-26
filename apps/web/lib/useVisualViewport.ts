@@ -73,22 +73,28 @@ export function useVisualViewport(): VisualViewportState {
 
                 if (!isInputActive && nativeIme === 0) {
                     if (rawVvHeight > 320) {
-                        baseHeightRef.current = Math.max(rawVvHeight, window.innerHeight);
+                        baseHeightRef.current = Math.max(rawVvHeight, window.innerHeight, nativeAvailableHeight);
                     }
+                } else if (nativeIme === 0 && rawVvHeight > baseHeightRef.current) {
+                    baseHeightRef.current = rawVvHeight;
                 } else if (baseHeightRef.current === 0) {
-                    baseHeightRef.current = Math.max(rawVvHeight, window.innerHeight);
+                    baseHeightRef.current = Math.max(rawVvHeight, window.innerHeight, nativeAvailableHeight);
                 }
 
-                // Enforce upper bound using closed baseline minus reported native IME, and native WebView height if provided
+                // Compute visible height cleanly without double-subtracting Android WebView padding:
+                // - When native MainActivity provides __NATIVE_AVAILABLE_HEIGHT__, trust it as the upper bound
+                //   (since MainActivity already shrinks the WebView via imeInsets padding).
+                // - Only subtract nativeIme from baseline when nativeAvailableHeight is unavailable
+                //   AND the viewport has NOT already resized.
                 let currentHeight = rawVvHeight;
-                if (nativeIme > 40) {
-                    const effectiveBase = baseHeightRef.current > 0 ? baseHeightRef.current : Math.max(rawVvHeight, window.innerHeight);
-                    if (effectiveBase > nativeIme + 160) {
-                        currentHeight = Math.min(currentHeight, effectiveBase - nativeIme);
-                    }
-                }
                 if (nativeAvailableHeight > 180) {
                     currentHeight = Math.min(currentHeight, nativeAvailableHeight);
+                } else if (nativeIme > 40) {
+                    const effectiveBase = baseHeightRef.current > 0 ? baseHeightRef.current : Math.max(rawVvHeight, window.innerHeight);
+                    const viewportAlreadyShrank = effectiveBase - rawVvHeight > nativeIme * 0.5;
+                    if (!viewportAlreadyShrank && effectiveBase > nativeIme + 160) {
+                        currentHeight = Math.min(currentHeight, effectiveBase - nativeIme);
+                    }
                 }
                 currentHeight = Math.max(200, currentHeight);
 
@@ -96,8 +102,12 @@ export function useVisualViewport(): VisualViewportState {
                 const iosDiff = window.innerHeight - currentHeight;
                 // 2. Android: window.innerHeight drops with vv.height, so we compare against calibrated baseline
                 const androidDiff = baseHeightRef.current > 0 ? baseHeightRef.current - currentHeight : 0;
+                // 3. Native insets height delta (handles banner hide/show accurately)
+                const nativeDiff = (nativeAvailableHeight > 180 && baseHeightRef.current > nativeAvailableHeight)
+                    ? baseHeightRef.current - nativeAvailableHeight
+                    : 0;
 
-                const heightDiff = Math.max(iosDiff, androidDiff, nativeIme);
+                const heightDiff = Math.max(iosDiff, androidDiff, nativeIme, nativeDiff);
                 // Virtual keyboard is considered open if viewport shrunk by > 100px, native IME > 60px, or input is focused with > 45px reduction
                 const keyboardVisible = heightDiff > 100 || nativeIme > 60 || (isInputActive && heightDiff > 45);
                 const nextKeyboardHeight = keyboardVisible ? Math.max(0, heightDiff) : 0;

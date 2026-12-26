@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Script from 'next/script';
 import { api } from '@/lib/api';
@@ -20,6 +20,15 @@ export const PremiumModal = ({ isOpen, onClose, user, onSuccess }: PremiumModalP
     const toast = useToast();
     const [loading, setLoading] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isOpen, onClose]);
 
     if (!isOpen || isNativePlatform() || typeof document === 'undefined') return null;
 
@@ -89,8 +98,8 @@ export const PremiumModal = ({ isOpen, onClose, user, onSuccess }: PremiumModalP
 
     return createPortal(
         <>
-            <div className="fixed inset-0 z-[10050] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-                <div className="bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden relative animate-in fade-in zoom-in-95 duration-300">
+            <div className="fixed inset-0 z-[10050] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4" onClick={onClose}>
+                <div role="dialog" aria-modal="true" aria-label="Upgrade to Premium" onClick={(e) => e.stopPropagation()} className="bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border border-gray-100 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden relative animate-in fade-in zoom-in-95 duration-300">
 
                     {/* Header */}
                     <div className="bg-gradient-to-r from-indigo-600 to-purple-600 p-6 text-center">

@@ -14,11 +14,13 @@ import StickerPicker from './StickerPicker';
 import InstantCameraModal from './InstantCameraModal';
 import InstantViewerModal from './InstantViewerModal';
 import ChatMusicJukebox from './ChatMusicJukebox';
-import RewardedAdModal from './RewardedAdModal';
-import { isMediaUnlocked } from '@/lib/adRewards';
 import { useToast } from '@/components/ui/Toast';
 import { filterActive24hStories, formatChatMessagePreview } from '@/lib/utils';
 import { useVisualViewport } from '@/lib/useVisualViewport';
+import { FILTER_PRESETS, parseStoryReplyText, getCroppedImg, resolveMediaUrl, getYoutubeId } from './chat/chatUtils';
+import { ChatSharedMediaCard } from './chat/ChatSharedMediaCard';
+import { VoiceNoteWaveformPlayer } from './chat/VoiceNoteWaveformPlayer';
+import { YoutubeEmbedCard } from './chat/YoutubeEmbedCard';
 
 interface ChatWindowProps {
     connectionId: string;
@@ -37,642 +39,6 @@ interface ChatWindowProps {
     onMessagesRead?: () => void;
     onMessageSent?: (msg?: any) => void;
 }
-
-const FILTER_PRESETS = [
-    { name: 'Normal', value: 'none' },
-    { name: 'Golden Hour 🌅', value: 'sepia(0.3) brightness(1.1) contrast(1.1) saturate(1.4) hue-rotate(-5deg)' },
-    { name: 'Soft Glam 🌸', value: 'brightness(1.15) contrast(0.9) saturate(1.1) sepia(0.1) hue-rotate(-15deg)' },
-    { name: 'Paris ✨', value: 'sepia(0.2) contrast(1.1) brightness(1.1) hue-rotate(-10deg) saturate(1.2)' },
-    { name: 'Baddie 💅', value: 'contrast(1.3) brightness(0.95) saturate(1.1) hue-rotate(10deg)' },
-    { name: 'Cinematic 🎬', value: 'brightness(0.9) contrast(1.2) saturate(1.3) sepia(0.2) hue-rotate(15deg)' },
-    { name: 'Retro 90s 📼', value: 'contrast(1.3) saturate(0.8) sepia(0.4) brightness(0.9)' },
-    { name: 'Noir 🖤', value: 'grayscale(1) contrast(1.2)' },
-    { name: 'Dreamy ☁️', value: 'blur(0.5px) brightness(1.1) contrast(0.9) saturate(1.2)' },
-    { name: 'Cyberpunk 🌆', value: 'contrast(1.4) saturate(1.5) hue-rotate(30deg) brightness(0.9)' },
-    { name: 'Vintage 🎞️', value: 'sepia(0.5) contrast(1.1) brightness(0.9) saturate(1.2)' },
-    { name: 'Emerald Forest 🌿', value: 'contrast(1.2) saturate(1.3) hue-rotate(-15deg) brightness(0.95) sepia(0.1)' },
-    { name: 'Ocean Breeze 🌊', value: 'contrast(1.1) saturate(1.4) hue-rotate(180deg) brightness(1.05)' },
-    { name: 'Midnight Glow 🌌', value: 'brightness(0.8) contrast(1.3) saturate(1.5) hue-rotate(-45deg)' },
-    { name: 'Fairy Dust ✨', value: 'brightness(1.2) saturate(1.2) contrast(0.95) sepia(0.15) hue-rotate(15deg) blur(0.3px)' },
-    { name: 'Warm Sunset 🌅', value: 'sepia(0.4) saturate(1.6) brightness(1.05) contrast(1.1) hue-rotate(-10deg)' },
-    { name: 'Cool Mint 🍃', value: 'contrast(1.05) saturate(1.25) hue-rotate(120deg) brightness(1.02)' },
-    { name: 'Gothic Punk 🧛', value: 'grayscale(0.6) contrast(1.5) brightness(0.85) sepia(0.1)' },
-    { name: 'Barbie Core 🎀', value: 'hue-rotate(320deg) saturate(1.6) brightness(1.1) contrast(1.05)' },
-    { name: 'Teal & Orange 🍊', value: 'contrast(1.2) saturate(1.3) sepia(0.1) hue-rotate(-5deg) brightness(0.98)' },
-    { name: 'Noir Dark 🩸', value: 'contrast(1.6) grayscale(1) brightness(0.9)' }
-];
-
-function parseStoryReplyText(text: string) {
-    if (!text || typeof text !== 'string' || !text.startsWith('[STORY_REPLY:')) return null;
-    const endIdx = text.indexOf(']');
-    if (endIdx === -1) return null;
-
-    const inner = text.substring(13, endIdx);
-    const replyText = text.substring(endIdx + 1);
-    const parts = inner.split(':');
-
-    if (parts.length < 2) return null;
-
-    let storyUrl = '';
-    let storyType = 'image';
-    let textsMetadata = '';
-    let cId = '';
-    let cNameEncoded = '';
-    let cPhotoEncoded = '';
-
-    if (parts[0] === 'http' || parts[0] === 'https') {
-        storyUrl = `${parts[0]}:${parts[1]}`;
-        storyType = parts[2] === 'video' ? 'video' : 'image';
-        textsMetadata = parts[3] || '';
-        cId = parts[4] || '';
-        cNameEncoded = parts[5] || '';
-        cPhotoEncoded = parts[6] || '';
-    } else {
-        try {
-            storyUrl = decodeURIComponent(parts[0] || '');
-        } catch (e) {
-            storyUrl = parts[0] || '';
-        }
-        storyType = parts[1] === 'video' ? 'video' : 'image';
-        textsMetadata = parts[2] || '';
-        cId = parts[3] || '';
-        cNameEncoded = parts[4] || '';
-        cPhotoEncoded = parts[5] || '';
-    }
-
-    return {
-        storyUrl,
-        storyType,
-        textsMetadata,
-        cId,
-        cNameEncoded,
-        cPhotoEncoded,
-        replyText
-    };
-}
-
-const ChatSharedMediaCard = ({ 
-    title, 
-    artist, 
-    coverUrl, 
-    audioUrl, 
-    videoUrl, 
-    socket, 
-    partnerId, 
-    onStartSync,
-    currentUser,
-    partnerName = 'your match',
-    onFullscreen
-}: { 
-    title: string; 
-    artist: string; 
-    coverUrl: string; 
-    audioUrl: string; 
-    videoUrl?: string; 
-    socket?: any; 
-    partnerId?: string; 
-    onStartSync?: (track: any) => void;
-    currentUser?: any;
-    partnerName?: string;
-    onFullscreen?: (videoId: string) => void;
-}) => {
-    const toast = useToast();
-    const [showVideo, setShowVideo] = useState(false);
-    const [isPlaying, setIsPlaying] = useState(false);
-    const [playbackError, setPlaybackError] = useState(false);
-    const [showRewardModal, setShowRewardModal] = useState(false);
-    const [dynamicYtId, setDynamicYtId] = useState<string | null>(null);
-    const [isResolvingVideo, setIsResolvingVideo] = useState(false);
-    const audioRef = useRef<HTMLAudioElement | null>(null);
-
-    useEffect(() => {
-        return () => {
-            if (audioRef.current) {
-                audioRef.current.pause();
-                audioRef.current.src = '';
-                audioRef.current = null;
-            }
-        };
-    }, []);
-
-    const isUserVip = Boolean(currentUser?.is_premium || currentUser?.isPremium);
-    const isUnlocked = isUserVip || isMediaUnlocked(currentUser);
-
-    const rawYtId = (videoUrl ? getYoutubeId(videoUrl) : null) || (audioUrl ? getYoutubeId(audioUrl) : null);
-    const resolvedYtId = dynamicYtId || rawYtId;
-    const isCorrupted = (audioUrl && audioUrl.includes('[Hidden Contact')) || (videoUrl && videoUrl.includes('[Hidden Contact'));
-    const isDirectVideo = (videoUrl && (videoUrl.startsWith('http://') || videoUrl.startsWith('https://')) && (videoUrl.includes('.mp4') || videoUrl.includes('.m4v') || videoUrl.includes('.webm') || videoUrl.includes('.ogg'))) ||
-                          (audioUrl && (audioUrl.startsWith('http://') || audioUrl.startsWith('https://')) && (audioUrl.includes('.mp4') || audioUrl.includes('.m4v') || audioUrl.includes('.webm') || audioUrl.includes('.ogg')));
-    const effectiveVideoUrl = videoUrl || (isDirectVideo ? audioUrl : '');
-
-    const toggleAudio = (e: React.MouseEvent) => {
-        e.stopPropagation();
-
-        if (resolvedYtId) {
-            setShowVideo(prev => !prev);
-            return;
-        }
-
-        const targetUrl = audioUrl || videoUrl || '';
-        if (!targetUrl || isCorrupted) {
-            console.warn('[ChatSharedMediaCard] No valid audio stream available to play');
-            setPlaybackError(true);
-            return;
-        }
-
-        if (isPlaying) {
-            if (audioRef.current) {
-                audioRef.current.pause();
-            }
-            setIsPlaying(false);
-            return;
-        }
-
-        setPlaybackError(false);
-
-        if (!audioRef.current) {
-            const audio = new Audio(targetUrl);
-            audioRef.current = audio;
-            audio.volume = 0.8;
-            audio.onended = () => setIsPlaying(false);
-            audio.onerror = (err) => {
-                console.warn('[ChatSharedMediaCard] Audio playback error:', err);
-                setIsPlaying(false);
-                setPlaybackError(true);
-                audioRef.current = null;
-            };
-        }
-
-        audioRef.current.play().then(() => {
-            setIsPlaying(true);
-        }).catch((err) => {
-            console.warn('[ChatSharedMediaCard] Play failed:', err);
-            setIsPlaying(false);
-            setPlaybackError(true);
-            audioRef.current = null;
-        });
-    };
-
-    const handleWatchVideo = async (e: React.MouseEvent) => {
-        e.stopPropagation();
-        if (audioRef.current) {
-            audioRef.current.pause();
-        }
-        setIsPlaying(false);
-
-        if (!isUnlocked) {
-            setShowRewardModal(true);
-            return;
-        }
-
-        setShowVideo(true);
-
-        if (!resolvedYtId && !isDirectVideo) {
-            setIsResolvingVideo(true);
-            try {
-                const res = await api.interactions.searchYoutubeVideo(`${artist} ${title} official video`);
-                const videoId = res?.videoId || res?.data?.videoId || res?.data?.data?.videoId;
-                if (videoId) {
-                    setDynamicYtId(videoId);
-                }
-            } catch (err) {
-                console.warn('[ChatSharedMediaCard] Failed to resolve YouTube video:', err);
-            } finally {
-                setIsResolvingVideo(false);
-            }
-        }
-    };
-
-    const handleAdUnlocked = async () => {
-        setShowVideo(true);
-        if (!resolvedYtId && !isDirectVideo) {
-            setIsResolvingVideo(true);
-            try {
-                const res = await api.interactions.searchYoutubeVideo(`${artist} ${title} official video`);
-                const videoId = res?.videoId || res?.data?.videoId || res?.data?.data?.videoId;
-                if (videoId) {
-                    setDynamicYtId(videoId);
-                }
-            } catch (err) {
-                console.warn('[ChatSharedMediaCard] Failed to resolve YouTube video:', err);
-            } finally {
-                setIsResolvingVideo(false);
-            }
-        }
-    };
-
-    return (
-        <div
-            onClick={(e) => e.stopPropagation()}
-            className="flex flex-col space-y-2.5 p-3 rounded-2xl bg-gradient-to-br from-slate-900 via-pink-950/40 to-slate-900 border border-pink-500/40 shadow-xl w-full max-w-[290px] sm:max-w-[320px] my-0.5 text-white select-none box-border"
-        >
-            <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
-                <img src={coverUrl || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400'} className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover shadow-md flex-shrink-0 bg-slate-800" alt={title} />
-                <div className="min-w-0 flex-1">
-                    <h4 className="font-bold text-xs sm:text-sm text-white truncate">{title}</h4>
-                    <p className="text-[10px] sm:text-[11px] text-pink-300 truncate">{artist}</p>
-                    <span className="inline-block mt-0.5 text-[9px] px-2 py-0.5 rounded-md bg-pink-500/20 text-pink-300 font-medium">
-                        🎧 Shared Music & Video
-                    </span>
-                </div>
-            </div>
-
-            {showVideo ? (
-                <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black border border-slate-800 mt-1 flex items-center justify-center flex-col">
-                    {isResolvingVideo ? (
-                        <div className="p-3 text-center flex flex-col items-center justify-center space-y-2 h-full w-full bg-slate-900">
-                            <Loader2 size={24} className="text-pink-400 animate-spin" />
-                            <p className="text-[11px] text-slate-300 font-medium">Finding Full Official HD Video...</p>
-                        </div>
-                    ) : isDirectVideo ? (
-                        <video src={effectiveVideoUrl} controls autoPlay playsInline className="w-full h-full object-contain bg-black" />
-                    ) : resolvedYtId ? (
-                        <iframe
-                            src={`https://www.youtube.com/embed/${resolvedYtId}?autoplay=1&enablejsapi=1&fs=1&origin=${encodeURIComponent(typeof window !== 'undefined' && window.location.origin.startsWith('http') && !window.location.origin.includes('localhost') ? window.location.origin : 'https://www.lifepartnerai.in')}&playsinline=1&rel=0`}
-                            className="w-full h-full border-0"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; webkitfullscreen; fullscreen"
-                            referrerPolicy="strict-origin-when-cross-origin"
-                            allowFullScreen
-                            title={title}
-                        />
-                    ) : (
-                        <div className="p-3 text-center flex flex-col items-center justify-center space-y-1.5 h-full w-full bg-slate-900">
-                            <Tv size={22} className="text-pink-400 animate-pulse" />
-                            <p className="text-[11px] text-slate-200 font-medium leading-tight truncate max-w-full px-1">{title}</p>
-                            <a
-                                href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${artist} ${title} official video`)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="py-1 px-3 bg-red-600 hover:bg-red-700 text-white rounded-lg text-[10px] font-bold shadow-md transition-transform active:scale-95 flex items-center space-x-1"
-                            >
-                                <span>▶ Watch on YouTube</span>
-                            </a>
-                            <button
-                                onClick={() => setShowVideo(false)}
-                                className="text-[9px] text-slate-400 underline mt-0.5 hover:text-white cursor-pointer"
-                            >
-                                Back to Controls
-                            </button>
-                        </div>
-                    )}
-                    {(isDirectVideo || resolvedYtId) && (
-                        <div className="absolute top-1.5 right-1.5 flex items-center gap-1 z-10">
-                            {resolvedYtId && (
-                                <a
-                                    href={`https://www.youtube.com/watch?v=${resolvedYtId}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="px-2 py-0.5 bg-red-600 hover:bg-red-700 text-white rounded-md text-[10px] font-bold shadow flex items-center gap-1"
-                                    title="Open in YouTube (If embedding is restricted)"
-                                >
-                                    <span>YouTube</span>
-                                    <Tv size={10} />
-                                </a>
-                            )}
-                            <button
-                                onClick={() => setShowVideo(false)}
-                                className="p-1 bg-black/70 hover:bg-black/90 text-white rounded-full text-[10px] cursor-pointer"
-                                title="Close Video"
-                            >
-                                <X size={12} />
-                            </button>
-                        </div>
-                    )}
-                </div>
-            ) : (
-                <div className="flex flex-col space-y-1.5 pt-1">
-                    {isPlaying && (
-                        <div className="flex items-center justify-center gap-1 bg-pink-950/60 p-1 rounded-lg border border-pink-500/30">
-                            <span className="w-1 bg-pink-400 rounded-full animate-bounce h-3"></span>
-                            <span className="w-1 bg-pink-400 rounded-full animate-bounce [animation-delay:0.15s] h-4"></span>
-                            <span className="w-1 bg-pink-400 rounded-full animate-bounce [animation-delay:0.3s] h-2"></span>
-                            <span className="w-1 bg-pink-400 rounded-full animate-bounce [animation-delay:0.45s] h-4"></span>
-                            <span className="text-[10px] font-bold text-pink-300 ml-1">Playing Track...</span>
-                        </div>
-                    )}
-                    <div className="grid grid-cols-3 gap-1.5 w-full pt-0.5">
-                        <button
-                            onClick={toggleAudio}
-                            className={`py-1.5 px-1 rounded-xl ${isPlaying ? 'bg-amber-600 hover:bg-amber-700' : 'bg-pink-500 hover:bg-pink-600'} text-white font-bold text-[11px] flex items-center justify-center space-x-1 shadow-md active:scale-95 transition-transform truncate cursor-pointer`}
-                            title={isPlaying ? 'Pause' : 'Play'}
-                        >
-                            {isPlaying ? <Square size={11} fill="white" className="shrink-0" /> : <Play size={11} fill="white" className="shrink-0" />}
-                            <span className="truncate">{isPlaying ? 'Pause' : 'Play'}</span>
-                        </button>
-
-                        <button
-                            onClick={(e) => {
-                                toggleAudio(e);
-                                if (socket && partnerId) {
-                                    socket.emit("music_play_sync", { to: partnerId, title, artist, coverUrl, audioUrl, videoUrl });
-                                    toast.success("🎧 Synced music playback with match!");
-                                }
-                                if (onStartSync) {
-                                    onStartSync({ title, artist, coverUrl, audioUrl, videoUrl, isPlaying: true });
-                                }
-                            }}
-                            className="py-1.5 px-1 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold text-[10px] flex items-center justify-center space-x-1 shadow-md active:scale-95 transition-transform truncate cursor-pointer"
-                            title="Listen Together in Real-Time"
-                        >
-                            <Music size={11} className="shrink-0" />
-                            <span className="truncate">Sync</span>
-                        </button>
-
-                        <button
-                            onClick={handleWatchVideo}
-                            className="py-1.5 px-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-pink-300 font-bold text-[10px] flex items-center justify-center space-x-1 border border-pink-500/30 active:scale-95 transition-transform truncate cursor-pointer"
-                            title="Watch Video"
-                        >
-                            <Video size={11} className="shrink-0" />
-                            <span className="truncate">Video</span>
-                        </button>
-                    </div>
-                </div>
-            )}
-            {playbackError && (
-                <div className="flex flex-col items-center space-y-1.5 mt-1 pt-1.5 border-t border-rose-500/20">
-                    <p className="text-[10px] text-rose-400 text-center font-medium">Audio preview unavailable for this track.</p>
-                    <a
-                        href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${artist} ${title} official audio`)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 rounded-lg text-[10px] font-semibold border border-rose-500/30 transition-colors shadow-sm"
-                    >
-                        <span>Listen / Watch on YouTube</span>
-                        <Tv size={11} />
-                    </a>
-                </div>
-            )}
-
-            {/* Rewarded Video Modal for In-Chat Shared Card */}
-            <RewardedAdModal
-                isOpen={showRewardModal}
-                onClose={() => setShowRewardModal(false)}
-                onUnlocked={handleAdUnlocked}
-                partnerName={partnerName}
-                songTitle={title}
-            />
-        </div>
-    );
-};
-
-const VoiceNoteWaveformPlayer = ({ audioUrl, isMe }: { audioUrl: string; isMe: boolean }) => {
-    const [isPlaying, setIsPlaying] = useState(false);
-    const [currentTime, setCurrentTime] = useState(0);
-    const [duration, setDuration] = useState(0);
-    const [playbackRate, setPlaybackRate] = useState<number>(1);
-    const audioRef = useRef<HTMLAudioElement | null>(null);
-
-    useEffect(() => {
-        return () => {
-            if (audioRef.current) {
-                audioRef.current.pause();
-                audioRef.current.src = '';
-                audioRef.current = null;
-            }
-        };
-    }, []);
-
-    const togglePlay = (e: React.MouseEvent) => {
-        e.stopPropagation();
-        if (!audioRef.current) {
-            const audio = new Audio(audioUrl);
-            audio.playbackRate = playbackRate;
-            audioRef.current = audio;
-
-            audio.ontimeupdate = () => setCurrentTime(audio.currentTime);
-            audio.onloadedmetadata = () => setDuration(audio.duration);
-            audio.onended = () => {
-                setIsPlaying(false);
-                setCurrentTime(0);
-            };
-        }
-
-        if (isPlaying) {
-            audioRef.current.pause();
-            setIsPlaying(false);
-        } else {
-            audioRef.current.playbackRate = playbackRate;
-            audioRef.current.play().then(() => setIsPlaying(true)).catch(console.error);
-        }
-    };
-
-    const toggleSpeed = (e: React.MouseEvent) => {
-        e.stopPropagation();
-        const speeds = [1, 1.5, 2];
-        const nextIdx = (speeds.indexOf(playbackRate) + 1) % speeds.length;
-        const nextSpeed = speeds[nextIdx];
-        setPlaybackRate(nextSpeed);
-        if (audioRef.current) {
-            audioRef.current.playbackRate = nextSpeed;
-        }
-    };
-
-    const formatTime = (secs: number) => {
-        if (!secs || isNaN(secs)) return '0:00';
-        const m = Math.floor(secs / 60);
-        const s = Math.floor(secs % 60);
-        return `${m}:${s < 10 ? '0' : ''}${s}`;
-    };
-
-    const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
-
-    return (
-        <div 
-            onClick={(e) => e.stopPropagation()} 
-            className={`flex items-center gap-2 sm:gap-3 p-2.5 sm:p-3 rounded-2xl min-w-[170px] w-full max-w-[260px] sm:min-w-[240px] select-none my-1 ${isMe ? 'bg-indigo-700/60 border border-white/20' : 'bg-slate-800/80 border border-white/10'}`}
-        >
-            <button
-                type="button"
-                onClick={togglePlay}
-                className="w-10 h-10 rounded-full bg-white text-indigo-600 dark:text-indigo-900 flex items-center justify-center shadow-lg hover:scale-105 active:scale-95 transition-all shrink-0 cursor-pointer"
-            >
-                {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" className="ml-0.5" />}
-            </button>
-
-            <div className="flex-1 flex flex-col justify-center gap-1">
-                {/* Waveform Equalizer Bars */}
-                <div className="flex items-center gap-1 h-6 px-1">
-                    {[40, 75, 30, 90, 60, 100, 45, 80, 55, 95, 35, 70, 50, 85].map((height, idx) => {
-                        const barProgress = (idx / 14) * 100;
-                        const isPassed = barProgress <= progressPercent;
-                        return (
-                            <div
-                                key={idx}
-                                className={`w-1 rounded-full transition-all duration-150 ${isPassed ? (isMe ? 'bg-white' : 'bg-indigo-400') : (isMe ? 'bg-white/30' : 'bg-gray-600')}`}
-                                style={{
-                                    height: isPlaying ? `${Math.max(20, Math.sin(idx + currentTime * 5) * 40 + height * 0.6)}%` : `${height}%`
-                                }}
-                            />
-                        );
-                    })}
-                </div>
-
-                <div className="flex items-center justify-between text-[10px] opacity-80 font-mono">
-                    <span>{formatTime(currentTime)}</span>
-                    <span>{duration ? formatTime(duration) : 'Voice Note'}</span>
-                </div>
-            </div>
-
-            {/* Speed Toggle Pill (1x / 1.5x / 2x) */}
-            <button
-                type="button"
-                onClick={toggleSpeed}
-                className={`px-2 py-1 rounded-full text-[10px] font-black uppercase border transition-all cursor-pointer ${isMe ? 'bg-white/20 hover:bg-white/30 text-white border-white/30' : 'bg-gray-700 hover:bg-gray-600 text-indigo-300 border-indigo-500/30'}`}
-                title="Change playback speed"
-            >
-                {playbackRate}x
-            </button>
-        </div>
-    );
-};
-
-const rotateSize = (width: number, height: number, rotation: number) => {
-    const rotRad = (rotation * Math.PI) / 180;
-    return {
-        width: Math.abs(Math.sin(rotRad) * height) + Math.abs(Math.cos(rotRad) * width),
-        height: Math.abs(Math.sin(rotRad) * width) + Math.abs(Math.cos(rotRad) * height),
-    };
-};
-
-const getCroppedImg = (
-    imageSrc: string,
-    pixelCrop: any,
-    rotation: number = 0,
-    filter: string = 'none'
-): Promise<Blob> => {
-    return new Promise((resolve, reject) => {
-        const image = new Image();
-        image.crossOrigin = 'anonymous';
-        image.src = imageSrc;
-        image.onload = () => {
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d');
-            if (!ctx) {
-                reject(new Error('No 2d context'));
-                return;
-            }
-
-            const rotRad = (rotation * Math.PI) / 180;
-            const { width: bWidth, height: bHeight } = rotateSize(
-                image.width,
-                image.height,
-                rotation
-            );
-
-            canvas.width = bWidth;
-            canvas.height = bHeight;
-
-            ctx.translate(bWidth / 2, bHeight / 2);
-            ctx.rotate(rotRad);
-            ctx.translate(-image.width / 2, -image.height / 2);
-
-            ctx.drawImage(image, 0, 0);
-
-            const croppedCanvas = document.createElement('canvas');
-            const croppedCtx = croppedCanvas.getContext('2d');
-            if (!croppedCtx) {
-                reject(new Error('No 2d context for crop'));
-                return;
-            }
-
-            croppedCanvas.width = pixelCrop.width;
-            croppedCanvas.height = pixelCrop.height;
-
-            if (filter !== 'none') {
-                croppedCtx.filter = filter;
-            }
-
-            croppedCtx.drawImage(
-                canvas,
-                pixelCrop.x,
-                pixelCrop.y,
-                pixelCrop.width,
-                pixelCrop.height,
-                0,
-                0,
-                pixelCrop.width,
-                pixelCrop.height
-            );
-
-            croppedCanvas.toBlob((blob) => {
-                if (!blob) {
-                    reject(new Error('Canvas is empty'));
-                    return;
-                }
-                resolve(blob);
-            }, 'image/jpeg', 0.9);
-        };
-        image.onerror = (err) => reject(err);
-    });
-};
-
-const resolveMediaUrl = (url: string): string => {
-    if (!url) return '';
-    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
-        return url;
-    }
-    const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    const envUrl = process.env.NEXT_PUBLIC_API_URL;
-    const base = (envUrl && !envUrl.includes('onrender.com')) ? envUrl : (isLocal ? 'http://localhost:4000' : 'https://lifepartner-backend-295663053086.asia-south1.run.app');
-    return `${base}${url.startsWith('/') ? '' : '/'}${url}`;
-};
-
-const getYoutubeId = (text: string): string | null => {
-    if (!text) return null;
-    const standardMatch = text.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/ ]{11})/i);
-    if (standardMatch) return standardMatch[1];
-    
-    const shortsMatch = text.match(/youtube\.com\/shorts\/([^"&?\/ ]{11})/i);
-    if (shortsMatch) return shortsMatch[1];
-
-    return null;
-};
-
-const YoutubeEmbedCard = ({ videoId, onFullscreen }: { videoId: string, onFullscreen: (id: string) => void }) => {
-    const [isPlaying, setIsPlaying] = useState(false);
-
-    return (
-        <div className="relative w-[min(260px,calc(100vw-88px))] aspect-video sm:w-[320px] sm:h-[180px] rounded-xl overflow-hidden bg-black/10 border border-black/10 dark:border-white/10 shadow-sm mt-1 shrink-0 group">
-            {isPlaying ? (
-                <iframe
-                    src={`https://www.youtube.com/embed/${videoId}?autoplay=1`}
-                    className="w-full h-full rounded-xl"
-                    frameBorder="0"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    referrerPolicy="strict-origin-when-cross-origin"
-                    allowFullScreen
-                ></iframe>
-            ) : (
-                <div className="relative w-full h-full cursor-pointer" onClick={() => setIsPlaying(true)}>
-                    <img 
-                        src={`https://img.youtube.com/vi/${videoId}/mqdefault.jpg`} 
-                        className="w-full h-full object-cover transition-transform group-hover:scale-105 duration-300"
-                        alt="YouTube Video Thumbnail"
-                    />
-                    
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/35 transition-colors">
-                        <div className="w-14 h-10 bg-red-600/90 group-hover:bg-red-600 hover:scale-110 text-white rounded-xl flex items-center justify-center transition-all shadow-lg">
-                            <span className="text-xl leading-none">▶</span>
-                        </div>
-                    </div>
-
-                    <button 
-                        type="button"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onFullscreen(videoId);
-                        }}
-                        className="absolute bottom-2 right-2 p-1.5 bg-black/60 hover:bg-black/80 text-white rounded-lg backdrop-blur-md opacity-0 group-hover:opacity-100 transition-all border border-white/20 shadow-md flex items-center justify-center cursor-pointer"
-                        title="Play in fullscreen modal"
-                    >
-                        <Maximize2 size={14} />
-                    </button>
-                </div>
-            )}
-        </div>
-    );
-};
 
 export default function ChatWindow({ connectionId, partner, initialMessage, onClose, onVideoCall, onAudioCall, className, isCallMode = false, onMessagesRead, onMessageSent }: ChatWindowProps) {
     const { socket, onlineUsers } = useSocket() as any;
@@ -998,11 +364,11 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                 maxHeight: `${viewportHeight}px`,
                 bottom: 'auto',
                 zIndex: 2000,
-                borderRadius: isKeyboardOpen ? 0 : undefined,
+                borderRadius: 0,
             };
         }
         return {};
-    }, [isMobile, isKeyboardOpen, viewportHeight, viewportTop, isCallMode]);
+    }, [isMobile, viewportHeight, viewportTop, isCallMode]);
 
     // Prevent background page bouncing/scrolling behind mobile chat modal
     useEffect(() => {
@@ -1021,16 +387,20 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
         };
     }, [isMobile, isCallMode]);
 
-    // Auto-grow message textarea smoothly up to ~5 lines and collapse back on send
+    // Auto-grow message textarea smoothly up to ~5 lines (accounting for borders) and collapse back on send
     useEffect(() => {
         const el = inputRef.current;
         if (!el) return;
         el.style.height = 'auto';
-        const maxHeight = isMobile ? 120 : 144;
-        const nextHeight = Math.min(el.scrollHeight, maxHeight);
+        const computed = window.getComputedStyle(el);
+        const borderY = (parseFloat(computed.borderTopWidth) || 0) + (parseFloat(computed.borderBottomWidth) || 0);
+        const minHeight = isCallMode ? 36 : 40;
+        const maxHeight = isMobile ? 116 : 136;
+        const desiredHeight = Math.max(el.scrollHeight + borderY, minHeight);
+        const nextHeight = Math.min(desiredHeight, maxHeight);
         el.style.height = `${nextHeight}px`;
-        el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
-    }, [inputText, isMobile]);
+        el.style.overflowY = desiredHeight > maxHeight ? 'auto' : 'hidden';
+    }, [inputText, isMobile, isCallMode]);
 
     // Keep chat scrolled to the bottom when mobile keyboard opens if user wasn't scrolled up reading history
     useEffect(() => {
@@ -1061,7 +431,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
     const [activeFilter, setActiveFilter] = useState('none');
     const [isEditingImage, setIsEditingImage] = useState(false);
 
-    // Garbage collect staged object URL to prevent memory leaks
+    // Garbage collect staged object URL & recording timer to prevent leaks on unmount
     useEffect(() => {
         return () => {
             if (stagedPreviewUrl) {
@@ -1069,6 +439,15 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
             }
         };
     }, [stagedPreviewUrl]);
+
+    useEffect(() => {
+        return () => {
+            if (recordingTimerRef.current) {
+                clearInterval(recordingTimerRef.current);
+                recordingTimerRef.current = undefined;
+            }
+        };
+    }, []);
 
     const onCropComplete = useCallback((croppedArea: any, croppedAreaPixels: any) => {
         setCroppedAreaPixels(croppedAreaPixels);
@@ -1549,7 +928,31 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
         if (typeof window === 'undefined' || !partner.id) return;
         const timer = setTimeout(() => {
             try {
-                localStorage.setItem(`chat_history_${partner.id}`, JSON.stringify(messages.slice(-150)));
+                // Keep at most 8 cached chat threads to avoid exhausting mobile WebView localStorage quota
+                const cacheKey = `chat_history_${partner.id}`;
+                const serialized = JSON.stringify(messages.slice(-100));
+                try {
+                    localStorage.setItem(cacheKey, serialized);
+                } catch {
+                    // Evict oldest chat caches on quota exhaustion and retry once
+                    const keysToRemove: string[] = [];
+                    for (let i = 0; i < localStorage.length; i++) {
+                        const k = localStorage.key(i);
+                        if (k && k.startsWith('chat_history_') && k !== cacheKey) keysToRemove.push(k);
+                    }
+                    keysToRemove.forEach((k) => { try { localStorage.removeItem(k); } catch {} });
+                    localStorage.setItem(cacheKey, serialized);
+                }
+                const historyKeys: string[] = [];
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (k && k.startsWith('chat_history_') && k !== cacheKey) historyKeys.push(k);
+                }
+                if (historyKeys.length > 7) {
+                    historyKeys.slice(0, historyKeys.length - 7).forEach((k) => {
+                        try { localStorage.removeItem(k); } catch {}
+                    });
+                }
             } catch (e) {
                 console.error("Failed to write chat history to cache", e);
             }
@@ -3604,7 +3007,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
 
             {/* Reply Preview Bar */}
             {replyTo && (
-                <div className="shrink-0 flex items-center justify-between gap-2 w-full px-4 py-2 bg-indigo-50 dark:bg-indigo-900/30 border-t border-indigo-100 dark:border-indigo-800 animate-in fade-in duration-150">
+                <div className={`shrink-0 flex items-center justify-between gap-2 w-full px-3 ${isKeyboardOpen ? 'py-1.5' : 'py-2'} bg-indigo-50 dark:bg-indigo-900/30 border-t border-indigo-100 dark:border-indigo-800 animate-in fade-in duration-150`}>
                     <div className="flex-1 min-w-0 border-l-4 border-indigo-500 pl-2">
                         <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400 truncate">{replyTo.senderName}</p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
@@ -3619,7 +3022,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
 
             {/* Staged Attachment Preview Bar */}
             {stagedPreviewUrl && stagedFile && (
-                <div className="shrink-0 flex items-center justify-between gap-3 w-full px-4 py-3 bg-indigo-50/80 dark:bg-indigo-900/20 border-t border-indigo-100 dark:border-indigo-800 animate-in slide-in-from-bottom duration-200">
+                <div className={`shrink-0 flex items-center justify-between gap-2.5 w-full px-3 ${isKeyboardOpen ? 'py-2' : 'py-2.5'} bg-indigo-50/80 dark:bg-indigo-900/20 border-t border-indigo-100 dark:border-indigo-800 animate-in slide-in-from-bottom duration-200`}>
                     <div className="flex items-center gap-3 flex-1 min-w-0">
                         {/* Rounded Visual Thumbnail */}
                         <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-black/10 border border-black/10 shrink-0 shadow-inner flex items-center justify-center">
@@ -3708,13 +3111,23 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                     if (isUploadingMedia || isSendingMediaRef.current) return;
                     handleSend(e);
                 }}
-                className={`shrink-0 z-20 p-2 sm:p-4 border-t border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 flex gap-1.5 sm:gap-2 items-end relative transition-all duration-150 ${
-                    isKeyboardOpen ? 'pb-2 sm:pb-3' : 'pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-[max(1rem,env(safe-area-inset-bottom))]'
+                className={`shrink-0 z-20 border-t transition-colors duration-150 flex items-end relative ${
+                    isIncognito
+                        ? 'border-purple-500/30 bg-slate-950/95'
+                        : 'border-gray-200/80 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md'
+                } ${
+                    isCallMode
+                        ? 'px-2 py-2 gap-1.5'
+                        : `px-2 pt-2 sm:px-3 sm:pt-2.5 gap-1.5 sm:gap-2 ${
+                            isKeyboardOpen
+                                ? 'pb-2'
+                                : 'pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] sm:pb-[max(0.625rem,env(safe-area-inset-bottom,0px))]'
+                        }`
                 }`}
             >
                 {showStickers && (
                     <StickerPicker
-                        maxHeight={isMobile && viewportHeight > 0 ? Math.max(150, Math.min(340, viewportHeight - 150)) : undefined}
+                        maxHeight={isMobile && viewportHeight > 0 ? Math.max(140, Math.min(340, viewportHeight - 136)) : undefined}
                         onClose={() => setShowStickers(false)}
                         onSelect={(url) => {
                             setShowStickers(false);
@@ -3729,33 +3142,36 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         <button
                             type="button"
                             onClick={stopRecording}
-                            className="h-10 sm:h-11 px-2.5 sm:px-3 bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400 rounded-full sm:rounded-2xl transition-all flex items-center gap-1 animate-pulse shrink-0"
+                            className={`${isCallMode ? 'h-9 px-2.5' : 'h-10 max-[359px]:h-9 px-3'} bg-red-500/15 dark:bg-red-900/40 text-red-600 dark:text-red-400 border border-red-500/30 rounded-full transition-all flex items-center gap-1.5 animate-pulse shrink-0 cursor-pointer`}
                             title="Stop Recording"
                         >
-                            <Square className="w-4 h-4" fill="currentColor" />
-                            <span className="text-[10px] sm:text-xs font-bold">{recordingTime}s</span>
+                            <Square className="w-3.5 h-3.5" fill="currentColor" />
+                            <span className="text-[11px] font-bold tabular-nums">{recordingTime}s</span>
                         </button>
                     ) : (
                         <button
                             type="button"
                             onClick={() => setShowAttachmentMenu(!showAttachmentMenu)}
                             disabled={isUploadingMedia}
-                            className={`h-10 w-10 sm:h-11 sm:w-11 flex items-center justify-center rounded-full sm:rounded-2xl transition-all duration-200 shrink-0 ${
+                            className={`${isCallMode ? 'h-9 w-9' : 'h-10 w-10 max-[359px]:h-9 max-[359px]:w-9'} flex items-center justify-center rounded-full transition-all duration-200 shrink-0 cursor-pointer active:scale-95 ${
                                 showAttachmentMenu 
-                                    ? 'bg-purple-600 text-white shadow-lg rotate-45 scale-105' 
-                                    : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+                                    ? 'bg-purple-600 text-white shadow-md rotate-45' 
+                                    : isIncognito
+                                        ? 'bg-slate-800/90 text-purple-200 hover:bg-slate-800 border border-purple-500/30'
+                                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
                             }`}
                             title="Attach Media & AI Icebreakers 📎"
+                            aria-label="Attachments and options"
                         >
-                            <Paperclip className="w-5 h-5" />
+                            <Paperclip className={`${isCallMode ? 'w-4 h-4' : 'w-[18px] h-[18px]'}`} />
                         </button>
                     )}
 
                     {/* Floating Glassmorphism Attachment Options Popup */}
                     {showAttachmentMenu && (
                         <div
-                            style={isMobile && viewportHeight > 0 ? { maxHeight: `${Math.max(180, viewportHeight - 140)}px` } : undefined}
-                            className="absolute bottom-full mb-2 left-0 w-64 max-h-[min(420px,calc(100dvh-160px))] overflow-y-auto bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl rounded-3xl p-2 shadow-2xl border border-gray-200/80 dark:border-gray-700/80 z-[3000] animate-in slide-in-from-bottom-3 duration-200 space-y-1"
+                            style={isMobile && viewportHeight > 0 ? { maxHeight: `${Math.max(120, viewportHeight - 120)}px` } : undefined}
+                            className="absolute bottom-full mb-2 left-0 w-[min(256px,calc(100vw-16px))] max-h-[min(420px,calc(100dvh-160px))] overflow-y-auto bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl rounded-3xl p-2 shadow-2xl border border-gray-200/80 dark:border-gray-700/80 z-[3000] animate-in slide-in-from-bottom-3 duration-200 space-y-1"
                         >
                             <button
                                 type="button"
@@ -3871,19 +3287,21 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                     )}
                 </div>
 
-                <button
-                    type="button"
-                    onClick={() => {
-                        setShowAttachmentMenu(false);
-                        setShowInstantCamera(true);
-                    }}
-                    disabled={isUploadingMedia || isRecording}
-                    className="h-10 w-10 sm:h-11 sm:w-11 flex items-center justify-center rounded-full sm:rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-500 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200/70 dark:border-amber-800/60 transition-all flex-shrink-0 cursor-pointer disabled:opacity-50"
-                    title="Send Instant Snap (View Once) ⚡"
-                    aria-label="Send Instant Snap"
-                >
-                    <Zap className="w-[18px] h-[18px] sm:w-5 sm:h-5 fill-amber-500" />
-                </button>
+                {!isCallMode && !isRecording && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setShowAttachmentMenu(false);
+                            setShowInstantCamera(true);
+                        }}
+                        disabled={isUploadingMedia}
+                        className="h-10 w-10 max-[359px]:h-9 max-[359px]:w-9 flex items-center justify-center rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-500 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-200/70 dark:border-amber-800/60 transition-all flex-shrink-0 cursor-pointer active:scale-95 disabled:opacity-50"
+                        title="Send Instant Snap (View Once) ⚡"
+                        aria-label="Send Instant Snap"
+                    >
+                        <Zap className="w-[18px] h-[18px] fill-amber-500" />
+                    </button>
+                )}
 
                 <textarea
                     ref={inputRef}
@@ -3925,11 +3343,15 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                             }, delay);
                         });
                     }}
-                    placeholder={isIncognito ? "⏳ Type a message (disappears in 24 hours)..." : (replyTo ? `Reply to ${replyTo.senderName}...` : "Type...")}
-                    className={`flex-1 resize-none leading-5 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3 text-base sm:text-sm min-w-0 max-h-[120px] sm:max-h-[144px] focus:outline-none transition-colors ${
+                    placeholder={isIncognito ? "Disappearing msg (24h)..." : (replyTo ? `Reply to ${replyTo.senderName}...` : "Message...")}
+                    className={`flex-1 resize-none leading-[20px] rounded-[22px] text-base md:text-sm min-w-0 focus:outline-none transition-colors ${
+                        isCallMode
+                            ? 'min-h-[36px] max-h-[96px] px-3 py-[7px] text-sm'
+                            : 'min-h-[40px] max-[359px]:min-h-[36px] max-h-[116px] sm:max-h-[136px] px-3.5 max-[359px]:px-3 py-[9px] max-[359px]:py-[7px]'
+                    } ${
                         isIncognito
-                            ? 'bg-slate-900 border border-purple-500/50 text-purple-100 placeholder:text-purple-400/60 focus:ring-2 focus:ring-purple-500/30 font-medium'
-                            : 'bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder-gray-500 focus:ring-2 focus:ring-indigo-500/20'
+                            ? 'bg-slate-900 border border-purple-500/50 text-purple-100 placeholder:text-purple-400/70 focus:border-purple-400 focus:ring-2 focus:ring-purple-500/30 font-medium'
+                            : 'bg-gray-100/90 dark:bg-gray-800/95 border border-gray-200/90 dark:border-gray-700/90 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:bg-white dark:focus:bg-gray-800 focus:border-indigo-400 dark:focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20'
                     }`}
                 />
 
@@ -3937,13 +3359,14 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                     type="submit"
                     onMouseDown={(e) => e.preventDefault()}
                     disabled={isUploadingMedia || (!inputText.trim() && !stagedFile)}
-                    className="h-10 w-10 sm:h-11 sm:w-11 flex items-center justify-center bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-full sm:rounded-2xl hover:shadow-lg hover:shadow-indigo-500/30 disabled:opacity-50 disabled:hover:shadow-none disabled:cursor-not-allowed transition-all flex-shrink-0 cursor-pointer"
+                    className={`${isCallMode ? 'h-9 w-9' : 'h-10 w-10 max-[359px]:h-9 max-[359px]:w-9'} flex items-center justify-center bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-full shadow-sm hover:shadow-md hover:shadow-indigo-500/30 active:scale-95 disabled:opacity-45 disabled:hover:shadow-none disabled:cursor-not-allowed transition-all flex-shrink-0 cursor-pointer`}
                     title={isUploadingMedia ? "Uploading attachment..." : "Send Message"}
+                    aria-label="Send Message"
                 >
                     {isUploadingMedia ? (
-                        <div className="w-4 h-4 sm:w-5 sm:h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : (
-                        <Send className="w-[18px] h-[18px] sm:w-5 sm:h-5 -ml-0.5 sm:ml-0" />
+                        <Send className={`${isCallMode ? 'w-4 h-4' : 'w-[18px] h-[18px]'} -ml-0.5`} />
                     )}
                 </button>
             </form>

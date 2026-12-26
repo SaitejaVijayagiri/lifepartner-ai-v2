@@ -30,8 +30,19 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-# .env*
+# env files
+.env*
+!.env.example
+
+# local build logs, backups & JVM crash dumps
+build*.log
+build*.txt
+nextbuild_out.txt
+web_errors.txt
+*.bak
+android/replay_pid*.log
+android/build_err.txt
+android/gradlew_*.txt
 
 
 # vercel

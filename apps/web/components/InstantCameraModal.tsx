@@ -313,8 +313,19 @@ export default function InstantCameraModal({
     const [mounted, setMounted] = useState(false);
     useEffect(() => { setMounted(true); }, []);
 
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
+
     const content = (
         <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={recipientName ? `Instant snap camera for ${recipientName}` : 'Instant snap camera'}
             style={isViewportMobile && isKeyboardOpen && viewportHeight > 0 ? { height: viewportHeight, top: viewportTop, bottom: 'auto' } : undefined}
             className="fixed inset-0 z-[99990] w-full h-[100dvh] flex flex-col justify-between bg-black overflow-hidden select-none animate-in fade-in duration-200"
         >
@@ -334,8 +345,10 @@ export default function InstantCameraModal({
                     </div>
 
                     <button
+                        type="button"
+                        aria-label="Close camera"
                         onClick={onClose}
-                        className="p-2 rounded-full bg-slate-800/80 hover:bg-slate-700 text-white transition-colors"
+                        className="h-9 w-9 flex items-center justify-center rounded-full bg-slate-800/80 hover:bg-slate-700 text-white transition-colors"
                     >
                         <X className="w-5 h-5" />
                     </button>

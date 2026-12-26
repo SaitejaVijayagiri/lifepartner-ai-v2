@@ -154,7 +154,8 @@ router.post('/moderate-photo', async (req, res) => {
             if (process.env.RESEND_API_KEY) {
                 const { Resend } = require('resend');
                 const resend = new Resend(process.env.RESEND_API_KEY);
-                const firstName = user.full_name ? user.full_name.split(' ')[0] : 'there';
+                const rawFirstName = user.full_name ? user.full_name.split(' ')[0] : 'there';
+                const firstName = rawFirstName.replace(/[&<>"']/g, (ch: string) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch));
                 
                 await resend.emails.send({
                     from: process.env.EMAIL_FROM || 'LifePartner AI <hello@lifepartnerai.in>',
@@ -184,8 +185,8 @@ router.get('/users', async (req, res) => {
     try {
         const { search, page = 1, limit = 20 } = req.query;
         // Secure against DoS by capping limit to 100
-        const safeLimit = Math.min(Number(limit), 100);
-        const skip = (Number(page) - 1) * safeLimit;
+        const safeLimit = Number.isFinite(Number(limit)) ? Math.min(Math.max(1, Math.floor(Number(limit))), 100) : 20;
+        const skip = (Math.max(1, Number.isFinite(Number(page)) ? Math.floor(Number(page)) : 1) - 1) * safeLimit;
 
         const where: any = {};
 
@@ -241,10 +242,7 @@ router.get('/users/:id', async (req, res) => {
 
         const user = await prisma.users.findUnique({
             where: { id },
-            include: {
-                profiles: true,
-                reports_reports_reported_idTousers: true
-            }
+            select: { id: true, full_name: true, email: true, phone: true, gender: true, age: true, city: true, district: true, state: true, location_name: true, avatar_url: true, is_verified: true, is_premium: true, premium_expiry: true, is_banned: true, is_deactivated: true, deactivated_until: true, is_admin: true, coins: true, is_boosted: true, boost_expires_at: true, referral_code: true, referred_by: true, created_at: true, profiles: true, reports_reports_reported_idTousers: true }
         });
 
         if (!user) return res.status(404).json({ error: 'User not found' });
@@ -335,8 +333,8 @@ router.get('/transactions', async (req, res) => {
     try {
         const { page = 1, limit = 50, type } = req.query;
         // Secure against DoS by capping limit to 100
-        const safeLimit = Math.min(Number(limit), 100);
-        const skip = (Number(page) - 1) * safeLimit;
+        const safeLimit = Number.isFinite(Number(limit)) ? Math.min(Math.max(1, Math.floor(Number(limit))), 100) : 20;
+        const skip = (Math.max(1, Number.isFinite(Number(page)) ? Math.floor(Number(page)) : 1) - 1) * safeLimit;
 
         const where: any = {};
         if (type) where.type = type;
@@ -389,6 +387,7 @@ router.post('/send-campaign', async (req: any, res) => {
             if (type === 'onboarding' || type === 'all') {
                 const users = await prisma.users.findMany({
                     where: { is_banned: false },
+                    take: 2500,
                     select: { id: true, email: true, full_name: true, profiles: { select: { user_id: true, raw_prompt: true, photos: true, metadata: true } } }
                 });
                 const notOnboarded = users.filter((u: any) => {
@@ -415,6 +414,7 @@ router.post('/send-campaign', async (req: any, res) => {
 
                 const users = await prisma.users.findMany({
                     where: { is_banned: false, profiles: { isNot: null } },
+                    take: 2500,
                     select: { id: true, email: true, full_name: true, created_at: true, profiles: { select: { metadata: true } } }
                 });
 
@@ -445,6 +445,7 @@ router.post('/send-campaign', async (req: any, res) => {
                         type: 'VIEW', 
                         created_at: { gte: OneDayAgo } 
                     },
+                    take: 5000,
                     include: {
                         users_interactions_from_user_idTousers: { select: { city: true, location_name: true } }
                     }

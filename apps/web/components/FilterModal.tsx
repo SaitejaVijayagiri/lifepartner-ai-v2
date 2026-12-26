@@ -201,6 +201,15 @@ export default function FilterModal({ isOpen, onClose, onApply, initialFilters }
         });
     };
 
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isOpen, onClose]);
+
     const handleReset = () => {
         setFilters(DEFAULT_FILTERS);
     };
@@ -227,6 +236,9 @@ export default function FilterModal({ isOpen, onClose, onApply, initialFilters }
 
             {/* Bottom Sheet on Mobile, Centered Card on Desktop */}
             <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Smart Filters"
                 className={`relative z-10 w-full sm:max-w-lg bg-white dark:bg-slate-900 border-t sm:border border-gray-200/80 dark:border-slate-800 rounded-t-[28px] sm:rounded-3xl shadow-2xl flex flex-col max-h-[90dvh] sm:max-h-[86vh] overflow-hidden transition-all duration-300 ${
                     isOpen ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-8 sm:scale-95 opacity-0'
                 }`}

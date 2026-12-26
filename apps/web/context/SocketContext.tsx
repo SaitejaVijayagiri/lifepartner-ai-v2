@@ -1,6 +1,7 @@
 'use client';
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { getSocketUrl } from '@/lib/config';
 
 const SocketContext = createContext<{
     socket: Socket | null;
@@ -74,9 +75,7 @@ export const SocketProvider = ({ children, userId }: { children: React.ReactNode
 
     useEffect(() => {
         // Connect to Backend URL with intelligent local vs production fallback
-        const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-        const envUrl = process.env.NEXT_PUBLIC_SOCKET_URL || process.env.NEXT_PUBLIC_API_URL;
-        const socketUrl = (envUrl && !envUrl.includes('onrender.com')) ? envUrl : (isLocal ? 'http://localhost:4000' : 'https://lifepartner-backend-295663053086.asia-south1.run.app');
+        const socketUrl = getSocketUrl();
 
         // Dynamically read latest token on every connect / reconnect so renewed tokens stay synced
         const newSocket = io(socketUrl, {

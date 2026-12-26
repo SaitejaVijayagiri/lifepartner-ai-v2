@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { api, getApiUrl } from '@/lib/api';
+import { api, getApiUrl, hasExplicitLogoutFlag } from '@/lib/api';
 
 import { Eye, EyeOff, Sparkles, ArrowLeft, Crown, ShieldCheck, Lock } from 'lucide-react';
 import { Notifications, startGoogleOAuthFlow, cacheSessionBackup } from '@/lib/notifications';
@@ -41,9 +41,10 @@ function RegisterForm() {
 
     // Auto-fill Referral Code and Check Auth
     useEffect(() => {
-        // Auth check
+        // Auth check (require valid token and respect explicit logout)
         const userId = localStorage.getItem('userId');
-        if (userId) {
+        const token = localStorage.getItem('token');
+        if (userId && token && token !== 'null' && !hasExplicitLogoutFlag()) {
             const isOnboarded = localStorage.getItem('onboarding_completed') === 'true';
             router.replace(isOnboarded ? '/dashboard' : '/onboarding');
             return;

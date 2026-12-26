@@ -398,7 +398,7 @@ export default function FloatingLoveGuru() {
             )}
 
             {/* Input Form */}
-            <form onSubmit={(e) => { e.preventDefault(); handleSend(); }} className={`px-3 pt-2.5 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex gap-2 flex-shrink-0 z-20 ${isKeyboardOpen ? 'pb-2.5' : 'pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] lg:pb-3'}`}>
+            <form onSubmit={(e) => { e.preventDefault(); handleSend(); }} className={`px-2.5 pt-2 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-t border-gray-200/80 dark:border-gray-800 flex items-center gap-2 flex-shrink-0 z-20 ${isKeyboardOpen ? 'pb-2' : 'pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] lg:pb-3'}`}>
                 <input
                     type="text"
                     value={input}
@@ -426,14 +426,15 @@ export default function FloatingLoveGuru() {
                         });
                     }}
                     placeholder="Ask about matches, profiles, dating..."
-                    className="flex-1 bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white rounded-full px-4 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-rose-400 dark:focus:ring-rose-800 transition-all placeholder:text-gray-400"
+                    className="flex-1 min-w-0 min-h-[40px] bg-gray-100/90 dark:bg-gray-800 border border-gray-200/80 dark:border-gray-700 text-gray-900 dark:text-white rounded-full px-4 py-2 text-base md:text-sm focus:outline-none focus:bg-white dark:focus:bg-gray-800 focus:border-rose-400 focus:ring-2 focus:ring-rose-400/25 dark:focus:ring-rose-800 transition-all placeholder:text-gray-400"
                     disabled={loading}
                 />
                 <button
                     type="submit"
                     onMouseDown={(e) => e.preventDefault()}
                     disabled={!input.trim() || loading}
-                    className="bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 active:scale-95 disabled:opacity-50 disabled:active:scale-100 text-white rounded-full w-10 h-10 flex items-center justify-center transition-all shadow-md focus:outline-none cursor-pointer"
+                    aria-label="Send message"
+                    className="shrink-0 bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 active:scale-95 disabled:opacity-45 disabled:active:scale-100 text-white rounded-full w-10 h-10 flex items-center justify-center transition-all shadow-md focus:outline-none cursor-pointer"
                 >
                     <svg className="w-4 h-4 ml-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />

@@ -193,8 +193,8 @@ export default function MapInner({
                         ? getDistance(myLat, myLng, fuzzyLat, fuzzyLng)
                         : null;
 
-                    // Decide if high match based on score
-                    const isHighMatch = (profile.score && profile.score > 80) || (!profile.score && Math.random() > 0.7);
+                    // Decide if high match deterministically based on score or ID hash (avoids render flicker)
+                    const isHighMatch = (profile.score && profile.score > 80) || (!profile.score && (idSum % 10) >= 7);
 
                     // Generate Mock Guna Score and Icebreakers for Demo
                     const gunaScore = 18 + (profile.id.charCodeAt(0) % 18);
@@ -204,9 +204,23 @@ export default function MapInner({
 
                     const isOnline = Boolean(profile.isOnline || (Array.isArray(onlineUsers) && (onlineUsers.includes(profile.id) || (profile.userId && onlineUsers.includes(profile.userId)))));
 
-                    const photoHtml = profile.photoUrl
-                        ? ((profile.isBlurred || profile.photo_privacy === 'blurred_until_accept') ? `<span style="color:white;font-size:15px;" title="Privacy Shield Active">🔒</span>` : `<img src="${profile.photoUrl}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" onerror="this.onerror=null;this.style.display='none';this.parentNode.innerHTML='<span style=\\'color:white;font-weight:bold;font-size:14px;\\'>${(profile.name || '?')[0]}</span>';" />`)
-                        : `<span style="color:white;font-weight:bold;font-size:14px;">${(profile.name || '?')[0]}</span>`;
+                    const escapeHtml = (val: unknown) =>
+                        String(val ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch));
+                    const safePhotoUrl = (() => {
+                        if (!profile.photoUrl || typeof profile.photoUrl !== 'string') return null;
+                        try {
+                            const parsed = new URL(profile.photoUrl, typeof window !== 'undefined' ? window.location.origin : 'https://www.lifepartnerai.in');
+                            return (parsed.protocol === 'https:' || parsed.protocol === 'http:') ? parsed.toString() : null;
+                        } catch {
+                            return null;
+                        }
+                    })();
+                    const safeInitial = escapeHtml((profile.name || '?')[0]);
+                    const photoHtml = safePhotoUrl
+                        ? ((profile.isBlurred || profile.photo_privacy === 'blurred_until_accept')
+                            ? `<span style="color:white;font-size:15px;" title="Privacy Shield Active">🔒</span>`
+                            : `<img src="${escapeHtml(safePhotoUrl)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" referrerpolicy="no-referrer" alt="${escapeHtml(profile.name || 'Member')}" />`)
+                        : `<span style="color:white;font-weight:bold;font-size:14px;">${safeInitial}</span>`;
 
                     const onlineIndicatorHtml = isOnline
                         ? `<div style="position:absolute;bottom:0;right:0;width:12px;height:12px;background:#22c55e;border-radius:50%;border:2px solid white;z-index:30;"></div>`
@@ -221,9 +235,9 @@ export default function MapInner({
                                 ${photoHtml}
                             </div>
                             ${onlineIndicatorHtml}
-                            ${distanceKm && parseFloat(distanceKm) < 5 ? `<div style="position:absolute;bottom:-10px;background:rgba(17,24,39,0.9);color:white;font-size:9px;font-weight:bold;padding:2px 6px;border-radius:999px;white-space:nowrap;z-index:20;border:1px solid rgba(255,255,255,0.2);">📍 ${distanceKm} km</div>` : ''}
+                            ${distanceKm && parseFloat(distanceKm) < 5 ? `<div style="position:absolute;bottom:-10px;background:rgba(17,24,39,0.9);color:white;font-size:9px;font-weight:bold;padding:2px 6px;border-radius:999px;white-space:nowrap;z-index:20;border:1px solid rgba(255,255,255,0.2);">📍 ${escapeHtml(distanceKm)} km</div>` : ''}
                             ${astrologyMode ? `<div style="position:absolute;bottom:-8px;right:-10px;background:linear-gradient(to right,#ea580c,#f59e0b);color:white;font-size:9px;font-weight:bold;padding:2px 5px;border-radius:999px;white-space:nowrap;z-index:20;">🕉️ ${gunaScore}/36</div>` : ''}
-                            ${showIcebreaker && !astrologyMode ? `<div style="position:absolute;top:-24px;left:50%;transform:translateX(-50%);background:rgba(17,24,39,0.9);color:white;font-size:9px;padding:3px 6px;border-radius:999px;white-space:nowrap;border:1px solid rgba(99,102,241,0.5);">${icebreakerText}</div>` : ''}
+                            ${showIcebreaker && !astrologyMode ? `<div style="position:absolute;top:-24px;left:50%;transform:translateX(-50%);background:rgba(17,24,39,0.9);color:white;font-size:9px;padding:3px 6px;border-radius:999px;white-space:nowrap;border:1px solid rgba(99,102,241,0.5);">${escapeHtml(icebreakerText)}</div>` : ''}
                         </div>
                     `;
 

@@ -117,6 +117,7 @@ export default function NotificationDropdown() {
 
     const fetchNotifications = async () => {
         if (typeof document !== 'undefined' && document.hidden) return;
+        if (typeof document !== 'undefined' && document.hidden) return;
         if (typeof window !== 'undefined' && !localStorage.getItem('token')) return;
         try {
             const data = await api.notifications.getAll();

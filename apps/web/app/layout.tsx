@@ -166,7 +166,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="scroll-smooth">
+    <html lang="en" className="scroll-smooth" suppressHydrationWarning>
       <head>
         <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -192,8 +192,11 @@ export default function RootLayout({
                 document.documentElement.classList.add('native-app-mode');
                 var token = localStorage.getItem('token');
                 var userId = localStorage.getItem('userId');
-                if (token && userId && (location.pathname === '/' || location.pathname === '/register')) {
-                  location.replace('/dashboard');
+                var explicitLogout = false;
+                try { explicitLogout = sessionStorage.getItem('lp_explicit_logout') === '1'; } catch(e) {}
+                if (token && userId && !explicitLogout && (location.pathname === '/' || location.pathname === '/register')) {
+                  var onboarded = localStorage.getItem('onboarding_completed') === 'true';
+                  location.replace(onboarded ? '/dashboard' : '/onboarding');
                 }
               }
             } catch(e) {}

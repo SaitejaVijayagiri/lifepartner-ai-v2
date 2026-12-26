@@ -181,7 +181,8 @@ router.post('/request', authenticateToken, async (req: any, res) => {
 
             if (isR2Configured()) {
                 try {
-                    const r2Url = await uploadBase64ToR2(cleanDoc, `verifications/${userId}/doc_${Date.now()}.jpg`, true);
+                    // Store verification selfies as private objects (never public)
+                    const r2Url = await uploadBase64ToR2(cleanDoc, `verifications/${userId}/doc_${Date.now()}.jpg`, false);
                     if (r2Url) storedDocUrl = r2Url;
                 } catch (uploadErr: any) {
                     console.warn('[verification] R2 upload warning:', uploadErr?.message || uploadErr);
@@ -285,6 +286,7 @@ router.get('/admin/pending', authenticateToken, adminAuth, async (req, res) => {
         const result = await prisma.verification_requests.findMany({
             where: { status: 'PENDING' },
             orderBy: { created_at: 'desc' },
+            take: 100,
             include: {
                 users: {
                     select: {

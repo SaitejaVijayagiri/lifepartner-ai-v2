@@ -6,8 +6,8 @@ import { trackFeatureActivity } from '../services/featureAnalytics';
 
 const router = express.Router();
 
-// ── Provider Config (Cashfree + Razorpay) ──────────────────────────────────
-type PaymentProvider = 'cashfree' | 'razorpay';
+// ── Provider Config (Cashfree + Razorpay + PayPal) ─────────────────────────
+type PaymentProvider = 'cashfree' | 'razorpay' | 'paypal';
 
 function getCashfreeConfig() {
     const appId = process.env.CASHFREE_APP_ID || '';
@@ -47,8 +47,31 @@ function getRazorpayConfig() {
     };
 }
 
+function getPayPalConfig() {
+    const clientId = process.env.PAYPAL_CLIENT_ID || '';
+    const clientSecret = process.env.PAYPAL_CLIENT_SECRET || '';
+    const webhookId = process.env.PAYPAL_WEBHOOK_ID || '';
+    const env = (process.env.PAYPAL_ENV || 'SANDBOX').toUpperCase();
+    const baseUrl = env === 'LIVE' || env === 'PROD'
+        ? 'https://api-m.paypal.com'
+        : 'https://api-m.sandbox.paypal.com';
+    return {
+        clientId,
+        clientSecret,
+        webhookId,
+        env,
+        baseUrl,
+    };
+}
+
+function isPayPalConfigured(): boolean {
+    const pp = getPayPalConfig();
+    return Boolean(pp.clientId && pp.clientSecret);
+}
+
 function getActiveProvider(): PaymentProvider {
     const explicit = String(process.env.PAYMENT_PROVIDER || '').trim().toLowerCase();
+    if (explicit === 'paypal') return 'paypal';
     if (explicit === 'razorpay') return 'razorpay';
     if (explicit === 'cashfree') return 'cashfree';
 
@@ -56,6 +79,9 @@ function getActiveProvider(): PaymentProvider {
     const cf = getCashfreeConfig();
     if (rzp.keyId && rzp.keySecret && cf.env !== 'PROD') {
         return 'razorpay';
+    }
+    if (isPayPalConfigured() && cf.env !== 'PROD') {
+        return 'paypal';
     }
     return 'cashfree';
 }
@@ -78,7 +104,7 @@ function resolveSafeReturnOrigin(originHeader?: string): string {
             parsed.protocol === 'https:' &&
             (parsed.hostname === 'lifepartnerai.in' ||
                 parsed.hostname.endsWith('.lifepartnerai.in') ||
-                parsed.hostname.endsWith('.vercel.app'))
+                parsed.hostname === 'lifepartner-ai.vercel.app')
         ) {
             return parsed.origin;
         }
@@ -88,17 +114,20 @@ function resolveSafeReturnOrigin(originHeader?: string): string {
     return fallbackOrigin;
 }
 
-// Authoritative server-side INR pricing catalog (never trust arbitrary client amounts)
+// Authoritative server-side catalog (never trust arbitrary client amounts)
 const PREMIUM_PRICE_INR = 499;
+const PREMIUM_PRICE_USD = '6.00';
 const BOOST_PRICE_INR = 50;
-const COIN_BUNDLES_BY_PRICE: Record<number, number> = {
-    99: 100,
-    399: 500,
-    699: 1000,
+const BOOST_PRICE_USD = '0.60';
+const COIN_BUNDLES_BY_PRICE: Record<number, { coins: number; usd: string }> = {
+    99: { coins: 100, usd: '1.20' },
+    399: { coins: 500, usd: '4.80' },
+    699: { coins: 1000, usd: '8.50' },
 };
 
 function resolveCatalogItem(rawAmount: unknown, rawType: unknown): {
     amount: number;
+    amountUsd: string;
     type: 'COINS' | 'SUBSCRIPTION' | 'BOOST';
     coins: number;
 } | null {
@@ -109,14 +138,14 @@ function resolveCatalogItem(rawAmount: unknown, rawType: unknown): {
         if (rawAmount !== undefined && (!Number.isFinite(numericAmount) || Math.abs(numericAmount - PREMIUM_PRICE_INR) >= 1)) {
             return null;
         }
-        return { amount: PREMIUM_PRICE_INR, type: 'SUBSCRIPTION', coins: 0 };
+        return { amount: PREMIUM_PRICE_INR, amountUsd: PREMIUM_PRICE_USD, type: 'SUBSCRIPTION', coins: 0 };
     }
 
     if (normalizedType === 'BOOST') {
         if (rawAmount !== undefined && (!Number.isFinite(numericAmount) || Math.abs(numericAmount - BOOST_PRICE_INR) >= 1)) {
             return null;
         }
-        return { amount: BOOST_PRICE_INR, type: 'BOOST', coins: 0 };
+        return { amount: BOOST_PRICE_INR, amountUsd: BOOST_PRICE_USD, type: 'BOOST', coins: 0 };
     }
 
     if (normalizedType === 'COINS') {
@@ -125,7 +154,12 @@ function resolveCatalogItem(rawAmount: unknown, rawType: unknown): {
             ([price]) => Math.abs(numericAmount - Number(price)) < 1
         );
         if (!matchedEntry) return null;
-        return { amount: Number(matchedEntry[0]), type: 'COINS', coins: matchedEntry[1] };
+        return {
+            amount: Number(matchedEntry[0]),
+            amountUsd: matchedEntry[1].usd,
+            type: 'COINS',
+            coins: matchedEntry[1].coins,
+        };
     }
 
     return null;
@@ -137,6 +171,29 @@ function timingSafeHexOrBase64Equal(a: string, b: string): boolean {
     return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
 }
 
+// ── PayPal OAuth Helper ────────────────────────────────────────────────────
+async function getPayPalAccessToken(): Promise<string> {
+    const pp = getPayPalConfig();
+    if (!pp.clientId || !pp.clientSecret) {
+        throw new Error('PayPal credentials are not configured');
+    }
+    const auth = Buffer.from(`${pp.clientId}:${pp.clientSecret}`).toString('base64');
+    const resp = await fetch(`${pp.baseUrl}/v1/oauth2/token`, {
+        signal: AbortSignal.timeout(10000),
+        method: 'POST',
+        headers: {
+            Authorization: `Basic ${auth}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'grant_type=client_credentials',
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data?.access_token) {
+        throw new Error(data?.error_description || data?.error || 'Failed to obtain PayPal access token');
+    }
+    return data.access_token;
+}
+
 // ── Shared Idempotent Fulfillment ──────────────────────────────────────────
 async function creditSuccessfulOrder(params: {
     provider: PaymentProvider;
@@ -145,10 +202,16 @@ async function creditSuccessfulOrder(params: {
     userId: string;
     amountInr: number;
     currency: string;
+    typeOverride?: 'COINS' | 'SUBSCRIPTION' | 'BOOST';
+    coinsOverride?: number;
 }) {
-    const { provider, orderId, paymentId, userId, amountInr, currency } = params;
+    const { provider, orderId, paymentId, userId, amountInr, currency, typeOverride, coinsOverride } = params;
 
     return await prisma.$transaction(async (tx) => {
+        // Serialize concurrent verify + webhook fulfillment for the same orderId
+        if (typeof (tx as any).$executeRaw === 'function') {
+            await (tx as any).$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${String(orderId)}))`.catch(() => {});
+        }
         const existing = await tx.transactions.findFirst({
             where: {
                 metadata: {
@@ -162,22 +225,29 @@ async function creditSuccessfulOrder(params: {
             return { success: true, message: 'Already processed', type: 'EXISTING' };
         }
 
-        let type: 'COINS' | 'SUBSCRIPTION' | 'BOOST' = 'COINS';
-        let coins = 0;
+        let type: 'COINS' | 'SUBSCRIPTION' | 'BOOST' = typeOverride || 'COINS';
+        let coins = coinsOverride || 0;
         let description = '';
 
-        if (Math.abs(amountInr - PREMIUM_PRICE_INR) < 1) {
-            type = 'SUBSCRIPTION';
+        if (!typeOverride) {
+            if (Math.abs(amountInr - PREMIUM_PRICE_INR) < 1) {
+                type = 'SUBSCRIPTION';
+            } else if (Math.abs(amountInr - BOOST_PRICE_INR) < 1) {
+                type = 'BOOST';
+            } else {
+                type = 'COINS';
+            }
+        }
+
+        if (type === 'SUBSCRIPTION') {
             description = 'VIP Premium Membership (1 Year)';
-        } else if (Math.abs(amountInr - BOOST_PRICE_INR) < 1) {
-            type = 'BOOST';
+        } else if (type === 'BOOST') {
             description = 'Profile Boost (30 Minutes)';
         } else {
-            type = 'COINS';
-            if (Math.abs(amountInr - 99) < 1) coins = 100;
-            else if (Math.abs(amountInr - 399) < 1) coins = 500;
-            else if (Math.abs(amountInr - 699) < 1) coins = 1000;
-            else coins = Math.floor(amountInr);
+            if (!coinsOverride) {
+                const match = COIN_BUNDLES_BY_PRICE[Math.round(amountInr)];
+                coins = match ? match.coins : Math.floor(amountInr);
+            }
             description = `Purchased ${coins} Coins`;
         }
 
@@ -226,7 +296,7 @@ async function creditSuccessfulOrder(params: {
         try {
             const { getIO } = require('../socket');
             const io = getIO();
-            io.emit('admin:newTransaction', {
+            io.to('admins').emit('admin:newTransaction', {
                 ...txRecord,
                 full_name: txRecord.users?.full_name,
                 email: txRecord.users?.email,
@@ -244,16 +314,19 @@ router.get('/config', (_req, res) => {
     const provider = getActiveProvider();
     res.json({
         provider,
-        configured: provider === 'razorpay'
-            ? Boolean(getRazorpayConfig().keyId && getRazorpayConfig().keySecret)
-            : Boolean(getCashfreeConfig().appId && getCashfreeConfig().secretKey),
+        configured: provider === 'paypal'
+            ? isPayPalConfigured()
+            : provider === 'razorpay'
+                ? Boolean(getRazorpayConfig().keyId && getRazorpayConfig().keySecret)
+                : Boolean(getCashfreeConfig().appId && getCashfreeConfig().secretKey),
+        paypalEnabled: isPayPalConfigured(),
     });
 });
 
 // ── Create Order (Authenticated) ───────────────────────────────────────────
 router.post('/create-order', authenticateToken, async (req: any, res) => {
     try {
-        const { amount, phone, name, type } = req.body;
+        const { amount, phone, name, type, provider: requestedProvider } = req.body;
         const userId = req.user.userId;
 
         const catalogItem = resolveCatalogItem(amount, type);
@@ -273,11 +346,94 @@ router.post('/create-order', authenticateToken, async (req: any, res) => {
             });
         }
 
-        const provider = getActiveProvider();
+        const reqProv = String(requestedProvider || '').trim().toLowerCase();
+        const provider: PaymentProvider =
+            reqProv === 'paypal' || reqProv === 'razorpay' || reqProv === 'cashfree'
+                ? reqProv
+                : getActiveProvider();
+
         const safeName = name || userRecord?.full_name || 'User';
         const safeEmail = userRecord?.email || 'noreply@lifepartnerai.in';
         const safePhone = phone || '';
+        const safeOrigin = resolveSafeReturnOrigin(typeof req.headers.origin === 'string' ? req.headers.origin : undefined);
 
+        // ── PayPal Orders v2 (International USD) ───────────────────────────
+        if (provider === 'paypal') {
+            const pp = getPayPalConfig();
+            if (!pp.clientId || !pp.clientSecret) {
+                return res.status(503).json({ error: 'PayPal is not configured on the server.' });
+            }
+
+            const accessToken = await getPayPalAccessToken();
+            const customPayload = JSON.stringify({
+                userId: String(userId),
+                type: catalogItem.type,
+                coins: catalogItem.coins,
+                amountInr: catalogItem.amount,
+            });
+            const description = catalogItem.type === 'SUBSCRIPTION'
+                ? 'LifePartner AI VIP Premium Membership (1 Year)'
+                : catalogItem.type === 'BOOST'
+                    ? 'LifePartner AI Profile Boost (30 Minutes)'
+                    : `LifePartner AI ${catalogItem.coins} Coins`;
+
+            const response = await fetch(`${pp.baseUrl}/v2/checkout/orders`, {
+        signal: AbortSignal.timeout(10000),
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json',
+                    Prefer: 'return=representation',
+                },
+                body: JSON.stringify({
+                    intent: 'CAPTURE',
+                    purchase_units: [
+                        {
+                            description,
+                            custom_id: customPayload,
+                            amount: {
+                                currency_code: 'USD',
+                                value: catalogItem.amountUsd,
+                            },
+                        },
+                    ],
+                    application_context: {
+                        brand_name: 'LifePartner AI',
+                        user_action: 'PAY_NOW',
+                        shipping_preference: 'NO_SHIPPING',
+                        return_url: `${safeOrigin}/dashboard?provider=paypal`,
+                        cancel_url: `${safeOrigin}/dashboard?payment_cancelled=1`,
+                    },
+                }),
+            });
+
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data?.message || data?.details?.[0]?.description || 'PayPal API Failed');
+            }
+
+            const approveLink = Array.isArray(data?.links)
+                ? data.links.find((l: any) => l.rel === 'approve')?.href
+                : undefined;
+            if (!approveLink) {
+                throw new Error('PayPal did not return an approval URL');
+            }
+
+            trackFeatureActivity('monetization', { userId, req, action: `checkout_paypal_${catalogItem.type.toLowerCase()}`, throttleMs: 10_000 }).catch(() => {});
+
+            return res.json({
+                provider: 'paypal',
+                order_id: data.id,
+                approval_url: approveLink,
+                currency: 'USD',
+                amount_usd: catalogItem.amountUsd,
+                amount_inr: catalogItem.amount,
+                type: catalogItem.type,
+                coins: catalogItem.coins,
+            });
+        }
+
+        // ── Razorpay (India UPI + Cards + International Cards) ─────────────
         if (provider === 'razorpay') {
             const rzp = getRazorpayConfig();
             if (!rzp.keyId || !rzp.keySecret) {
@@ -286,6 +442,7 @@ router.post('/create-order', authenticateToken, async (req: any, res) => {
 
             const receipt = `rcpt_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
             const response = await fetch(`${rzp.baseUrl}/orders`, {
+        signal: AbortSignal.timeout(10000),
                 method: 'POST',
                 headers: rzp.headers,
                 body: JSON.stringify({
@@ -323,10 +480,9 @@ router.post('/create-order', authenticateToken, async (req: any, res) => {
             });
         }
 
-        // Cashfree path (default)
+        // ── Cashfree path (default) ────────────────────────────────────────
         const cf = getCashfreeConfig();
         const orderId = `order_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-        const safeOrigin = resolveSafeReturnOrigin(typeof req.headers.origin === 'string' ? req.headers.origin : undefined);
         const safeType = encodeURIComponent(catalogItem.type);
         const safeCoins = encodeURIComponent(String(catalogItem.coins));
 
@@ -346,6 +502,7 @@ router.post('/create-order', authenticateToken, async (req: any, res) => {
         };
 
         const response = await fetch(`${cf.baseUrl}/orders`, {
+        signal: AbortSignal.timeout(10000),
             method: 'POST',
             headers: cf.headers,
             body: JSON.stringify(requestData),
@@ -383,6 +540,10 @@ const verifyCashfreeOrderInternal = async (orderId: string, expectedUserId?: str
             headers: cf.headers,
         }),
     ]);
+
+    if (paymentsResp.ok === false || orderResp.ok === false) {
+        throw new Error('Failed to verify order with Cashfree');
+    }
 
     const [payments, orderData] = await Promise.all([
         paymentsResp.json(),
@@ -450,7 +611,6 @@ const verifyRazorpayOrderInternal = async (params: {
         }
     }
 
-    // Authoritative server-to-server check against Razorpay API
     const [orderResp, paymentResp] = await Promise.all([
         fetch(`${rzp.baseUrl}/orders/${encodeURIComponent(orderId)}`, {
             method: 'GET',
@@ -486,8 +646,11 @@ const verifyRazorpayOrderInternal = async (params: {
         return { success: false, message: 'Order does not belong to authenticated user' };
     }
 
-    if (paymentData.status !== 'captured' && paymentData.status !== 'authorized') {
+    if (paymentData.status !== 'captured') {
         return { success: false, message: 'Payment not captured yet' };
+    }
+    if (paymentData.currency && String(paymentData.currency).toUpperCase() !== 'INR') {
+        return { success: false, message: 'Unsupported payment currency' };
     }
 
     const amountInr = Number(paymentData.amount) / 100;
@@ -498,6 +661,86 @@ const verifyRazorpayOrderInternal = async (params: {
         userId: String(orderUserId),
         amountInr,
         currency: paymentData.currency || 'INR',
+    });
+};
+
+// ── PayPal Capture & Verification Helper ───────────────────────────────────
+const verifyPayPalOrderInternal = async (orderId: string, expectedUserId?: string) => {
+    const pp = getPayPalConfig();
+    const normalizedOrderId = String(orderId || '').trim();
+    if (!normalizedOrderId) {
+        return { success: false, message: 'Invalid PayPal order ID' };
+    }
+
+    const accessToken = await getPayPalAccessToken();
+    const authHeaders = {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+    };
+
+    // 1. Fetch order to verify ownership before capturing
+    const orderResp = await fetch(`${pp.baseUrl}/v2/checkout/orders/${encodeURIComponent(normalizedOrderId)}`, {
+        signal: AbortSignal.timeout(10000),
+        method: 'GET',
+        headers: authHeaders,
+    });
+    let orderData = await orderResp.json();
+    if (!orderResp.ok) {
+        throw new Error(orderData?.message || 'Failed to fetch PayPal order');
+    }
+
+    const purchaseUnit = orderData?.purchase_units?.[0];
+    let customMeta: any = null;
+    try {
+        customMeta = purchaseUnit?.custom_id ? JSON.parse(purchaseUnit.custom_id) : null;
+    } catch {
+        customMeta = null;
+    }
+
+    const orderUserId = customMeta?.userId;
+    if (!orderUserId || orderUserId === 'guest_user') {
+        throw new Error('Cannot link PayPal payment to user');
+    }
+    if (expectedUserId && String(orderUserId) !== String(expectedUserId)) {
+        return { success: false, message: 'Order does not belong to authenticated user' };
+    }
+
+    // 2. Capture if approved but not yet captured
+    if (orderData.status === 'APPROVED') {
+        const capResp = await fetch(`${pp.baseUrl}/v2/checkout/orders/${encodeURIComponent(normalizedOrderId)}/capture`, {
+        signal: AbortSignal.timeout(10000),
+            method: 'POST',
+            headers: authHeaders,
+        });
+        const capData = await capResp.json();
+        if (!capResp.ok) {
+            throw new Error(capData?.message || 'Failed to capture PayPal payment');
+        }
+        orderData = capData;
+    }
+
+    if (orderData.status !== 'COMPLETED') {
+        return { success: false, message: 'PayPal payment not completed yet' };
+    }
+
+    const capture = orderData?.purchase_units?.[0]?.payments?.captures?.[0];
+    const captureId = capture?.id || normalizedOrderId;
+    const paidCurrency = capture?.amount?.currency_code || purchaseUnit?.amount?.currency_code || 'USD';
+    const amountInr = Number(customMeta?.amountInr) || 0;
+    const typeOverride = (customMeta?.type === 'SUBSCRIPTION' || customMeta?.type === 'BOOST' || customMeta?.type === 'COINS')
+        ? customMeta.type
+        : undefined;
+    const coinsOverride = Number(customMeta?.coins) || 0;
+
+    return await creditSuccessfulOrder({
+        provider: 'paypal',
+        orderId: normalizedOrderId,
+        paymentId: String(captureId),
+        userId: String(orderUserId),
+        amountInr,
+        currency: paidCurrency,
+        typeOverride,
+        coinsOverride,
     });
 };
 
@@ -513,16 +756,19 @@ router.post('/verify', authenticateToken, async (req: any, res) => {
             razorpay_signature,
         } = req.body || {};
 
+        const isPayPal = provider === 'paypal';
         const isRazorpay = provider === 'razorpay' || Boolean(razorpay_order_id && razorpay_payment_id);
 
-        const result = isRazorpay
-            ? await verifyRazorpayOrderInternal({
-                orderId: razorpay_order_id || orderId,
-                paymentId: razorpay_payment_id,
-                signature: razorpay_signature,
-                expectedUserId: userId,
-            })
-            : await verifyCashfreeOrderInternal(orderId, userId);
+        const result = isPayPal
+            ? await verifyPayPalOrderInternal(orderId, userId)
+            : isRazorpay
+                ? await verifyRazorpayOrderInternal({
+                    orderId: razorpay_order_id || orderId,
+                    paymentId: razorpay_payment_id,
+                    signature: razorpay_signature,
+                    expectedUserId: userId,
+                })
+                : await verifyCashfreeOrderInternal(orderId, userId);
 
         if (result.success) {
             return res.json(result);
@@ -531,6 +777,61 @@ router.post('/verify', authenticateToken, async (req: any, res) => {
     } catch (error: any) {
         console.error('Verify Endpoint Error:', error.message);
         res.status(500).json({ error: 'Verification Failed' });
+    }
+});
+
+// ── PayPal Webhook Handler ─────────────────────────────────────────────────
+router.post('/webhook/paypal', async (req, res) => {
+    try {
+        const pp = getPayPalConfig();
+        if (pp.webhookId && isPayPalConfigured()) {
+            const accessToken = await getPayPalAccessToken();
+            const verifyResp = await fetch(`${pp.baseUrl}/v1/notifications/verify-webhook-signature`, {
+        signal: AbortSignal.timeout(10000),
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    transmission_id: req.headers['paypal-transmission-id'],
+                    transmission_time: req.headers['paypal-transmission-time'],
+                    cert_url: req.headers['paypal-cert-url'],
+                    auth_algo: req.headers['paypal-auth-algo'],
+                    transmission_sig: req.headers['paypal-transmission-sig'],
+                    webhook_id: pp.webhookId,
+                    webhook_event: req.body,
+                }),
+            });
+            const verifyData = await verifyResp.json();
+            if (!verifyResp.ok || verifyData?.verification_status !== 'SUCCESS') {
+                console.warn('[Webhook:PayPal] Invalid webhook signature.');
+                return res.status(401).json({ status: 'Unauthorized', error: 'Invalid webhook signature' });
+            }
+        } else if (process.env.NODE_ENV === 'production' && !process.env.JEST_WORKER_ID) {
+            console.error('[Webhook:PayPal] PAYPAL_WEBHOOK_ID not set in production.');
+            return res.status(503).json({ status: 'Unavailable', error: 'Webhook verification is not configured' });
+        }
+
+        const eventType = req.body?.event_type;
+        const resource = req.body?.resource;
+        const relatedOrderId =
+            eventType === 'CHECKOUT.ORDER.APPROVED'
+                ? resource?.id
+                : resource?.supplementary_data?.related_ids?.order_id;
+
+        if (
+            (eventType === 'PAYMENT.CAPTURE.COMPLETED' || eventType === 'CHECKOUT.ORDER.APPROVED') &&
+            relatedOrderId
+        ) {
+            await verifyPayPalOrderInternal(String(relatedOrderId));
+            console.log(`[Webhook:PayPal] Processed ${eventType} for ${relatedOrderId}`);
+        }
+
+        res.json({ status: 'OK' });
+    } catch (error) {
+        console.error('[Webhook:PayPal] Error:', error);
+        res.status(500).json({ status: 'Error' });
     }
 });
 
@@ -586,7 +887,7 @@ router.post('/webhook/razorpay', async (req, res) => {
 // ── Cashfree Webhook Handler ───────────────────────────────────────────────
 router.post('/webhook', async (req, res) => {
     try {
-        console.log('Webhook Received:', JSON.stringify(req.body));
+        console.log('[Webhook:Cashfree] Received event:', req.body?.type || 'unknown');
 
         const cf = getCashfreeConfig();
         const signature = req.headers['x-webhook-signature'] as string | undefined;

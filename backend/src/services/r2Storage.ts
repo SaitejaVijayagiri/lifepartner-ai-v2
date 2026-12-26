@@ -18,32 +18,29 @@ import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } fro
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import * as fs from 'fs';
 
-const R2_FALLBACK_ACCOUNT_ID = 'afadbb4d51f8b7624975559e5517a9f8';
-const R2_FALLBACK_ACCESS_KEY_ID = '951f753d3c09607fbd362c2b07ccd50a';
-const R2_FALLBACK_SECRET_ACCESS_KEY = '6c4d739867b8435a8aa09f7899571d090f37e197a6fe58321a3a58640417a81f';
-const R2_FALLBACK_BUCKET = 'lifepartner-media';
-const R2_FALLBACK_PUBLIC_DOMAIN = 'https://pub-3b58a918534743dbadb291e05279a459.r2.dev';
-
 let s3Client: S3Client | null = null;
 
 export const isR2Configured = (): boolean => {
     return !!(
-        (process.env.R2_ACCOUNT_ID || R2_FALLBACK_ACCOUNT_ID) &&
-        (process.env.R2_ACCESS_KEY_ID || R2_FALLBACK_ACCESS_KEY_ID) &&
-        (process.env.R2_SECRET_ACCESS_KEY || R2_FALLBACK_SECRET_ACCESS_KEY) &&
-        (process.env.R2_BUCKET_NAME || R2_FALLBACK_BUCKET)
+        process.env.R2_ACCOUNT_ID &&
+        process.env.R2_ACCESS_KEY_ID &&
+        process.env.R2_SECRET_ACCESS_KEY &&
+        process.env.R2_BUCKET_NAME
     );
 };
 
 const getS3Client = (): S3Client => {
+    if (!isR2Configured()) {
+        throw new Error('Cloudflare R2 is not configured. Missing required R2_* environment variables.');
+    }
     if (!s3Client) {
-        const accountId = process.env.R2_ACCOUNT_ID || R2_FALLBACK_ACCOUNT_ID;
+        const accountId = process.env.R2_ACCOUNT_ID!;
         s3Client = new S3Client({
             region: 'auto',
             endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
             credentials: {
-                accessKeyId: process.env.R2_ACCESS_KEY_ID || R2_FALLBACK_ACCESS_KEY_ID,
-                secretAccessKey: process.env.R2_SECRET_ACCESS_KEY || R2_FALLBACK_SECRET_ACCESS_KEY,
+                accessKeyId: process.env.R2_ACCESS_KEY_ID!,
+                secretAccessKey: process.env.R2_SECRET_ACCESS_KEY!,
             },
             forcePathStyle: true,
         });
@@ -52,7 +49,17 @@ const getS3Client = (): S3Client => {
 };
 
 const getBucketName = (): string => {
-    return process.env.R2_BUCKET_NAME || R2_FALLBACK_BUCKET;
+    const bucket = process.env.R2_BUCKET_NAME;
+    if (!bucket) {
+        throw new Error('R2_BUCKET_NAME environment variable is missing.');
+    }
+    return bucket;
+};
+
+const isValidR2Key = (key: string): boolean => {
+    if (!key || typeof key !== 'string') return false;
+    if (key.includes('..') || key.includes('\\') || /[\x00-\x1f]/.test(key)) return false;
+    return true;
 };
 
 /**
@@ -73,6 +80,10 @@ export const uploadBufferToR2 = async (
         console.warn('[Cloudflare R2] Not configured. Missing R2_* environment variables.');
         return null;
     }
+    if (!isValidR2Key(key)) {
+        console.warn('[Cloudflare R2] Rejected unsafe object key.');
+        return null;
+    }
 
     try {
         const client = getS3Client();
@@ -89,8 +100,8 @@ export const uploadBufferToR2 = async (
 
         console.log(`✅ [Cloudflare R2] Uploaded buffer to: ${key}`);
 
-        // If a public domain or r2.dev URL is configured and asset is public:
-        const publicDomain = process.env.R2_PUBLIC_DOMAIN || 'https://pub-3b58a918534743dbadb291e05279a459.r2.dev';
+        // If a public domain is configured and asset is explicitly public:
+        const publicDomain = process.env.R2_PUBLIC_DOMAIN;
         if (isPublic && publicDomain) {
             const cleanDomain = publicDomain.replace(/\/+$/, '');
             return {
@@ -162,7 +173,7 @@ export const getSignedDownloadUrl = async (
     key: string,
     expiresInSeconds: number = 300
 ): Promise<string | null> => {
-    if (!isR2Configured()) return null;
+    if (!isR2Configured() || !isValidR2Key(key)) return null;
 
     try {
         const client = getS3Client();
@@ -185,7 +196,7 @@ export const getSignedDownloadUrl = async (
  * Deletes an object from Cloudflare R2 by key.
  */
 export const deleteFromR2 = async (key: string): Promise<boolean> => {
-    if (!isR2Configured() || !key) return false;
+    if (!isR2Configured() || !isValidR2Key(key)) return false;
 
     try {
         const client = getS3Client();
@@ -209,7 +220,7 @@ export const deleteFromR2 = async (key: string): Promise<boolean> => {
  * Retrieves an object stream and metadata from Cloudflare R2 by key.
  */
 export const getObjectFromR2 = async (key: string): Promise<{ body: any; contentType: string } | null> => {
-    if (!isR2Configured() || !key) return null;
+    if (!isR2Configured() || !isValidR2Key(key)) return null;
 
     try {
         const client = getS3Client();

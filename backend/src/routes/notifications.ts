@@ -217,6 +217,7 @@ router.post('/broadcast', authenticateToken, adminAuth, async (req: any, res) =>
 
         const candidateUsers = await prisma.users.findMany({
             where: whereClause,
+            take: 2500,
             select: {
                 id: true,
                 full_name: true,
@@ -483,7 +484,10 @@ router.delete('/:id', authenticateToken, async (req: any, res) => {
 router.post('/:id/click', async (req: any, res) => {
     try {
         const { id } = req.params;
-        const { action } = req.body;
+        if (!id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id))) {
+            return res.status(400).json({ error: "Invalid notification ID" });
+        }
+        const safeAction = typeof req.body?.action === 'string' ? req.body.action.slice(0, 64) : 'click';
 
         const notification = await prisma.notifications.findUnique({
             where: { id }
@@ -503,12 +507,12 @@ router.post('/:id/click', async (req: any, res) => {
                     ...currentData,
                     clicked: true,
                     clickedAt: new Date().toISOString(),
-                    clickAction: action || 'click'
+                    clickAction: safeAction
                 }
             }
         });
 
-        console.log(`[Notification Tracker] Recorded click for notification ${id} (Action: ${action || 'default'})`);
+        console.log(`[Notification Tracker] Recorded click for notification ${id} (Action: ${safeAction})`);
         res.json({ success: true });
     } catch (e) {
         console.error("Track Click Error", e);

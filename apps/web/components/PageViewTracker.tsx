@@ -1,4 +1,5 @@
 'use client';
+import { getBackendApiUrl } from '@/lib/config';
 
 import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
@@ -55,9 +56,7 @@ export default function PageViewTracker() {
         const browserLang = navigator.language || 'en';
 
         const isWebOrigin = window.location.protocol === 'http:' || window.location.protocol === 'https:';
-        const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-        const envUrl = process.env.NEXT_PUBLIC_API_URL;
-        const API_URL = (envUrl && !envUrl.includes('onrender.com')) ? envUrl : (isLocal ? 'http://localhost:4000' : 'https://lifepartner-backend-295663053086.asia-south1.run.app');
+        const API_URL = getBackendApiUrl();
         const pageviewEndpoint = isWebOrigin ? '/api/analytics/pageview' : `${API_URL}/analytics/pageview`;
 
         // Single authoritative pageview endpoint handles daily_site_analytics + site_views_counter + landing_visit growth_event

@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/Toast';
-import { api, clearPersistentAuthStorage } from '@/lib/api';
+import { api, performClientLogout } from '@/lib/api';
 import { MapPin, LogOut, Sparkles, ShieldCheck, Check } from 'lucide-react';
 import { RELIGION_OPTIONS, ZODIAC_OPTIONS } from '@/lib/religionUtils';
 import { detectVisitorGeo } from '@/lib/geoDetect';
@@ -525,8 +525,8 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                         <button
                             type="button"
                             onClick={async () => {
-                                await clearPersistentAuthStorage();
-                                window.location.href = '/login';
+                                await performClientLogout();
+                                window.location.replace('/login?logged_out=1');
                             }}
                             className="hidden lg:flex items-center gap-2 text-white/75 hover:text-white transition-colors text-xs font-bold uppercase tracking-wider bg-white/10 px-3 py-1.5 rounded-full hover:bg-white/20"
                         >
@@ -540,8 +540,8 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                             type="button"
                             aria-label="Log out"
                             onClick={async () => {
-                                await clearPersistentAuthStorage();
-                                window.location.href = '/login';
+                                await performClientLogout();
+                                window.location.replace('/login?logged_out=1');
                             }}
                             className="lg:hidden text-white/80 hover:text-white p-2 rounded-full hover:bg-white/10"
                         >

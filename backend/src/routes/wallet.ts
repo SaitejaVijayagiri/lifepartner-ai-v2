@@ -33,29 +33,59 @@ router.get('/balance', authenticateToken, async (req: any, res) => {
     }
 });
 
+const GIFT_CATALOG: Record<string, number> = {
+    rose: 10,
+    coffee: 25,
+    chocolate: 50,
+    diamond: 100,
+    ring: 500,
+    castle: 1000,
+};
+
 // Send Gift
 router.post('/gift', authenticateToken, async (req: any, res) => {
-    const { toUserId, giftId, cost } = req.body;
+    const { toUserId, giftId } = req.body;
     const userId = req.user.userId;
 
-    const numericCost = Number(cost);
-    if (!toUserId || !Number.isFinite(numericCost) || !Number.isInteger(numericCost) || numericCost <= 0) {
-        return res.status(400).json({ error: "Invalid gift details or coin cost" });
+    const normalizedGiftId = typeof giftId === 'string' ? giftId.trim().toLowerCase() : '';
+    const authoritativeCost = GIFT_CATALOG[normalizedGiftId];
+
+    if (!toUserId || typeof toUserId !== 'string' || !authoritativeCost) {
+        return res.status(400).json({ error: "Invalid gift details" });
     }
     if (String(toUserId) === String(userId)) {
         return res.status(400).json({ error: "Cannot send a gift to yourself" });
     }
 
     try {
+        const [recipient, blockRecord] = await Promise.all([
+            prisma.users.findUnique({ where: { id: toUserId }, select: { id: true, is_banned: true, is_deactivated: true } }),
+            prisma.blocks.findFirst({
+                where: {
+                    OR: [
+                        { blocker_id: userId, blocked_id: toUserId },
+                        { blocker_id: toUserId, blocked_id: userId },
+                    ],
+                },
+                select: { blocker_id: true },
+            }),
+        ]);
+        if (!recipient || recipient.is_banned || recipient.is_deactivated) {
+            return res.status(404).json({ error: "Recipient not found" });
+        }
+        if (blockRecord) {
+            return res.status(403).json({ error: "Cannot send a gift to this user" });
+        }
+
         await prisma.$transaction(async (tx) => {
-            // Atomic Deduction: Only updates if balance is sufficient
+            // Atomic Deduction using authoritative server-side gift price
             const updateResult = await tx.users.updateMany({
                 where: {
                     id: userId,
-                    coins: { gte: numericCost }
+                    coins: { gte: authoritativeCost }
                 },
                 data: {
-                    coins: { decrement: numericCost }
+                    coins: { decrement: authoritativeCost }
                 }
             });
 
@@ -68,20 +98,18 @@ router.post('/gift', authenticateToken, async (req: any, res) => {
                 data: {
                     user_id: userId,
                     type: 'SPEND',
-                    amount: numericCost,
+                    amount: authoritativeCost,
                     currency: 'COINS',
-                    description: `Sent Gift: ${giftId || 'gift'}`,
-                    metadata: { toUserId, giftId },
+                    description: `Sent Gift: ${normalizedGiftId}`,
+                    metadata: { toUserId, giftId: normalizedGiftId },
                     status: 'SUCCESS'
                 }
             });
-
-            // Optional: Notify Receiver (Skipped as per original)
         });
 
         // Fetch new balance to return
         const updatedUser = await prisma.users.findUnique({ where: { id: userId }, select: { coins: true } });
-        trackFeatureActivity('gifts', { userId, req, action: 'send_gift', metadata: { giftId: giftId || 'gift', cost: numericCost }, throttleMs: 5_000 }).catch(() => {});
+        trackFeatureActivity('gifts', { userId, req, action: 'send_gift', metadata: { giftId: normalizedGiftId, cost: authoritativeCost }, throttleMs: 5_000 }).catch(() => {});
         res.json({ success: true, newBalance: updatedUser?.coins });
 
     } catch (e: any) {

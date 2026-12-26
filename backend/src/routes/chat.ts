@@ -10,9 +10,33 @@ import { trackFeatureActivity } from '../services/featureAnalytics';
 import multer from 'multer';
 import { isR2Configured, uploadBufferToR2 } from '../services/r2Storage';
 
-const memoryUpload = multer({ 
+const ALLOWED_CHAT_MEDIA_MIME_TO_EXT: Record<string, string> = {
+    'image/jpeg': '.jpg',
+    'image/jpg': '.jpg',
+    'image/png': '.png',
+    'image/webp': '.webp',
+    'image/gif': '.gif',
+    'video/mp4': '.mp4',
+    'video/webm': '.webm',
+    'video/quicktime': '.mov',
+    'audio/webm': '.webm',
+    'audio/mpeg': '.mp3',
+    'audio/mp4': '.m4a',
+    'audio/ogg': '.ogg',
+    'audio/wav': '.wav',
+    'application/pdf': '.pdf',
+};
+
+const memoryUpload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 50 * 1024 * 1024 } // 50MB limit
+    limits: { fileSize: 20 * 1024 * 1024 }, // 20MB limit
+    fileFilter: (_req, file, cb) => {
+        const mime = (file.mimetype || '').toLowerCase();
+        if (!ALLOWED_CHAT_MEDIA_MIME_TO_EXT[mime]) {
+            return cb(new Error('Unsupported file type. Allowed: images, video, audio, or PDF.'));
+        }
+        cb(null, true);
+    },
 });
 
 const router = express.Router();
@@ -237,10 +261,7 @@ router.get('/:connectionId/history', authenticateToken, async (req: any, res) =>
         res.json(history);
     } catch (e: any) {
         console.error("History Error", e);
-        try {
-            require('fs').appendFileSync('chat_error_log.txt', new Date().toISOString() + ' ' + e.stack + '\n\n');
-        } catch (err) {}
-        res.status(500).json({ error: "Failed to load chat history", details: e.message });
+        res.status(500).json({ error: "Failed to load chat history" });
     }
 });
 
@@ -290,7 +311,7 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
             }).then((report: any) => {
                 try {
                     const io = getIO();
-                    io.emit('admin:newReport', {
+                    io.to('admins').emit('admin:newReport', {
                         id: report?.id,
                         reason: report?.reason,
                         reporterId: 'SYSTEM_SAFETY_SHIELD',
@@ -985,7 +1006,17 @@ router.delete('/:connectionId/history', authenticateToken, async (req: any, res)
     }
 });
 
-router.post('/upload-media', authenticateToken, memoryUpload.single('file'), async (req: any, res) => {
+const handleChatUploadMiddleware = (req: any, res: any, next: any) => {
+    memoryUpload.single('file')(req, res, (err: any) => {
+        if (!err) return next();
+        if (err.code === 'LIMIT_FILE_SIZE') {
+            return res.status(413).json({ error: 'File too large. Maximum allowed size is 20MB.' });
+        }
+        return res.status(400).json({ error: err.message || 'Invalid file upload' });
+    });
+};
+
+router.post('/upload-media', authenticateToken, handleChatUploadMiddleware, async (req: any, res) => {
     const file = req.file;
     const userId = req.user?.userId || 'unknown';
 
@@ -993,36 +1024,33 @@ router.post('/upload-media', authenticateToken, memoryUpload.single('file'), asy
         return res.status(400).json({ error: "No file uploaded" });
     }
 
-    try {
-        let resourceType: 'image' | 'video' | 'raw' | 'auto' = 'auto';
-        if (file.mimetype.startsWith('image/')) {
-            resourceType = 'image';
-        } else if (file.mimetype.startsWith('video/') || file.mimetype.startsWith('audio/')) {
-            resourceType = 'video';
-        }
+    const mime = (file.mimetype || '').toLowerCase();
+    const safeExt = ALLOWED_CHAT_MEDIA_MIME_TO_EXT[mime];
+    if (!safeExt) {
+        return res.status(400).json({ error: "Unsupported file type" });
+    }
 
-        // 1. Primary Storage: Cloudflare R2 (zero egress fees, safe for private media)
+    try {
+        // 1. Primary Storage: Cloudflare R2 (private object with signed download URL)
         if (isR2Configured()) {
-            const ext = path.extname(file.originalname || '') || (resourceType === 'image' ? '.jpg' : '.mp4');
-            const key = `chat/${userId}/${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
-            const r2Upload = await uploadBufferToR2(file.buffer, key, file.mimetype, true);
+            const key = `chat/${userId}/${Date.now()}-${Math.round(Math.random() * 1e6)}${safeExt}`;
+            const r2Upload = await uploadBufferToR2(file.buffer, key, mime, false);
             if (r2Upload?.url) {
                 return res.json({
                     success: true,
                     url: r2Upload.url,
                     key: r2Upload.key,
-                    mimetype: file.mimetype
+                    mimetype: mime
                 });
             }
         }
 
-        // 2. Resilient Fallback: Local Disk Storage served via static route
+        // 2. Resilient Fallback: Local Disk Storage served via static route with validated extension
         const chatUploadsDir = path.join(process.cwd(), 'uploads', 'chat');
         if (!fs.existsSync(chatUploadsDir)) {
             fs.mkdirSync(chatUploadsDir, { recursive: true });
         }
-        const ext = path.extname(file.originalname || '') || (file.mimetype.startsWith('image/') ? '.jpg' : file.mimetype.startsWith('video/') ? '.mp4' : '.webm');
-        const safeName = `${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
+        const safeName = `${Date.now()}-${Math.round(Math.random() * 1e6)}${safeExt}`;
         const filePath = path.join(chatUploadsDir, safeName);
         fs.writeFileSync(filePath, file.buffer);
 
@@ -1030,11 +1058,11 @@ router.post('/upload-media', authenticateToken, memoryUpload.single('file'), asy
         return res.json({
             success: true,
             url: relativeUrl,
-            mimetype: file.mimetype
+            mimetype: mime
         });
     } catch (e: any) {
         console.error("Media Upload Error", e);
-        res.status(500).json({ error: "Failed to process media", details: e.message || String(e) });
+        res.status(500).json({ error: "Failed to process media" });
     }
 });
 

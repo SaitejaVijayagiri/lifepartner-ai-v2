@@ -86,6 +86,8 @@ function GoogleCallbackContent() {
             return;
         }
 
+        let redirectTimer: ReturnType<typeof setTimeout> | null = null;
+
         const exchangeCode = async () => {
             try {
                 const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
@@ -191,11 +193,14 @@ function GoogleCallbackContent() {
                 console.error("Google Auth Error", err);
                 setHasError(true);
                 setStatus(`Login Failed: ${err.response?.data?.error || err.message}`);
-                setTimeout(() => router.push('/login'), 3000);
+                redirectTimer = setTimeout(() => router.push('/login'), 3000);
             }
         };
 
         exchangeCode();
+        return () => {
+            if (redirectTimer) clearTimeout(redirectTimer);
+        };
     }, [searchParams, router]);
 
     return (

@@ -9,7 +9,10 @@ process.on('unhandledRejection', (reason, promise) => {
 });
 
 process.on('uncaughtException', (err) => {
-    console.error('⚠️ Uncaught Exception during startup or execution:', err);
+    console.error('🚨 Fatal Uncaught Exception:', err);
+    if (!process.env.JEST_WORKER_ID) {
+        process.exit(1);
+    }
 });
 
 // SECURITY: Strict TLS certificate verification is enforced in production.
@@ -69,15 +72,13 @@ export const app = express();
 app.disable('x-powered-by');
 app.use(compression());
 app.use(cookieParser());
-app.set('trust proxy', true);
+app.set('trust proxy', 1);
 
 const PORT = parseInt(process.env.PORT || '8080', 10);
 
 const extractClientIp = (req: any): string => (
-    req.headers['cf-connecting-ip'] ||
-    req.headers['x-real-ip'] ||
-    (typeof req.headers['x-forwarded-for'] === 'string' ? req.headers['x-forwarded-for'].split(',')[0].trim() : null) ||
     req.ip ||
+    req.socket?.remoteAddress ||
     '127.0.0.1'
 );
 
@@ -137,7 +138,7 @@ function isAllowedOrigin(origin?: string): boolean {
             if (parsed.hostname === 'lifepartnerai.in' || parsed.hostname.endsWith('.lifepartnerai.in')) {
                 return true;
             }
-            if (parsed.hostname.endsWith('.vercel.app')) {
+            if (parsed.hostname === 'lifepartner-ai.vercel.app') {
                 return true;
             }
         }
@@ -173,12 +174,12 @@ app.use(globalLimiter);
 // Parse request bodies FIRST — logger must come after so req.body is populated
 // Capture rawBody buffer for Cashfree webhook signature verification
 app.use(express.json({ 
-    limit: '50mb',
+    limit: '10mb',
     verify: (req: any, _res, buf) => {
         req.rawBody = buf;
     }
 }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
 // Global Request Logger — lightweight non-blocking logger
 app.use((req, res, next) => {
@@ -188,8 +189,14 @@ app.use((req, res, next) => {
     next();
 });
 
-// Serve uploads with 7-day browser caching for fast image loading
-app.use('/uploads', express.static('uploads', {
+// Serve uploads safely with nosniff and attachment headers for non-image/video files
+app.use('/uploads', (req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (/\.(html?|svg|js|mjs|xml|xhtml)$/i.test(req.path || '')) {
+        res.setHeader('Content-Disposition', 'attachment');
+    }
+    next();
+}, express.static('uploads', {
     maxAge: '7d',
     etag: true,
     immutable: true
@@ -209,20 +216,18 @@ app.get(['/healthz', '/livez'], (req, res) => {
 // Health Check endpoint — tests DB connectivity
 app.get('/health', async (req, res) => {
     let dbStatus = 'connected';
-    let dbError = null;
+    let healthy = true;
     try {
         await prisma.$queryRaw`SELECT 1`;
-    } catch (e: any) {
-        dbStatus = 'connecting';
-        dbError = e?.message || String(e);
+    } catch {
+        dbStatus = 'disconnected';
+        healthy = false;
     }
-    res.status(200).json({
-        status: 'ok',
+    res.status(healthy ? 200 : 503).json({
+        status: healthy ? 'ok' : 'degraded',
         db: dbStatus,
         redis: isRedisConfigured() ? (isRedisReady() ? 'connected' : 'connecting') : 'disabled',
-        error: dbError,
         googleOAuthConfigured: Boolean(process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()),
-        env: process.env.NODE_ENV,
         timestamp: new Date().toISOString()
     });
 });
@@ -260,8 +265,8 @@ app.use('/webhooks', webhookRoutes); // Webhook receiver for Resend
 // Debug Environment on Startup
 console.log("------------------------------------------------");
 console.log("🚀 Server Starting...");
-console.log(`📧 EMAIL_FROM: '${process.env.EMAIL_FROM}'`);
-console.log(`🔑 RESEND_KEY: '${process.env.RESEND_API_KEY ? process.env.RESEND_API_KEY.substring(0, 5) + '...' : 'MISSING'}'`);
+console.log(`📧 EMAIL_FROM: '${process.env.EMAIL_FROM || 'not set'}'`);
+console.log(`🔑 RESEND_KEY: ${process.env.RESEND_API_KEY ? 'CONFIGURED' : 'MISSING'}`);
 console.log("------------------------------------------------");
 
 import { prisma } from './prisma';
@@ -338,15 +343,6 @@ if (shouldListen) {
             });
     });
 }
-
-// Global Process Safety Guards
-process.on('unhandledRejection', (reason, promise) => {
-    console.error('⚠️ Unhandled Rejection at:', promise, 'reason:', reason);
-});
-
-process.on('uncaughtException', (err) => {
-    console.error('⚠️ Uncaught Exception:', err);
-});
 
 // Graceful Cloud Run / container shutdown (cleans distributed presence, sockets, Redis, and DB pool)
 if (!process.env.JEST_WORKER_ID) {

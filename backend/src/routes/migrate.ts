@@ -16,7 +16,13 @@ function getSupabase() {
     return _supabaseClient;
 }
 
-const SECRET = 'lifepartner_migrate_2026';
+import crypto from 'crypto';
+
+function isValidMigrateSecret(provided: unknown): boolean {
+    const expected = process.env.MIGRATE_SECRET;
+    if (!expected || typeof provided !== 'string' || provided.length !== expected.length) return false;
+    return crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
+}
 
 function base64ToBuffer(base64: string): { buffer: Buffer; mimeType: string } {
     const match = base64.match(/^data:([a-zA-Z0-9]+\/[a-zA-Z0-9+.]+);base64,(.+)$/);
@@ -46,7 +52,7 @@ async function uploadBase64ToSupabase(base64: string, userId: string, bucket: st
 
 // GET /migrate/status - Full audit of photo data across users + profiles tables
 router.get('/status', async (req, res) => {
-    if (req.query.secret !== SECRET) return res.status(401).json({ error: 'Unauthorized' });
+    if (!isValidMigrateSecret(req.query.secret)) return res.status(401).json({ error: 'Unauthorized' });
     try {
         const users = await prisma.users.findMany({
             select: { id: true, full_name: true, avatar_url: true, profiles: { select: { metadata: true } } }
@@ -92,7 +98,7 @@ router.get('/status', async (req, res) => {
 
 // POST /migrate/photos - Migrate base64 strings in avatar_url AND meta.photos to Supabase
 router.post('/photos', async (req, res) => {
-    if (req.body.secret !== SECRET) return res.status(401).json({ error: 'Unauthorized' });
+    if (!isValidMigrateSecret(req.body.secret)) return res.status(401).json({ error: 'Unauthorized' });
     try {
         const users = await prisma.users.findMany({
             select: { id: true, full_name: true, avatar_url: true, profiles: { select: { metadata: true } } }

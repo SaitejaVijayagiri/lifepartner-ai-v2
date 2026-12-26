@@ -4,6 +4,7 @@ import { prisma } from '../prisma';
 import { getIO, isUserOnline } from '../socket'; // Import socket getter
 import { authenticateToken } from '../middleware/auth';
 import { trackGrowthEvent } from '../services/growthAnalytics';
+import { checkAndApplyAutoQuarantine } from '../services/autoQuarantine';
 import { trackFeatureActivity } from '../services/featureAnalytics';
 import { upsertBetaTesters } from '../services/betaTesters';
 import { sanitizePhotoUrl, extractPhotosList, hasValidPhoto, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, areUsersConnected, getBlockedUserIdSet } from '../utils/photoUrl';
@@ -466,7 +467,7 @@ router.get('/connections', authenticateToken, async (req: any, res) => {
                         created_at as latest_message_at
                     FROM messages
                     WHERE ((sender_id = $1::uuid AND receiver_id IS NOT NULL) OR (receiver_id = $1::uuid AND sender_id IS NOT NULL))
-                      AND (cleared_by IS NULL OR NOT (cleared_by::text LIKE ('%' || $1::text || '%')))
+                      AND (cleared_by IS NULL OR NOT (COALESCE(cleared_by::jsonb, '[]'::jsonb) @> jsonb_build_array($1::text)))
                     ORDER BY 
                         CASE 
                             WHEN sender_id = $1::uuid THEN receiver_id 
@@ -1530,32 +1531,7 @@ router.post('/report', authenticateToken, async (req: any, res) => {
         } catch {}
 
         // Mirror >=3 distinct reporter auto-quarantine safeguard
-        try {
-            const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-            const recentReports = await prisma.reports.findMany({
-                where: { reported_id: reportedId, created_at: { gte: thirtyDaysAgo } },
-                select: { reporter_id: true }
-            });
-            const distinctReporters = new Set((recentReports || []).map((r: any) => r?.reporter_id).filter(Boolean));
-            if (distinctReporters.size >= 3) {
-                await prisma.users.update({
-                    where: { id: reportedId },
-                    data: { is_deactivated: true, deactivated_until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) }
-                });
-                const existingProf = await prisma.profiles.findUnique({ where: { user_id: reportedId }, select: { metadata: true } });
-                const prevMeta = (existingProf?.metadata as any) || {};
-                await prisma.profiles.upsert({
-                    where: { user_id: reportedId },
-                    create: { user_id: reportedId, metadata: { safety_quarantined: true, quarantined_at: new Date().toISOString() }, photos: [], stories: [], reels: [] },
-                    update: { metadata: { ...prevMeta, safety_quarantined: true, quarantined_at: new Date().toISOString() } }
-                });
-                try {
-                    const { invalidateAuthCache } = require('../middleware/auth');
-                    invalidateAuthCache?.(reportedId);
-                    matchCache?.clear();
-                } catch {}
-            }
-        } catch {}
+        await checkAndApplyAutoQuarantine(reportedId);
 
         trackGrowthEvent('user_reported', { userId, metadata: { reason } }).catch(() => {});
 

@@ -1,5 +1,6 @@
 import { ImageResponse } from 'next/og';
 import { NextRequest } from 'next/server';
+import { ALLOWED_IMAGE_HOSTS } from '@/lib/config';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'edge';
@@ -7,6 +8,18 @@ export const runtime = 'edge';
 function truncate(str: string, maxChars: number = 16): string {
     if (!str) return '';
     return str.length > maxChars ? str.slice(0, maxChars - 1) + '…' : str;
+}
+
+function sanitizeOgPhotoUrl(raw: string | null): string | null {
+    if (!raw) return null;
+    try {
+        const parsed = new URL(raw.trim());
+        if (parsed.protocol !== 'https:') return null;
+        if (!ALLOWED_IMAGE_HOSTS.has(parsed.hostname.toLowerCase())) return null;
+        return parsed.toString();
+    } catch {
+        return null;
+    }
 }
 
 export async function GET(req: NextRequest) {
@@ -21,8 +34,8 @@ export async function GET(req: NextRequest) {
         if (type === 'connected') {
             const userName = truncate(searchParams.get('userName') || searchParams.get('n1') || 'You', 16);
             const partnerName = truncate(searchParams.get('partnerName') || searchParams.get('n2') || 'Match', 16);
-            const userPhoto = searchParams.get('userPhoto') || searchParams.get('p1') || null;
-            const partnerPhoto = searchParams.get('partnerPhoto') || searchParams.get('p2') || null;
+            const userPhoto = sanitizeOgPhotoUrl(searchParams.get('userPhoto') || searchParams.get('p1'));
+            const partnerPhoto = sanitizeOgPhotoUrl(searchParams.get('partnerPhoto') || searchParams.get('p2'));
 
             return new ImageResponse(
                 (

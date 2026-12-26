@@ -70,7 +70,7 @@ export const authenticateToken = (req: any, res: Response, next: NextFunction) =
 
     // JWT_SECRET guaranteed by startup guard in server.ts (throws if missing)
     const secret = process.env.JWT_SECRET!;
-    jwt.verify(token, secret, async (err: any, decoded: any) => {
+    jwt.verify(token, secret, { algorithms: ['HS256'] }, async (err: any, decoded: any) => {
         if (err) return res.sendStatus(401);
         
         try {
@@ -121,7 +121,7 @@ export const authenticateOptional = (req: any, res: Response, next: NextFunction
 
     // JWT_SECRET guaranteed by startup guard in server.ts (throws if missing)
     const secret = process.env.JWT_SECRET!;
-    jwt.verify(token, secret, async (err: any, decoded: any) => {
+    jwt.verify(token, secret, { algorithms: ['HS256'] }, async (err: any, decoded: any) => {
         if (err) {
             // If token is invalid (expired), treat as guest instead of 401 blocking
             req.user = undefined;
@@ -129,12 +129,9 @@ export const authenticateOptional = (req: any, res: Response, next: NextFunction
         }
 
         try {
-            const user = await prisma.users.findUnique({
-                where: { id: decoded.userId },
-                select: { is_banned: true, is_deactivated: true, deactivated_until: true }
-            });
+            const user = await getAuthUserStatus(decoded.userId);
 
-            if (!user || user.is_banned) {
+            if (!user || user.is_banned || user.is_verified === false) {
                 req.user = undefined;
             } else if (user.is_deactivated) {
                 const now = new Date();
@@ -143,6 +140,7 @@ export const authenticateOptional = (req: any, res: Response, next: NextFunction
                         where: { id: decoded.userId },
                         data: { is_deactivated: false, deactivated_until: null }
                     });
+                    invalidateAuthCache(decoded.userId);
                     req.user = decoded;
                 } else {
                     req.user = undefined;

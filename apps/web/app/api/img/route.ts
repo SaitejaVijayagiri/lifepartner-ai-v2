@@ -5,6 +5,15 @@ const ALLOWED_IMAGE_HOSTS = new Set([
     'media.lifepartnerai.in',
 ]);
 
+const ALLOWED_RASTER_MIME_TYPES = new Set([
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'image/avif',
+]);
+
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 function parseAllowedUrl(raw: string | null): URL | null {
@@ -37,6 +46,7 @@ export async function GET(req: NextRequest) {
     try {
         const upstream = await fetch(targetUrl.toString(), {
             method: 'GET',
+            redirect: 'manual',
             headers: {
                 Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
             },
@@ -44,13 +54,18 @@ export async function GET(req: NextRequest) {
             next: { revalidate: 86400 },
         });
 
+        if (upstream.status >= 300 && upstream.status < 400) {
+            return NextResponse.json({ error: 'Redirects are not allowed' }, { status: 400 });
+        }
+
         if (!upstream.ok) {
             return NextResponse.json({ error: 'Image unavailable' }, { status: upstream.status });
         }
 
-        const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
-        if (!contentType.startsWith('image/')) {
-            return NextResponse.json({ error: 'Upstream response is not an image' }, { status: 415 });
+        const rawContentType = (upstream.headers.get('content-type') || '').toLowerCase();
+        const mimeOnly = rawContentType.split(';')[0].trim();
+        if (!ALLOWED_RASTER_MIME_TYPES.has(mimeOnly)) {
+            return NextResponse.json({ error: 'Unsupported image MIME type' }, { status: 415 });
         }
 
         const contentLength = Number(upstream.headers.get('content-length') || 0);
@@ -66,9 +81,10 @@ export async function GET(req: NextRequest) {
         return new NextResponse(buffer, {
             status: 200,
             headers: {
-                'Content-Type': contentType,
+                'Content-Type': mimeOnly,
                 'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
                 'X-Content-Type-Options': 'nosniff',
+                'Content-Security-Policy': "default-src 'none'; sandbox",
             },
         });
     } catch {

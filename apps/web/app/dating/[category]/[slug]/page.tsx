@@ -131,11 +131,11 @@ export default async function SEODatingPage({ params }: PageProps) {
             {/* Inject Structured Data Schemas */}
             <script
                 type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(datingServiceLd) }}
+                dangerouslySetInnerHTML={{ __html: JSON.stringify(datingServiceLd).replace(/</g, '\\u003c') }}
             />
             <script
                 type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+                dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd).replace(/</g, '\\u003c') }}
             />
 
             {/* 1. Hero Section */}

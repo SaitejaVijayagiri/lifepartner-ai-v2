@@ -612,12 +612,35 @@ router.post('/login', async (req, res) => {
     }
 });
 
+const OTP_DISPATCH_COOLDOWN_MS = 60 * 1000;
+const otpDispatchCooldownMap = new Map<string, number>();
+
+function checkOtpDispatchCooldown(key: string): number {
+    const now = Date.now();
+    const last = otpDispatchCooldownMap.get(key);
+    if (last && now - last < OTP_DISPATCH_COOLDOWN_MS) {
+        return Math.ceil((OTP_DISPATCH_COOLDOWN_MS - (now - last)) / 1000);
+    }
+    if (otpDispatchCooldownMap.size > 5000) {
+        for (const [k, ts] of otpDispatchCooldownMap.entries()) {
+            if (now - ts >= OTP_DISPATCH_COOLDOWN_MS) otpDispatchCooldownMap.delete(k);
+        }
+    }
+    otpDispatchCooldownMap.set(key, now);
+    return 0;
+}
+
 // 4. Resend OTP Route
 router.post('/resend-otp', async (req, res) => {
     try {
         const { email } = req.body;
         if (!email) return res.status(400).json({ error: "Email required" });
         const emailNormalized = email.trim().toLowerCase();
+
+        const retryAfter = checkOtpDispatchCooldown(`resend:${emailNormalized}`);
+        if (retryAfter > 0) {
+            return res.status(429).json({ error: `Please wait ${retryAfter}s before requesting another OTP.` });
+        }
 
         // 1. Check User (case-insensitive)
         const user = await prisma.users.findFirst({
@@ -639,8 +662,10 @@ router.post('/resend-otp', async (req, res) => {
             data: { otp_code: otp, otp_expires_at: otpExpiresAt }
         });
 
-        // 4. Send Email
-        console.log(`🔐 RESENT OTP for ${emailNormalized}: ${otp}`);
+        // 4. Send Email (never log plaintext OTPs in production)
+        if (process.env.NODE_ENV !== 'production') {
+            console.log(`🔐 RESENT OTP dispatched for ${emailNormalized}`);
+        }
 
         if (process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes('mock')) {
             await resend.emails.send({
@@ -691,6 +716,11 @@ router.post('/forgot-password', async (req, res) => {
 
         const emailNormalized = email.trim().toLowerCase();
 
+        const retryAfter = checkOtpDispatchCooldown(`forgot:${emailNormalized}`);
+        if (retryAfter > 0) {
+            return res.status(429).json({ error: `Please wait ${retryAfter}s before requesting another reset code.` });
+        }
+
         // 1. Check User exists (case-insensitive)
         const user = await prisma.users.findFirst({
             where: { email: { equals: emailNormalized, mode: 'insensitive' as const } },
@@ -714,8 +744,10 @@ router.post('/forgot-password', async (req, res) => {
             data: { otp_code: otp, otp_expires_at: otpExpiresAt }
         });
 
-        // 4. Send Email
-        console.log(`🔐 RESET OTP for ${email}: ${otp}`); // Dev log
+        // 4. Send Email (never log plaintext OTPs in production)
+        if (process.env.NODE_ENV !== 'production') {
+            console.log(`🔐 RESET OTP dispatched for ${email}`);
+        }
 
         try {
             const apiKey = process.env.RESEND_API_KEY;
@@ -895,7 +927,19 @@ router.post('/google', async (req, res) => {
 
         const cleanGoogleClientId = process.env.GOOGLE_CLIENT_ID?.trim() || DEFAULT_GOOGLE_CLIENT_ID;
         const cleanGoogleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
-        const resolvedRedirectUri = req.body.redirect_uri || process.env.GOOGLE_REDIRECT_URI?.trim() || 'https://www.lifepartnerai.in/auth/callback/google';
+        const ALLOWED_REDIRECT_URIS = new Set([
+            'https://www.lifepartnerai.in/auth/callback/google',
+            'https://lifepartnerai.in/auth/callback/google',
+            'https://lifepartner-ai.vercel.app/auth/callback/google',
+            'http://localhost:3000/auth/callback/google',
+            'http://localhost:3005/auth/callback/google',
+            ...(process.env.GOOGLE_REDIRECT_URI?.trim() ? [process.env.GOOGLE_REDIRECT_URI.trim()] : []),
+        ]);
+        const defaultRedirectUri = process.env.GOOGLE_REDIRECT_URI?.trim() || 'https://www.lifepartnerai.in/auth/callback/google';
+        const candidateRedirectUri = typeof req.body.redirect_uri === 'string' ? req.body.redirect_uri.trim() : '';
+        const resolvedRedirectUri = candidateRedirectUri && ALLOWED_REDIRECT_URIS.has(candidateRedirectUri)
+            ? candidateRedirectUri
+            : defaultRedirectUri;
 
         if (!cleanGoogleClientSecret) {
             console.error('[Google OAuth] GOOGLE_CLIENT_SECRET is missing in server environment.');

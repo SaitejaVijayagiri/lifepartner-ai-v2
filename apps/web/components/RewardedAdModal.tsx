@@ -105,6 +105,15 @@ export default function RewardedAdModal({
         };
     }, [isOpen, isPlayingAd, secondsLeft, completeReward]);
 
+    useEffect(() => {
+        if (!isOpen || isPlayingAd) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isOpen, isPlayingAd, onClose]);
+
     if (!isOpen || typeof document === 'undefined') return null;
 
     const handleStartAd = () => {
@@ -138,14 +147,24 @@ export default function RewardedAdModal({
     const HeaderIcon = rewardType === 'coins' ? Coins : rewardType === 'direct_message' ? MessageCircle : Play;
 
     return createPortal(
-        <div className="fixed inset-0 z-[10060] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="relative w-full max-w-md max-h-[92dvh] overflow-y-auto no-scrollbar bg-gradient-to-b from-slate-900 via-gray-900 to-slate-950 text-white rounded-3xl border border-indigo-500/30 shadow-2xl p-5 sm:p-6 space-y-5">
+        <div
+            className="fixed inset-0 z-[10060] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+            onClick={(e) => { if (!isPlayingAd && e.target === e.currentTarget) onClose(); }}
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="rewarded-ad-title"
+                className="relative w-full max-w-md max-h-[92dvh] overflow-y-auto no-scrollbar bg-gradient-to-b from-slate-900 via-gray-900 to-slate-950 text-white rounded-3xl border border-indigo-500/30 shadow-2xl p-5 sm:p-6 space-y-5"
+            >
 
                 {/* Close Button */}
                 {!isPlayingAd && (
                     <button
+                        type="button"
+                        aria-label="Close modal"
                         onClick={onClose}
-                        className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+                        className="absolute top-4 right-4 h-9 w-9 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
                         title="Close"
                     >
                         <X size={18} />
@@ -158,7 +177,7 @@ export default function RewardedAdModal({
                             <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-pink-500 to-indigo-600 shadow-lg shadow-pink-500/30 text-white mb-1">
                                 <HeaderIcon size={28} fill={rewardType === 'media_pass' ? 'currentColor' : 'none'} className={rewardType === 'media_pass' ? 'ml-1' : ''} />
                             </div>
-                            <h3 className="text-xl font-black tracking-tight text-white">
+                            <h3 id="rewarded-ad-title" className="text-xl font-black tracking-tight text-white">
                                 {rewardTitle || defaultTitle}
                             </h3>
                             <p className="text-xs sm:text-sm text-slate-300 max-w-xs mx-auto leading-relaxed">

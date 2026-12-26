@@ -187,6 +187,19 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
         }
     }, [isPhotoBlurred, isFullscreen]);
 
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return;
+            if (isFullscreen) {
+                setIsFullscreen(false);
+            } else if (!showKundli && !showReportModal && !activeHighlightSet) {
+                onClose();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isFullscreen, showKundli, showReportModal, activeHighlightSet, onClose]);
+
     const refreshProfileAfterConnect = () => {
         setLoadingLivePhotos(true);
         api.profile.getById(profile.id, true)
@@ -559,7 +572,7 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
 
     return (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/90 backdrop-blur-md md:p-6 animate-in fade-in duration-300 overflow-hidden">
-            <div className="bg-white dark:bg-gray-900 w-full max-w-5xl h-[100dvh] md:h-[86vh] md:max-h-[820px] rounded-none md:rounded-3xl overflow-hidden flex flex-col shadow-2xl relative">
+            <div role="dialog" aria-modal="true" aria-label="Member Profile" className="bg-white dark:bg-gray-900 w-full max-w-5xl h-[100dvh] md:h-[86dvh] md:max-h-[820px] rounded-none md:rounded-3xl overflow-hidden flex flex-col shadow-2xl relative">
 
                 {/* Mobile Top Navigation Bar (Respects safe-area & never overlaps hero or sticky tabs) */}
                 <div className="md:hidden shrink-0 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-b border-gray-100 dark:border-gray-800 px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top,0px))] flex items-center justify-between gap-2 z-40">

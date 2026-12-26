@@ -54,6 +54,10 @@ describe('Games Routes', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        (prisma as any).blocks = (prisma as any).blocks || { findFirst: jest.fn() };
+        ((prisma as any).blocks.findFirst as jest.Mock).mockResolvedValue(null);
+        (prisma as any).users = (prisma as any).users || { findUnique: jest.fn() };
+        ((prisma as any).users.findUnique as jest.Mock).mockResolvedValue({ id: 'p2', is_banned: false, is_deactivated: false });
     });
 
     describe('POST /games/start', () => {

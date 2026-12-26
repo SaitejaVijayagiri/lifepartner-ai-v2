@@ -138,7 +138,7 @@ describe('Repeat-Report Auto-Quarantine & Women Cold-DM Guard', () => {
                     deactivated_until: expect.any(Date),
                 }),
             });
-            expect(mockEmit).toHaveBeenCalledWith(
+            expect(mockToEmit).toHaveBeenCalledWith(
                 'admin:urgentAbuseAlert',
                 expect.objectContaining({
                     reportedId: 'bad-user-1',

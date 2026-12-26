@@ -19,6 +19,13 @@ router.post('/start', authenticateToken, async (req: any, res) => {
     try {
         const userId = req.user.userId;
         const { partnerId } = req.body;
+        if (!partnerId || typeof partnerId !== 'string') {
+            return res.status(400).json({ error: "Missing partnerId" });
+        }
+        const isBlocked = await prisma.blocks.findFirst({ where: { OR: [{ blocker_id: userId, blocked_id: partnerId }, { blocker_id: partnerId, blocked_id: userId }] }, select: { blocker_id: true } });
+        if (isBlocked) return res.status(403).json({ error: "Cannot start game with this user" });
+        const partnerUser = await prisma.users.findUnique({ where: { id: partnerId }, select: { id: true, is_banned: true, is_deactivated: true } });
+        if (!partnerUser || partnerUser.is_banned || partnerUser.is_deactivated) return res.status(404).json({ error: "Partner not found" });
 
         if (!partnerId) return res.status(400).json({ error: "Partner ID required" });
 
@@ -44,6 +51,13 @@ router.post('/scenario/start', authenticateToken, async (req: any, res) => {
     try {
         const userId = req.user.userId;
         const { partnerId } = req.body;
+        if (!partnerId || typeof partnerId !== 'string') {
+            return res.status(400).json({ error: "Missing partnerId" });
+        }
+        const isBlocked = await prisma.blocks.findFirst({ where: { OR: [{ blocker_id: userId, blocked_id: partnerId }, { blocker_id: partnerId, blocked_id: userId }] }, select: { blocker_id: true } });
+        if (isBlocked) return res.status(403).json({ error: "Cannot start game with this user" });
+        const partnerUser = await prisma.users.findUnique({ where: { id: partnerId }, select: { id: true, is_banned: true, is_deactivated: true } });
+        if (!partnerUser || partnerUser.is_banned || partnerUser.is_deactivated) return res.status(404).json({ error: "Partner not found" });
 
         console.log(`Generating AI Scenario for ${userId} & ${partnerId}`);
 

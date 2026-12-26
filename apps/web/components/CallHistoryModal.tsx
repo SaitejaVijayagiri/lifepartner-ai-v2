@@ -29,7 +29,12 @@ export default function CallHistoryModal({ onClose }: CallHistoryModalProps) {
 
     useEffect(() => {
         fetchHistory();
-    }, [fetchHistory]);
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [fetchHistory, onClose]);
 
     const formatDuration = (seconds: number) => {
         if (!seconds) return '—';
@@ -58,6 +63,9 @@ export default function CallHistoryModal({ onClose }: CallHistoryModalProps) {
         >
             {/* Full-screen sheet — slides up on mobile, centered on desktop */}
             <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Call History"
                 className="relative w-full sm:max-w-lg sm:rounded-3xl bg-white dark:bg-gray-900 flex flex-col animate-in slide-in-from-bottom-8 sm:zoom-in-95 duration-300"
                 style={{ height: '92dvh', maxHeight: '92dvh' }}
                 onClick={e => e.stopPropagation()}
@@ -83,6 +91,8 @@ export default function CallHistoryModal({ onClose }: CallHistoryModalProps) {
                             </div>
                         </div>
                         <button
+                            type="button"
+                            aria-label="Close call history"
                             onClick={onClose}
                             className="p-2.5 hover:bg-white/20 rounded-xl transition-colors active:scale-95"
                         >

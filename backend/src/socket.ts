@@ -542,6 +542,42 @@ const getGlobalLoungeParticipants = async (): Promise<LoungeParticipant[]> => {
     return Array.from(communityUsers.values());
 };
 
+const LOUNGE_ACCESS_CACHE_TTL_MS = 10_000;
+const LOUNGE_ACCESS_CACHE_MAX = 500;
+const loungeAccessCache = new Map<string, { blockedSet: Set<string>; connectedSet: Set<string>; expiresAt: number }>();
+
+const getViewerAccessMap = async (viewerIds: Set<string>) => {
+    const now = Date.now();
+    const result = new Map<string, { blockedSet: Set<string>; connectedSet: Set<string> }>();
+    const missing: string[] = [];
+
+    for (const vId of viewerIds) {
+        const cached = loungeAccessCache.get(vId);
+        if (cached && cached.expiresAt > now) {
+            result.set(vId, { blockedSet: cached.blockedSet, connectedSet: cached.connectedSet });
+        } else {
+            missing.push(vId);
+        }
+    }
+
+    if (missing.length > 0) {
+        await Promise.all(missing.map(async (vId) => {
+            const [blockedSet, connectedSet] = await Promise.all([
+                getBlockedUserIdSet(prisma, vId),
+                getConnectedUserIdSet(prisma, vId)
+            ]);
+            if (loungeAccessCache.size >= LOUNGE_ACCESS_CACHE_MAX) {
+                const oldestKey = loungeAccessCache.keys().next().value;
+                if (oldestKey) loungeAccessCache.delete(oldestKey);
+            }
+            loungeAccessCache.set(vId, { blockedSet, connectedSet, expiresAt: now + LOUNGE_ACCESS_CACHE_TTL_MS });
+            result.set(vId, { blockedSet, connectedSet });
+        }));
+    }
+
+    return result;
+};
+
 const broadcastCommunityUsersLocal = async () => {
     if (!io) return;
     const room = io.sockets.adapter.rooms.get('verified_lounge');
@@ -560,14 +596,7 @@ const broadcastCommunityUsersLocal = async () => {
         if (vId) viewerIds.add(vId);
     }
 
-    const viewerAccess = new Map<string, { blockedSet: Set<string>; connectedSet: Set<string> }>();
-    await Promise.all(Array.from(viewerIds).map(async (vId) => {
-        const [blockedSet, connectedSet] = await Promise.all([
-            getBlockedUserIdSet(prisma, vId),
-            getConnectedUserIdSet(prisma, vId)
-        ]);
-        viewerAccess.set(vId, { blockedSet, connectedSet });
-    }));
+    const viewerAccess = await getViewerAccessMap(viewerIds);
 
     for (const sockId of room) {
         const s = io.sockets.sockets.get(sockId);
@@ -617,14 +646,7 @@ const deliverCommunityMessageLocal = async (payload: {
         if (vId) viewerIds.add(vId);
     }
 
-    const accessMap = new Map<string, { blockedSet: Set<string>; connectedSet: Set<string> }>();
-    await Promise.all(Array.from(viewerIds).map(async (vId) => {
-        const [blockedSet, connectedSet] = await Promise.all([
-            getBlockedUserIdSet(prisma, vId),
-            getConnectedUserIdSet(prisma, vId)
-        ]);
-        accessMap.set(vId, { blockedSet, connectedSet });
-    }));
+    const accessMap = await getViewerAccessMap(viewerIds);
 
     for (const sockId of room) {
         const s = io.sockets.sockets.get(sockId);
@@ -667,13 +689,51 @@ const seedClusterPresenceFromRedis = async () => {
 };
 
 export const initSocket = (httpServer: HttpServer) => {
+    const allowedSocketOrigins = new Set([
+        'https://lifepartnerai.in',
+        'https://www.lifepartnerai.in',
+        'https://lifepartner-ai.vercel.app',
+        'http://localhost:3000',
+        'http://localhost:3005',
+        'http://localhost:3001',
+        'http://127.0.0.1:3005',
+        'capacitor://localhost',
+        'ionic://localhost',
+        'http://localhost',
+        'https://localhost',
+        ...(process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean) : []),
+    ]);
+
     io = new Server(httpServer, {
         cors: {
-            origin: '*',
-            methods: ['GET', 'POST']
+            origin: (origin, cb) => {
+                if (!origin) return cb(null, true);
+                if (allowedSocketOrigins.has(origin)) return cb(null, true);
+                if (process.env.NODE_ENV !== 'production' && origin.startsWith('http://localhost:')) return cb(null, true);
+                return cb(null, false);
+            },
+            methods: ['GET', 'POST'],
+            credentials: true,
         },
         maxHttpBufferSize: 1e7 // 10MB to safely handle larger media packets
     });
+
+    // Periodic TTL sweep for in-memory maps to prevent unbounded growth
+    const memorySweepInterval = setInterval(() => {
+        const now = Date.now();
+        for (const [k, v] of pendingCalls.entries()) {
+            if (!v || now - (v.createdAt || 0) > 45000) {
+                pendingCalls.delete(k);
+            }
+        }
+        const dayMs = 24 * 60 * 60 * 1000;
+        for (const [k, ts] of lastTrueOfflineAt.entries()) {
+            if (now - ts > dayMs) {
+                lastTrueOfflineAt.delete(k);
+            }
+        }
+    }, 5 * 60 * 1000);
+    if (typeof memorySweepInterval.unref === 'function') memorySweepInterval.unref();
 
     const adapterClients = createSocketRedisClients();
     if (adapterClients) {
@@ -767,7 +827,11 @@ export const initSocket = (httpServer: HttpServer) => {
         // JWT_SECRET guaranteed by startup guard in server.ts (throws if missing)
         const secret = process.env.JWT_SECRET!;
         try {
-            const decoded = jwt.verify(token as string, secret);
+            const decoded = jwt.verify(token as string, secret, { algorithms: ['HS256'] }) as any;
+            if (!decoded?.userId) {
+                socket.data.isGuest = true;
+                return next();
+            }
             socket.data.user = decoded; // Store user info in socket session
             socket.data.isGuest = false;
         } catch {
@@ -776,6 +840,29 @@ export const initSocket = (httpServer: HttpServer) => {
         }
         return next();
     });
+
+    const joinAdminRoomIfAuthorized = async (sock: Socket, uid: string) => {
+        try {
+            const u = await prisma.users.findUnique({
+                where: { id: uid },
+                select: { is_admin: true, is_banned: true, is_deactivated: true },
+            });
+            if (!u || u.is_banned || u.is_deactivated) {
+                sock.data.isGuest = true;
+                sock.data.user = null;
+                sock.data.trackedUserId = null;
+                sock.leave(uid);
+                sock.disconnect(true);
+                return false;
+            }
+            if (u.is_admin) {
+                sock.join('admins');
+            }
+            return true;
+        } catch {
+            return true; // Fail open on transient DB hiccup for regular sockets; admins room stays closed
+        }
+    };
 
     io.on('connection', (socket: Socket) => {
         let userId = socket.data.user?.userId;
@@ -795,11 +882,10 @@ export const initSocket = (httpServer: HttpServer) => {
             loungeCount: loungeCount
         });
 
-        // Send bounded online sample even to initial connects (prevents massive payloads at scale)
-        socket.emit('onlineUsers', getSampledOnlineUserIds(200));
-
         if (userId) {
+            socket.emit('onlineUsers', getSampledOnlineUserIds(200));
             addSocketToOnlineUser(socket, userId);
+            void joinAdminRoomIfAuthorized(socket, userId);
         }
 
         const leaveCommunity = () => {
@@ -916,7 +1002,7 @@ export const initSocket = (httpServer: HttpServer) => {
             }
         });
 
-        socket.on('authenticate', (data: { token?: string }) => {
+        socket.on('authenticate', async (data: { token?: string }) => {
             let token = data?.token || socket.handshake.auth?.token;
             if (!token) return;
             if (typeof token === 'string' && token.startsWith('Bearer ')) {
@@ -924,15 +1010,18 @@ export const initSocket = (httpServer: HttpServer) => {
             }
             try {
                 const secret = process.env.JWT_SECRET!;
-                const decoded: any = jwt.verify(token, secret);
+                const decoded: any = jwt.verify(token, secret, { algorithms: ['HS256'] });
                 if (!decoded?.userId) return;
                 const uId = decoded.userId;
+                const ok = await joinAdminRoomIfAuthorized(socket, uId);
+                if (!ok) return;
                 userId = uId;
                 socket.data.user = decoded;
                 socket.data.trackedUserId = uId;
                 socket.data.isGuest = false;
 
                 socket.join(uId);
+                socket.emit('onlineUsers', getSampledOnlineUserIds(200));
                 addSocketToOnlineUser(socket, uId);
                 console.log(`Socket ${socket.id} authenticated post-connect as User ${uId}`);
                 void deliverPendingCall(socket, uId);
@@ -974,19 +1063,21 @@ export const initSocket = (httpServer: HttpServer) => {
 
         // --- MESSAGE STATUS TRACKING ---
         socket.on('messageDelivered', async (data: { messageId: string, senderId: string }) => {
-            if (!userId || !data.messageId) return;
+            const activeUserId = getUserId();
+            if (!activeUserId || !data?.messageId) return;
             try {
-                // Update DB safely
-                await prisma.messages.updateMany({
-                    where: { id: data.messageId, delivery_status: "sent" },
+                // Scope update strictly to the authenticated recipient
+                const updated = await prisma.messages.updateMany({
+                    where: { id: data.messageId, receiver_id: activeUserId, delivery_status: "sent" },
                     data: { delivery_status: "delivered" }
                 });
 
-                // Notify original sender that their message was delivered
-                io.to(data.senderId).emit('updateMessageStatus', {
-                    messageId: data.messageId,
-                    status: "delivered"
-                });
+                if (updated.count > 0 && data.senderId) {
+                    io.to(data.senderId).emit('updateMessageStatus', {
+                        messageId: data.messageId,
+                        status: "delivered"
+                    });
+                }
             } catch (e) {
                 console.error("Failed to update delivery status:", e);
             }
@@ -1141,28 +1232,38 @@ export const initSocket = (httpServer: HttpServer) => {
         /**
          * ANSWER CALL
          */
-        socket.on("answerCall", (data) => {
+        socket.on("answerCall", async (data) => {
+            const activeUserId = getUserId();
+            if (!activeUserId || !data?.to) return;
+            if (await areUsersBlocked(activeUserId, data.to)) return;
             io.to(data.to).emit("callAccepted", data.signal);
-            if (data?.to) clearPendingCallForUser(data.to);
-            if (userId) clearPendingCallForUser(userId);
+            clearPendingCallForUser(data.to);
+            clearPendingCallForUser(activeUserId);
         });
 
         /**
          * STOP RINGING (called by receiver when they pick up, so caller stops looping ring)
          */
-        socket.on("answerCall_stop_ringing", ({ to }) => {
+        socket.on("answerCall_stop_ringing", async ({ to }) => {
+            const activeUserId = getUserId();
+            if (!activeUserId || !to) return;
+            if (await areUsersBlocked(activeUserId, to)) return;
             io.to(to).emit("callAnsweredByPeer");
         });
 
         /**
          * END CALL
          */
-        socket.on("endCall", ({ to }) => {
-            io.to(to).emit("callEnded");
-            if (to) clearPendingCallForUser(to);
-            if (userId) clearPendingCallForUser(userId);
-            if (userId) SpeedDatingManager.getInstance().endActiveMatch(userId);
-            if (to) SpeedDatingManager.getInstance().endActiveMatch(to);
+        socket.on("endCall", async ({ to }) => {
+            const activeUserId = getUserId();
+            if (!activeUserId) return;
+            if (to && !(await areUsersBlocked(activeUserId, to))) {
+                io.to(to).emit("callEnded");
+                clearPendingCallForUser(to);
+                SpeedDatingManager.getInstance().endActiveMatch(to);
+            }
+            clearPendingCallForUser(activeUserId);
+            SpeedDatingManager.getInstance().endActiveMatch(activeUserId);
         });
 
         /**
@@ -1216,78 +1317,79 @@ export const initSocket = (httpServer: HttpServer) => {
         /**
          * TYPING
          */
-        socket.on("typing", ({ to }) => {
-            io.to(to).emit("typing", { from: userId });
+        socket.on("typing", async ({ to }) => {
+            const activeUserId = getUserId();
+            if (!activeUserId || !to) return;
+            if (await areUsersBlocked(activeUserId, to)) return;
+            io.to(to).emit("typing", { from: activeUserId });
         });
 
         /**
-         * REAL-TIME GAME INVITATIONS & MULTIPLAYER RELAY
+         * REAL-TIME GAME INVITATIONS & MULTIPLAYER RELAY (Authenticated + Block-checked)
          */
-        socket.on("game_invite", ({ to, senderName, gameType }) => {
-            if (to) {
-                console.log(`Game Invite: ${userId} -> ${to} (${gameType || 'snakes'})`);
-                io.to(to).emit("game_invite", { from: userId, senderName: senderName || 'Your Match', gameType });
+        const canRelayToPeer = async (targetId: string | undefined): Promise<string | null> => {
+            const activeUserId = getUserId();
+            if (!activeUserId || !targetId || targetId === activeUserId) return null;
+            if (await areUsersBlocked(activeUserId, targetId)) return null;
+            return activeUserId;
+        };
+
+        socket.on("game_invite", async ({ to, senderName, gameType }) => {
+            const activeUserId = await canRelayToPeer(to);
+            if (activeUserId) {
+                console.log(`Game Invite: ${activeUserId} -> ${to} (${gameType || 'snakes'})`);
+                io.to(to).emit("game_invite", { from: activeUserId, senderName: senderName || 'Your Match', gameType });
             }
         });
 
-        socket.on("game_accept", ({ to }) => {
-            if (to) {
-                io.to(to).emit("game_accept", { from: userId });
-            }
+        socket.on("game_accept", async ({ to }) => {
+            const activeUserId = await canRelayToPeer(to);
+            if (activeUserId) io.to(to).emit("game_accept", { from: activeUserId });
         });
 
-        socket.on("game_decline", ({ to }) => {
-            if (to) {
-                io.to(to).emit("game_decline", { from: userId });
-            }
+        socket.on("game_decline", async ({ to }) => {
+            const activeUserId = await canRelayToPeer(to);
+            if (activeUserId) io.to(to).emit("game_decline", { from: activeUserId });
         });
 
-        socket.on("game_move", (data) => {
-            if (data?.to) {
-                io.to(data.to).emit("game_move", { ...data, from: userId });
-            }
+        socket.on("game_move", async (data) => {
+            const activeUserId = await canRelayToPeer(data?.to);
+            if (activeUserId) io.to(data.to).emit("game_move", { ...data, from: activeUserId });
         });
 
-        socket.on("game_voice", (data) => {
-            if (data?.to) {
-                io.to(data.to).emit("game_voice", { ...data, from: userId });
-            }
+        socket.on("game_voice", async (data) => {
+            const activeUserId = await canRelayToPeer(data?.to);
+            if (activeUserId) io.to(data.to).emit("game_voice", { ...data, from: activeUserId });
         });
 
-        socket.on("game_audio_signal", (data) => {
-            if (data?.to) {
-                io.to(data.to).emit("game_audio_signal", { ...data, from: userId });
-            }
+        socket.on("game_audio_signal", async (data) => {
+            const activeUserId = await canRelayToPeer(data?.to);
+            if (activeUserId) io.to(data.to).emit("game_audio_signal", { ...data, from: activeUserId });
         });
 
-        socket.on("game_leave", ({ to }) => {
-            if (to) {
-                io.to(to).emit("game_leave", { from: userId });
-            }
+        socket.on("game_leave", async ({ to }) => {
+            const activeUserId = await canRelayToPeer(to);
+            if (activeUserId) io.to(to).emit("game_leave", { from: activeUserId });
         });
 
-        socket.on("game_sync_request", ({ to }) => {
-            if (to) {
-                io.to(to).emit("game_sync_request", { from: userId });
-            }
+        socket.on("game_sync_request", async ({ to }) => {
+            const activeUserId = await canRelayToPeer(to);
+            if (activeUserId) io.to(to).emit("game_sync_request", { from: activeUserId });
         });
 
-        socket.on("game_sync_response", (data) => {
-            if (data?.to) {
-                io.to(data.to).emit("game_sync_response", { ...data, from: userId });
-            }
+        socket.on("game_sync_response", async (data) => {
+            const activeUserId = await canRelayToPeer(data?.to);
+            if (activeUserId) io.to(data.to).emit("game_sync_response", { ...data, from: activeUserId });
         });
 
-        socket.on("music_play_sync", (data) => {
-            if (data?.to) {
-                io.to(data.to).emit("music_play_sync", { ...data, from: userId });
-            }
+        socket.on("music_play_sync", async (data) => {
+            const activeUserId = await canRelayToPeer(data?.to);
+            if (activeUserId) io.to(data.to).emit("music_play_sync", { ...data, from: activeUserId });
         });
 
-        socket.on("music_stop_sync", (data) => {
-            if (data?.to) {
-                io.to(data.to).emit("music_stop_sync", { ...data, from: userId });
-            }
+        socket.on("music_stop_sync", async (data) => {
+            const activeUserId = await canRelayToPeer(data?.to);
+            if (activeUserId) io.to(data.to).emit("music_stop_sync", { ...data, from: activeUserId });
         });
 
         socket.on("incognito_toggle", (data) => {
@@ -1350,14 +1452,15 @@ export const initSocket = (httpServer: HttpServer) => {
         });
 
         socket.on("anonymous_chat_skip", (data: { partnerId: string }) => {
-            if (userId) {
-                SpeedDatingManager.getInstance().endActiveMatch(userId);
-                if (data?.partnerId) {
-                    SpeedDatingManager.getInstance().endActiveMatch(data.partnerId);
-                    io.to(data.partnerId).emit("anonymous_chat_partner_skipped");
-                }
-                SpeedDatingManager.getInstance().joinLobby(socket, userId);
+            const activeUserId = getUserId();
+            if (!activeUserId) return;
+            const manager = SpeedDatingManager.getInstance();
+            if (data?.partnerId && manager.areUsersActivelyPaired(activeUserId, data.partnerId)) {
+                io.to(data.partnerId).emit("anonymous_chat_partner_skipped");
+                manager.endActiveMatch(data.partnerId);
             }
+            manager.endActiveMatch(activeUserId);
+            manager.joinLobby(socket, activeUserId);
         });
 
         const areUsersBlocked = async (a: string, b: string): Promise<boolean> => {
@@ -1378,105 +1481,110 @@ export const initSocket = (httpServer: HttpServer) => {
         };
 
         socket.on("anonymous_chat_reveal_request", async (data: { partnerId: string }) => {
-            if (userId && data?.partnerId) {
-                if (await areUsersBlocked(userId, data.partnerId)) return;
-                io.to(data.partnerId).emit("anonymous_chat_reveal_requested", { fromUserId: userId });
-            }
+            const activeUserId = getUserId();
+            if (!activeUserId || !data?.partnerId) return;
+            if (!SpeedDatingManager.getInstance().areUsersActivelyPaired(activeUserId, data.partnerId)) return;
+            if (await areUsersBlocked(activeUserId, data.partnerId)) return;
+            if (!SpeedDatingManager.getInstance().recordRevealRequest(activeUserId, data.partnerId)) return;
+            io.to(data.partnerId).emit("anonymous_chat_reveal_requested", { fromUserId: activeUserId });
         });
 
         socket.on("anonymous_chat_reveal_accept", async (data: { partnerId: string }) => {
-            if (userId && data?.partnerId) {
-                if (await areUsersBlocked(userId, data.partnerId)) return;
-                try {
-                    // Save mutual match & accepted connection in Prisma so unblurring persists
-                    await prisma.matches.createMany({
-                        data: [
-                            { user_a_id: userId, user_b_id: data.partnerId, status: "accepted" },
-                            { user_a_id: data.partnerId, user_b_id: userId, status: "accepted" }
-                        ],
-                        skipDuplicates: true
-                    });
+            const activeUserId = getUserId();
+            if (!activeUserId || !data?.partnerId) return;
+            if (!SpeedDatingManager.getInstance().consumeRevealRequest(data.partnerId, activeUserId)) return;
+            if (await areUsersBlocked(activeUserId, data.partnerId)) return;
+            try {
+                // Save mutual match & accepted connection in Prisma so unblurring persists
+                await prisma.matches.createMany({
+                    data: [
+                        { user_a_id: activeUserId, user_b_id: data.partnerId, status: "accepted" },
+                        { user_a_id: data.partnerId, user_b_id: activeUserId, status: "accepted" }
+                    ],
+                    skipDuplicates: true
+                });
 
-                    const existingReq = await prisma.interactions.findFirst({
-                        where: {
+                const existingReq = await prisma.interactions.findFirst({
+                    where: {
+                        type: 'REQUEST',
+                        OR: [
+                            { from_user_id: activeUserId, to_user_id: data.partnerId },
+                            { from_user_id: data.partnerId, to_user_id: activeUserId }
+                        ]
+                    },
+                    select: { id: true }
+                });
+                if (existingReq) {
+                    await prisma.interactions.update({
+                        where: { id: existingReq.id },
+                        data: { status: 'connected' }
+                    });
+                } else {
+                    await prisma.interactions.create({
+                        data: {
+                            from_user_id: activeUserId,
+                            to_user_id: data.partnerId,
                             type: 'REQUEST',
-                            OR: [
-                                { from_user_id: userId, to_user_id: data.partnerId },
-                                { from_user_id: data.partnerId, to_user_id: userId }
-                            ]
-                        },
-                        select: { id: true }
+                            status: 'connected'
+                        }
                     });
-                    if (existingReq) {
-                        await prisma.interactions.update({
-                            where: { id: existingReq.id },
-                            data: { status: 'connected' }
-                        });
-                    } else {
-                        await prisma.interactions.create({
-                            data: {
-                                from_user_id: userId,
-                                to_user_id: data.partnerId,
-                                type: 'REQUEST',
-                                status: 'connected'
-                            }
-                        });
-                    }
-
-                    try {
-                        const { matchCache } = require('./routes/matches');
-                        matchCache?.deletePrefix(userId);
-                        matchCache?.deletePrefix(data.partnerId);
-                    } catch {}
-
-                    // Fetch real user profiles
-                    const [me, partner] = await Promise.all([
-                        prisma.users.findUnique({
-                            where: { id: userId },
-                            select: { id: true, full_name: true, avatar_url: true, profiles: { select: { metadata: true } } }
-                        }),
-                        prisma.users.findUnique({
-                            where: { id: data.partnerId },
-                            select: { id: true, full_name: true, avatar_url: true, profiles: { select: { metadata: true } } }
-                        })
-                    ]);
-
-                    const formatRevealed = (u: any) => u ? ({
-                        id: u.id,
-                        full_name: u.full_name,
-                        avatar_url: sanitizePhotoUrl(u.avatar_url, u.full_name || 'Member'),
-                        photo_privacy: isPhotoPrivacyShieldEnabled(u.profiles?.metadata) ? 'blurred_until_accept' : 'public',
-                        isBlurred: false
-                    }) : null;
-
-                    io.to(userId).emit("anonymous_chat_identity_revealed", { realUser: formatRevealed(partner) });
-                    io.to(data.partnerId).emit("anonymous_chat_identity_revealed", { realUser: formatRevealed(me) });
-                    trackFeatureActivity('blind_chat', { userId, action: 'identity_revealed', throttleMs: 10_000 }).catch(() => {});
-                } catch (err) {
-                    console.error("Reveal Accept Error", err);
                 }
+
+                try {
+                    const { matchCache } = require('./routes/matches');
+                    matchCache?.deletePrefix(activeUserId);
+                    matchCache?.deletePrefix(data.partnerId);
+                } catch {}
+
+                // Fetch real user profiles
+                const [me, partner] = await Promise.all([
+                    prisma.users.findUnique({
+                        where: { id: activeUserId },
+                        select: { id: true, full_name: true, avatar_url: true, profiles: { select: { metadata: true } } }
+                    }),
+                    prisma.users.findUnique({
+                        where: { id: data.partnerId },
+                        select: { id: true, full_name: true, avatar_url: true, profiles: { select: { metadata: true } } }
+                    })
+                ]);
+
+                const formatRevealed = (u: any) => u ? ({
+                    id: u.id,
+                    full_name: u.full_name,
+                    avatar_url: sanitizePhotoUrl(u.avatar_url, u.full_name || 'Member'),
+                    photo_privacy: isPhotoPrivacyShieldEnabled(u.profiles?.metadata) ? 'blurred_until_accept' : 'public',
+                    isBlurred: false
+                }) : null;
+
+                io.to(activeUserId).emit("anonymous_chat_identity_revealed", { realUser: formatRevealed(partner) });
+                io.to(data.partnerId).emit("anonymous_chat_identity_revealed", { realUser: formatRevealed(me) });
+                trackFeatureActivity('blind_chat', { userId: activeUserId, action: 'identity_revealed', throttleMs: 10_000 }).catch(() => {});
+            } catch (err) {
+                console.error("Reveal Accept Error", err);
             }
         });
 
         socket.on("anonymous_chat_reveal_decline", (data: { partnerId: string }) => {
-            if (userId && data?.partnerId) {
-                io.to(data.partnerId).emit("anonymous_chat_reveal_declined", { fromUserId: userId });
-            }
+            const activeUserId = getUserId();
+            if (!activeUserId || !data?.partnerId) return;
+            if (!SpeedDatingManager.getInstance().areUsersActivelyPaired(activeUserId, data.partnerId)) return;
+            io.to(data.partnerId).emit("anonymous_chat_reveal_declined", { fromUserId: activeUserId });
         });
 
         socket.on("anonymous_chat_message", async ({ to, text }: { to: string; text: string }) => {
-            if (userId && to && text) {
-                if (await areUsersBlocked(userId, to)) {
-                    socket.emit("anonymous_chat_partner_skipped");
-                    return;
-                }
-                const sanitizedText = sanitizeContent(text);
-                io.to(to).emit("anonymous_chat_message", {
-                    from: userId,
-                    text: sanitizedText,
-                    timestamp: Date.now()
-                });
+            const activeUserId = getUserId();
+            if (!activeUserId || !to || !text) return;
+            if (!SpeedDatingManager.getInstance().areUsersActivelyPaired(activeUserId, to)) return;
+            if (await areUsersBlocked(activeUserId, to)) {
+                socket.emit("anonymous_chat_partner_skipped");
+                return;
             }
+            const sanitizedText = sanitizeContent(text);
+            io.to(to).emit("anonymous_chat_message", {
+                from: activeUserId,
+                text: sanitizedText,
+                timestamp: Date.now()
+            });
         });
 
         /**
@@ -1572,10 +1680,11 @@ export const initSocket = (httpServer: HttpServer) => {
                     getConnectedUserIdSet(prisma, currentUserId)
                 ]);
 
-                // Fetch recent messages
-                const historyRaw = await prisma.lounge_messages.findMany({
+                // Fetch recent messages (bounded to last 100)
+                const historyRawDesc = await prisma.lounge_messages.findMany({
                     where: { created_at: { gte: fiveDaysAgo } },
-                    orderBy: { created_at: 'asc' },
+                    orderBy: { created_at: 'desc' },
+                    take: 100,
                     include: {
                         users: {
                             select: {
@@ -1587,6 +1696,7 @@ export const initSocket = (httpServer: HttpServer) => {
                         }
                     }
                 });
+                const historyRaw = historyRawDesc.reverse();
 
                 const history = historyRaw
                     .filter(msg => !blockedUserIds.has(msg.users.id))

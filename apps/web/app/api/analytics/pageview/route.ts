@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { PRODUCTION_BACKEND_URL } from '@/lib/config';
 
 const CRAWLER_UA_REGEX = /\b(googlebot|bingbot|yandexbot|duckduckbot|baiduspider|slurp|semrushbot|ahrefsbot|mj12bot|petalbot|bytespider|applebot|facebookexternalhit|twitterbot|linkedinbot|whatsapp|pinterestbot|lighthouse|uptimerobot|pingdom|headlesschrome|crawler|spider)\b/i;
 
@@ -13,11 +14,14 @@ export async function POST(req: NextRequest) {
         if (!rawBody) {
             return NextResponse.json({ success: false, error: 'Empty payload' }, { status: 400 });
         }
+        if (rawBody.length > 8192) {
+            return NextResponse.json({ success: false, error: 'Payload too large' }, { status: 413 });
+        }
 
         const rawApiUrl = process.env.NEXT_PUBLIC_API_URL;
         const apiUrl = (rawApiUrl && !rawApiUrl.includes('onrender.com'))
             ? rawApiUrl
-            : 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+            : PRODUCTION_BACKEND_URL;
 
         const forwardHeaders: Record<string, string> = {
             'Content-Type': 'application/json',
@@ -44,6 +48,6 @@ export async function POST(req: NextRequest) {
         const data = await upstream.json().catch(() => ({ success: upstream.ok }));
         return NextResponse.json(data, { status: upstream.ok ? 200 : upstream.status });
     } catch {
-        return NextResponse.json({ success: true, softFallback: true }, { status: 200 });
+        return NextResponse.json({ success: false, error: 'Analytics forwarding unavailable' }, { status: 502 });
     }
 }

@@ -3,7 +3,9 @@
 import { useEffect, useState, useRef, Suspense, useMemo, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { api, restorePersistentAuthSession, clearPersistentAuthStorage } from '@/lib/api';
+import { getBackendApiUrl } from '@/lib/config';
+import { api, restorePersistentAuthSession, clearPersistentAuthStorage, hasExplicitLogoutFlag } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 import VideoCallModal from '@/components/VideoCallModal';
 import CallHistoryModal from '@/components/CallHistoryModal';
 import { useSocket } from '@/context/SocketContext';
@@ -48,6 +50,7 @@ const GameModal = dynamic(() => import('@/components/GameModal'));
 const CommunityChat = dynamic(() => import('@/components/CommunityChat'), { ssr: false });
 const MeetSpots = dynamic(() => import('@/components/MeetSpots'));
 const FloatingLoveGuru = dynamic(() => import('@/components/FloatingLoveGuru'), { ssr: false });
+const BlockedUsersModal = dynamic(() => import('@/components/BlockedUsersModal'), { ssr: false });
 import { Capacitor } from '@capacitor/core';
 
 // Duplicate InteractiveMap removed
@@ -96,6 +99,8 @@ function DashboardContent() {
     const searchParams = useSearchParams();
     const toast = useToast();
     const { socket, onlineUsers } = useSocket() as any;
+    const { logout: authLogout } = useAuth();
+    const isLoggingOutRef = useRef(false);
     const { theme, resolvedTheme, setTheme } = useTheme();
     const [mounted, setMounted] = useState(false);
     const isDarkMode = mounted && (resolvedTheme === 'dark' || theme === 'dark');
@@ -708,9 +713,8 @@ function DashboardContent() {
         const notificationId = searchParams.get('notificationId');
         const action = searchParams.get('action') || 'notification_body';
         if (notificationId) {
-            const envUrl = process.env.NEXT_PUBLIC_API_URL;
-            const API_BASE_URL = (envUrl && !envUrl.includes('onrender.com')) ? envUrl : 'https://lifepartner-backend-295663053086.asia-south1.run.app';
-            fetch(`${API_BASE_URL}/notifications/${notificationId}/click`, {
+            const API_BASE_URL = getBackendApiUrl();
+            fetch(`${API_BASE_URL}/notifications/${encodeURIComponent(notificationId)}/click`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action })
@@ -720,15 +724,23 @@ function DashboardContent() {
 
     useEffect(() => {
         const checkAuth = async () => {
+            if (isLoggingOutRef.current || hasExplicitLogoutFlag()) {
+                router.replace('/login?logged_out=1');
+                return;
+            }
             let userId = localStorage.getItem('userId');
             let token = localStorage.getItem('token');
             if (!userId || !token || token === 'null') {
                 const restored = await restorePersistentAuthSession();
+                if (isLoggingOutRef.current || hasExplicitLogoutFlag()) {
+                    router.replace('/login?logged_out=1');
+                    return;
+                }
                 userId = restored?.userId || localStorage.getItem('userId');
                 token = restored?.token || localStorage.getItem('token');
             }
             if (!userId && (!token || token === 'null')) {
-                router.push('/login');
+                router.replace('/login');
                 return;
             }
 
@@ -785,12 +797,16 @@ function DashboardContent() {
                 ]);
 
                 // Handle profile
+                if (isLoggingOutRef.current || hasExplicitLogoutFlag()) {
+                    router.replace('/login?logged_out=1');
+                    return;
+                }
                 if (profileResult.status === 'rejected') {
                     const err = profileResult.reason;
                     const msg = (err?.message || '').toLowerCase();
                     if (msg.includes('401') || msg.includes('session expired') || msg.includes('unauthorized') || msg.includes('banned')) {
                         await clearPersistentAuthStorage();
-                        router.push('/login');
+                        router.replace('/login?logged_out=1');
                         return;
                     }
                     // For network errors, cold starts, transient 404/5xx, or timeouts:
@@ -812,6 +828,10 @@ function DashboardContent() {
                 }
 
                 const profile = profileResult.value;
+                if (isLoggingOutRef.current || hasExplicitLogoutFlag()) {
+                    router.replace('/login?logged_out=1');
+                    return;
+                }
                 const isCompleted = isProfileOnboardingComplete(profile, hasUserUploadedPhoto(profile));
                 if (!isCompleted) {
                     try { localStorage.removeItem('onboarding_completed'); } catch (_) {}
@@ -1016,9 +1036,16 @@ function DashboardContent() {
             window.history.replaceState({}, '', newUrl.toString());
         }
 
-        if (orderId) {
-            // Verify Payment
-            api.payments.verifyPayment({ orderId })
+        const paymentProvider = searchParams.get('provider');
+        const paypalToken = paymentProvider === 'paypal' ? searchParams.get('token') : null;
+        const effectiveOrderId = paypalToken || orderId;
+        if (effectiveOrderId) {
+            // Verify Payment (supports Cashfree redirect & PayPal return_url capture)
+            api.payments.verifyPayment(
+                paypalToken
+                    ? { provider: 'paypal', orderId: paypalToken }
+                    : { orderId: effectiveOrderId }
+            )
                 .then((res: any) => {
                     if (res.success) {
                         toast.success("Payment Successful! Balance Updated.");
@@ -1570,18 +1597,29 @@ function DashboardContent() {
     }, [socket]);
     */
 
-    const clearClientSession = () => {
-        api.auth.logout().catch(() => {});
-        clearPersistentAuthStorage().catch(() => {});
-        ['token', 'userId', 'user', 'onboarding_completed', 'dashboard_active_tab', 'dashboard_selected_connection', 'matches_cache_v2', 'connections_cache_v2', 'connections_cache_v1', 'requests_cache_v1', 'stories_feed_cache_v1'].forEach((key) => {
-            localStorage.removeItem(key);
-        });
+    const clearClientSession = async () => {
+        isLoggingOutRef.current = true;
+        try {
+            [
+                'dashboard_active_tab',
+                'dashboard_selected_connection',
+                'matches_cache_v2',
+                'connections_cache_v2',
+                'connections_cache_v1',
+                'requests_cache_v1',
+                'stories_feed_cache_v1',
+            ].forEach((key) => localStorage.removeItem(key));
+        } catch (_) {}
+        try {
+            await authLogout();
+        } catch (_) {
+            router.replace('/login?logged_out=1');
+        }
     };
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
         if (confirm("Are you sure you want to log out?")) {
-            clearClientSession();
-            router.push('/login');
+            await clearClientSession();
         }
     };
 
@@ -1590,8 +1628,7 @@ function DashboardContent() {
             try {
                 await api.profile.deactivateAccount(15);
                 toast.success("Account deactivated successfully.");
-                clearClientSession();
-                router.push('/login');
+                await clearClientSession();
             } catch (err: any) {
                 toast.error(err.message || "Failed to deactivate account.");
             }
@@ -1604,8 +1641,7 @@ function DashboardContent() {
             try {
                 await api.profile.deleteAccount();
                 toast.success("Your account has been permanently deleted.");
-                clearClientSession();
-                router.push('/login');
+                await clearClientSession();
             } catch (err: any) {
                 toast.error(err.message || "Failed to delete account.");
             }
@@ -2512,96 +2548,13 @@ function DashboardContent() {
             />
 
             {/* Blocked Users Modal */}
-            {showBlockedModal && (
-                <div 
-                    className="fixed inset-0 z-[2050] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200"
-                    onClick={() => setShowBlockedModal(false)}
-                >
-                    <div 
-                        className="bg-white dark:bg-gray-900 rounded-3xl w-full max-w-md shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 border border-gray-100 dark:border-gray-800 flex flex-col max-h-[85vh]"
-                        onClick={e => e.stopPropagation()}
-                    >
-                        {/* Header */}
-                        <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50/50 dark:bg-gray-800/50">
-                            <div className="flex items-center gap-2.5">
-                                <div className="w-9 h-9 bg-red-100 dark:bg-red-900/30 text-red-600 rounded-xl flex items-center justify-center">
-                                    <Ban size={20} />
-                                </div>
-                                <div>
-                                    <h3 className="font-bold text-base text-gray-900 dark:text-white">
-                                        Blocked Users
-                                    </h3>
-                                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                                        {blockedUsers.length} blocked contact{blockedUsers.length === 1 ? '' : 's'}
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                onClick={() => setShowBlockedModal(false)}
-                                className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-                            >
-                                <X size={18} />
-                            </button>
-                        </div>
-
-                        {/* List of Blocked Users */}
-                        <div className="p-4 space-y-2 overflow-y-auto flex-1">
-                            {blockedUsers.length === 0 ? (
-                                <div className="py-12 text-center text-gray-400 text-sm">
-                                    <Ban size={36} className="mx-auto text-gray-300 dark:text-gray-600 mb-2 opacity-50" />
-                                    <p className="font-medium text-gray-600 dark:text-gray-400">No blocked users</p>
-                                    <p className="text-xs text-gray-400 mt-0.5">Your block list is currently empty.</p>
-                                </div>
-                            ) : (
-                                blockedUsers.map(u => (
-                                    <div 
-                                        key={u.blocked_id}
-                                        className="flex items-center justify-between p-3 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-700/60 hover:border-gray-200 transition-all"
-                                    >
-                                        <div className="flex items-center gap-3 min-w-0">
-                                            <img
-                                                src={u.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(u.full_name || 'User')}`}
-                                                alt={u.full_name || 'Blocked User'}
-                                                className="w-10 h-10 rounded-full object-cover border border-gray-200 dark:border-gray-700 shrink-0"
-                                                onError={(e) => {
-                                                    const target = e.target as HTMLImageElement;
-                                                    target.onerror = null;
-                                                    target.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(u.full_name || 'User')}`;
-                                                }}
-                                            />
-                                            <div className="min-w-0">
-                                                <p className="font-bold text-sm text-gray-900 dark:text-white truncate">
-                                                    {u.full_name || 'User'}
-                                                </p>
-                                                <p className="text-[11px] text-gray-400 truncate">
-                                                    Blocked {u.created_at ? new Date(u.created_at).toLocaleDateString() : ''}
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            disabled={unblockingId === u.blocked_id}
-                                            onClick={() => handleUnblockUser(u.blocked_id, u.full_name)}
-                                            className="text-xs font-bold px-3 py-1.5 h-auto text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/40 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 shrink-0 ml-2"
-                                        >
-                                            {unblockingId === u.blocked_id ? 'Unblocking...' : 'Unblock'}
-                                        </Button>
-                                    </div>
-                                ))
-                            )}
-                        </div>
-
-                        {/* Footer */}
-                        <div className="p-4 bg-gray-50/50 dark:bg-gray-800/50 border-t border-gray-100 dark:border-gray-800 text-center">
-                            <p className="text-[11px] text-gray-400">
-                                Unblocking allows you and the user to discover each other and connect again.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <BlockedUsersModal
+                isOpen={showBlockedModal}
+                onClose={() => setShowBlockedModal(false)}
+                blockedUsers={blockedUsers}
+                unblockingId={unblockingId}
+                onUnblock={handleUnblockUser}
+            />
 
             
 

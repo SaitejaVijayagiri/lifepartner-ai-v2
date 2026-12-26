@@ -1,10 +1,11 @@
 import { Metadata, ResolvingMetadata } from 'next';
 import ProfileClient from '@/components/ProfileClient';
 import Script from 'next/script';
+import { PRODUCTION_BACKEND_URL } from '@/lib/config';
 
 // Define the API URL for server-side fetching with production fallback
 const rawApi = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL;
-const API_URL = (rawApi && !rawApi.includes('onrender.com')) ? rawApi : 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+const API_URL = (rawApi && !rawApi.includes('onrender.com')) ? rawApi : PRODUCTION_BACKEND_URL;
 
 type Props = {
     params: { id: string }
@@ -107,7 +108,7 @@ export default async function ProfilePage({ params }: Props) {
                 <Script
                     id="profile-json-ld"
                     type="application/ld+json"
-                    dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+                    dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
                 />
             )}
             <ProfileClient initialProfile={profile} profileId={params.id} />

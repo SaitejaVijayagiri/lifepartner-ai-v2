@@ -1,5 +1,7 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { prisma } from '../prisma';
+import { createRedisRateLimitStore } from '../services/redisClient';
 import { authenticateToken } from '../middleware/auth';
 import { getIO } from '../socket';
 import axios from 'axios';
@@ -9,6 +11,18 @@ import { callGeminiGenerate, isGeminiConfigured } from '../utils/geminiClient';
 import { trackFeatureActivity } from '../services/featureAnalytics';
 
 const router = express.Router();
+
+const aiChatLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 30,
+    keyGenerator: (req: any) => req.user?.userId || req.ip || 'anon',
+    store: createRedisRateLimitStore('lp:rl:ai:'),
+    passOnStoreError: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    validate: false,
+    message: { error: 'Too many AI requests. Please wait a minute and try again.' },
+});
 
 // Curated Icebreaker Library (Simulating AI for Reliability/Speed)
 const ICEBREAKERS = {
@@ -188,14 +202,21 @@ Return JSON ONLY: { "suggestions": ["msg1", "msg2", "msg3"] }`,
 });
 
 // POST /ai/chat — The Love Guru Chatbot (Tier 1: Expert System → Tier 2: Gemini AI)
-router.post('/chat', authenticateToken, async (req: any, res) => {
+router.post('/chat', authenticateToken, aiChatLimiter, async (req: any, res) => {
     try {
         const userId = req.user.userId;
-        const { message, history } = req.body;
+        const { message: rawMessage, history: rawHistory } = req.body;
 
-        if (!message) {
+        if (!rawMessage || typeof rawMessage !== 'string' || !rawMessage.trim()) {
             return res.status(400).json({ error: "Message is required" });
         }
+        const message = rawMessage.trim().slice(0, 2000);
+        const history = Array.isArray(rawHistory)
+            ? rawHistory.slice(-12).map((h: any) => ({
+                role: h?.role === 'user' ? 'user' : 'model',
+                content: String(h?.content || '').slice(0, 1000),
+            }))
+            : [];
 
         // Fetch user data for personalization
         const user = await prisma.users.findUnique({
@@ -377,7 +398,7 @@ DO NOT use markdown wrappers like \`\`\`json around the output. Only return raw 
         }
 
         if (!roastText) {
-            return res.status(503).json({ error: `Both AI systems failed. Debug Info: ${nvidiaDebugInfo}` });
+            return res.status(503).json({ error: 'AI service is temporarily unavailable. Please try again shortly.' });
         }
 
         // Parse and normalize the result from whichever AI responded
@@ -409,13 +430,27 @@ router.post('/compatibility', authenticateToken, async (req: any, res) => {
             return res.status(400).json({ error: "Missing targetUserId" });
         }
 
+        // Security: respect blocks before generating compatibility report
+        const isBlocked = await prisma.blocks.findFirst({
+            where: {
+                OR: [
+                    { blocker_id: userId, blocked_id: targetUserId },
+                    { blocker_id: targetUserId, blocked_id: userId },
+                ],
+            },
+            select: { blocker_id: true },
+        });
+        if (isBlocked) {
+            return res.status(403).json({ error: "Cannot generate compatibility report for this user" });
+        }
+
         // Fetch both users
         const [userA, userB] = await Promise.all([
             prisma.users.findUnique({ where: { id: userId }, include: { profiles: true } }),
             prisma.users.findUnique({ where: { id: targetUserId }, include: { profiles: true } })
         ]);
 
-        if (!userA || !userB || !userA.profiles || !userB.profiles) {
+        if (!userA || !userB || userB.is_banned || userB.is_deactivated || !userA.profiles || !userB.profiles) {
             return res.status(404).json({ error: "User or profile not found" });
         }
 
@@ -561,7 +596,7 @@ router.post('/report', authenticateToken, async (req: any, res) => {
 
         try {
             const io = getIO();
-            io.emit('admin:newReport', {
+            io.to('admins').emit('admin:newReport', {
                 id: report.id,
                 reason: report.reason,
                 reporterId,

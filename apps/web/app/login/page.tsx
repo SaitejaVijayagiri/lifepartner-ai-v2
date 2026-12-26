@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { api, restorePersistentAuthSession } from '@/lib/api';
+import { api, restorePersistentAuthSession, hasExplicitLogoutFlag, clearExplicitLogoutFlag } from '@/lib/api';
 import { resolveAuthenticatedRedirectPath } from '@/lib/onboardingUtils';
 import { Notifications, startGoogleOAuthFlow, cacheSessionBackup } from '@/lib/notifications';
 import { Eye, EyeOff, ArrowLeft, Sparkles } from 'lucide-react';
@@ -17,14 +17,25 @@ export default function LoginPage() {
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
 
-    // Auto-redirect if already logged in (respecting incomplete onboarding state)
+    // Auto-redirect if already logged in (respecting incomplete onboarding state & explicit logout)
     useEffect(() => {
         let cancelled = false;
-        const resolveDestination = () => {
+        let isExplicitLogoutUrl = false;
+        try {
+            const params = new URLSearchParams(window.location.search);
+            isExplicitLogoutUrl = params.get('logged_out') === '1';
+        } catch (_) {}
+
+        if (isExplicitLogoutUrl || hasExplicitLogoutFlag()) {
+            return () => { cancelled = true; };
+        }
+
+        const resolveDestination = (fallbackUser?: any) => {
             try {
+                const storedUser = localStorage.getItem('user') || (fallbackUser ? JSON.stringify(fallbackUser) : null);
                 return resolveAuthenticatedRedirectPath(
                     localStorage.getItem('onboarding_completed'),
-                    localStorage.getItem('user')
+                    storedUser
                 );
             } catch (_) {
                 return '/onboarding';
@@ -37,8 +48,8 @@ export default function LoginPage() {
             return;
         }
         restorePersistentAuthSession().then((restored) => {
-            if (!cancelled && restored?.token) {
-                router.replace(resolveDestination());
+            if (!cancelled && restored?.token && !hasExplicitLogoutFlag()) {
+                router.replace(resolveDestination(restored.user));
             }
         }).catch(() => {});
         return () => { cancelled = true; };
@@ -60,6 +71,7 @@ export default function LoginPage() {
             }
 
             setLoading(true);
+            clearExplicitLogoutFlag();
             const res = await api.auth.login({ email: form.email.trim().toLowerCase(), password: form.password.trim() });
             const requiresOnboarding = Boolean(res.isNewUser || res.requiresOnboarding);
             // Token is persisted across localStorage, AndroidBridge, IndexedDB, CacheStorage, and HttpOnly session cookie.

@@ -86,22 +86,33 @@ router.get('/r2/*', async (req, res) => {
     }
 
     const key = String(rawKey).replace(/^\/+/, '');
-    const publicDomain = (process.env.R2_PUBLIC_DOMAIN || 'https://pub-3b58a918534743dbadb291e05279a459.r2.dev').replace(/\/+$/, '');
-    const directUrl = `${publicDomain}/${key}`;
+    if (key.includes('..') || key.includes('\\') || /[\x00-\x1f]/.test(key)) {
+        return res.status(400).send('Invalid R2 object key');
+    }
+    // Block private prefixes (verifications, chat media) from unauthenticated delivery
+    const ALLOWED_PUBLIC_PREFIXES = ['profiles/', 'stories/', 'reels/', 'instants/', 'avatars/', 'public/'];
+    if (!ALLOWED_PUBLIC_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+        return res.status(403).send('Forbidden: object is not publicly accessible');
+    }
 
-    // If R2 credentials are not configured in this environment (e.g. Render dashboard),
-    // redirect directly to Cloudflare's public CDN domain so no user gets a 404!
+    const publicDomain = (process.env.R2_PUBLIC_DOMAIN || '').replace(/\/+$/, '');
+    const directUrl = publicDomain ? `${publicDomain}/${key}` : null;
+
+    // If R2 credentials are not configured in this environment, redirect only if a public CDN domain is explicitly set
     if (!isR2Configured()) {
-        return res.redirect(302, directUrl);
+        if (directUrl) return res.redirect(302, directUrl);
+        return res.status(503).send('Object storage not configured');
     }
 
     try {
         const obj = await getObjectFromR2(key);
         if (!obj || !obj.body) {
-            return res.redirect(302, directUrl);
+            if (directUrl) return res.redirect(302, directUrl);
+            return res.status(404).send('Object not found');
         }
 
         res.set('Access-Control-Allow-Origin', '*');
+        res.set('X-Content-Type-Options', 'nosniff');
         res.set('Content-Type', obj.contentType || 'image/jpeg');
         res.set('Cache-Control', 'public, max-age=31536000, immutable');
         res.set('X-Storage-Backend', 'cloudflare-r2');
@@ -116,8 +127,9 @@ router.get('/r2/*', async (req, res) => {
             res.send(Buffer.concat(chunks));
         }
     } catch (err: any) {
-        console.error(`[PhotoR2] Failed to serve ${key}, redirecting to CDN:`, err?.message || err);
-        return res.redirect(302, directUrl);
+        console.error(`[PhotoR2] Failed to serve ${key}:`, err?.message || err);
+        if (directUrl) return res.redirect(302, directUrl);
+        return res.status(502).send('Failed to retrieve object');
     }
 });
 

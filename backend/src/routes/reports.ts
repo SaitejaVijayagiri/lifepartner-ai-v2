@@ -4,6 +4,7 @@ import { getIO } from '../socket';
 import { authenticateToken } from '../middleware/auth';
 import { adminAuth } from '../middleware/adminAuth';
 import { trackGrowthEvent } from '../services/growthAnalytics';
+import { checkAndApplyAutoQuarantine } from '../services/autoQuarantine';
 
 const router = express.Router();
 
@@ -15,6 +16,9 @@ router.post('/', authenticateToken, async (req: any, res) => {
 
         if (!reportedId || !reason) {
             return res.status(400).json({ error: "Missing required fields: reportedId, reason" });
+        }
+        if (String(reportedId) === String(reporterId)) {
+            return res.status(400).json({ error: "You cannot report yourself" });
         }
 
         const report = await prisma.reports.create({
@@ -44,57 +48,12 @@ router.post('/', authenticateToken, async (req: any, res) => {
         } catch (_) {}
 
         // Auto-quarantine repeat offenders reported by >= 3 distinct users in 30 days
-        let autoQuarantined = false;
-        try {
-            const reportsModel = (prisma as any)?.reports;
-            const usersModel = (prisma as any)?.users;
-            if (reportsModel && typeof reportsModel.findMany === 'function') {
-                const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-                const recentReports = await reportsModel.findMany({
-                    where: {
-                        reported_id: reportedId,
-                        created_at: { gte: thirtyDaysAgo }
-                    },
-                    select: { reporter_id: true }
-                });
-                const distinctReporters = new Set(
-                    (recentReports || []).map((r: any) => r?.reporter_id).filter(Boolean)
-                );
-                if (distinctReporters.size >= 3 && usersModel && typeof usersModel.update === 'function') {
-                    await usersModel.update({
-                        where: { id: reportedId },
-                        data: { is_deactivated: true, deactivated_until: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) }
-                    });
-                    // Mark explicit moderation quarantine flag so offender cannot self-reactivate on login
-                    try {
-                        const existingProf = await prisma.profiles.findUnique({
-                            where: { user_id: reportedId },
-                            select: { metadata: true }
-                        });
-                        const prevMeta = (existingProf?.metadata as any) || {};
-                        await prisma.profiles.upsert({
-                            where: { user_id: reportedId },
-                            create: { user_id: reportedId, metadata: { safety_quarantined: true, quarantined_at: new Date().toISOString() }, photos: [], stories: [], reels: [] },
-                            update: { metadata: { ...prevMeta, safety_quarantined: true, quarantined_at: new Date().toISOString() } }
-                        });
-                    } catch {}
-                    try {
-                        const { invalidateAuthCache } = require('../middleware/auth');
-                        const { matchCache } = require('./matches');
-                        invalidateAuthCache?.(reportedId);
-                        matchCache?.clear();
-                    } catch {}
-                    autoQuarantined = true;
-                }
-            }
-        } catch (qErr) {
-            console.warn('Auto-quarantine check warning:', qErr);
-        }
+        const autoQuarantined = await checkAndApplyAutoQuarantine(reportedId);
 
-        // Notify Admins
+        // Notify Admins only (never broadcast to all user sockets)
         try {
             const io = getIO();
-            io.emit('admin:newReport', {
+            io.to('admins').emit('admin:newReport', {
                 id: report.id,
                 reason,
                 reporterId,
@@ -102,7 +61,7 @@ router.post('/', authenticateToken, async (req: any, res) => {
                 created_at: new Date()
             });
             if (autoQuarantined) {
-                io.emit('admin:urgentAbuseAlert', {
+                io.to('admins').emit('admin:urgentAbuseAlert', {
                     reportedId,
                     reason,
                     action: 'AUTO_QUARANTINED',

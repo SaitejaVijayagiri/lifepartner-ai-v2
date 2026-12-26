@@ -376,7 +376,7 @@ export default function CommunityChat({
                     </div>
 
                     {/* Input Area */}
-                    <form onSubmit={handleSend} className={`p-3 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 flex gap-2 shrink-0 z-20 ${isKeyboardOpen ? 'pb-2' : 'pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:pb-3'}`}>
+                    <form onSubmit={handleSend} className={`px-2.5 pt-2 sm:px-3 sm:pt-2.5 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-t border-gray-200/80 dark:border-gray-800 flex items-center gap-2 shrink-0 z-20 ${isKeyboardOpen ? 'pb-2' : 'pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] lg:pb-3'}`}>
                         <input
                             type="text"
                             value={inputText}
@@ -405,16 +405,17 @@ export default function CommunityChat({
                                     }, delay);
                                 });
                             }}
-                            placeholder="Type a message..."
-                            className="flex-1 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-white rounded-full px-4 py-2 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 border border-transparent dark:border-gray-700 focus:border-indigo-200 dark:focus:border-indigo-500 transition-all placeholder:text-gray-400 dark:placeholder-gray-500"
+                            placeholder="Message the lounge..."
+                            className="flex-1 min-w-0 min-h-[40px] bg-gray-100/90 dark:bg-gray-800 text-gray-800 dark:text-white rounded-full px-4 py-2 text-base md:text-sm focus:outline-none focus:bg-white dark:focus:bg-gray-800 focus:ring-2 focus:ring-indigo-500/20 border border-gray-200/80 dark:border-gray-700 focus:border-indigo-400 dark:focus:border-indigo-500 transition-all placeholder:text-gray-400 dark:placeholder:text-gray-500"
                         />
                         <button
                             type="submit"
                             onMouseDown={(e) => e.preventDefault()}
                             disabled={!inputText.trim() || status !== 'connected'}
-                            className="p-2 bg-indigo-600 text-white rounded-full hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-md"
+                            aria-label="Send message"
+                            className="h-10 w-10 shrink-0 flex items-center justify-center bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-full hover:shadow-md active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed transition-all shadow-sm cursor-pointer"
                         >
-                            <Send size={18} />
+                            <Send size={17} className="-ml-0.5" />
                         </button>
                     </form>
                 </div>

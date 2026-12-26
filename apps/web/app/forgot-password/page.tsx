@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, Mail } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
+import { getBackendApiUrl } from '@/lib/config';
 
 export default function ForgotPasswordPage() {
     const [email, setEmail] = useState('');
@@ -19,9 +20,7 @@ export default function ForgotPasswordPage() {
         setIsLoading(true);
 
         try {
-            const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-            const envUrl = process.env.NEXT_PUBLIC_API_URL;
-            const apiUrl = (envUrl && !envUrl.includes('onrender.com')) ? envUrl : (isLocal ? 'http://localhost:4000' : 'https://lifepartner-backend-295663053086.asia-south1.run.app');
+            const apiUrl = getBackendApiUrl();
             await axios.post(`${apiUrl}/auth/forgot-password`, { email });
             setIsSent(true);
         } catch (err: any) {

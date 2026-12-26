@@ -58,10 +58,12 @@ function deduplicateBlogPosts(items: BlogPost[]): BlogPost[] {
     return result;
 }
 
+import { PRODUCTION_BACKEND_URL } from '@/lib/config';
+
 async function getBlogPosts(): Promise<{ posts: BlogPost[] }> {
     try {
         const rawApi = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL;
-        const apiUrl = (rawApi && !rawApi.includes('onrender.com')) ? rawApi : 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+        const apiUrl = (rawApi && !rawApi.includes('onrender.com')) ? rawApi : PRODUCTION_BACKEND_URL;
         const fetchUrl = `${apiUrl}/blog?limit=100`;
 
         const res = await fetch(fetchUrl, {

@@ -955,7 +955,11 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
     if (callEnded || !mounted) return null;
 
     return createPortal(
-        <div className={`fixed z-[30000] bg-slate-950 flex overflow-hidden animate-in fade-in duration-300 shadow-2xl transition-all border border-white/5
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={isSpeedDate ? 'Speed Date Call' : `Call with ${partner.name}`}
+            className={`fixed z-[30000] bg-slate-950 flex overflow-hidden animate-in fade-in duration-300 shadow-2xl transition-all border border-white/5
             ${isMaximized ? 'inset-0' : 'bottom-20 lg:bottom-4 right-3 sm:right-4 w-[min(18rem,calc(100vw-1.5rem))] h-[min(420px,65dvh)] sm:w-80 sm:h-[500px] rounded-3xl border border-white/10 shadow-[0_15px_40px_rgba(0,0,0,0.5)]'}
         `}>
             {/* Custom Animation Keyframes and CSS Classes */}

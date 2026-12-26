@@ -680,6 +680,9 @@ const StoryModal = ({
 
     const modalMarkup = (
         <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={isOwner ? 'Your story' : `${displayName}'s story`}
             style={isViewportMobile && isKeyboardOpen && viewportHeight > 0 ? { height: viewportHeight, top: viewportTop, bottom: 'auto', maxHeight: `${viewportHeight}px` } : undefined}
             className="fixed inset-0 z-[99990] bg-black w-full h-[100dvh] max-h-[100dvh] flex flex-col justify-between overflow-hidden select-none animate-in fade-in duration-200"
             onClick={() => {

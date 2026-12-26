@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
 import { ShieldAlert, PhoneForwarded, MapPin, X, Check } from 'lucide-react';
@@ -12,11 +12,33 @@ export default function DateSafetyOverlay() {
     const [showSOS, setShowSOS] = useState(false);
     const [fakingCall, setFakingCall] = useState(false);
     const [showSafetyCheck, setShowSafetyCheck] = useState(false);
+    const fakeCallStartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const fakeCallStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const fakeCallAudioRef = useRef<HTMLAudioElement | null>(null);
+
+    const stopFakeCallResources = () => {
+        if (fakeCallStartTimerRef.current) {
+            clearTimeout(fakeCallStartTimerRef.current);
+            fakeCallStartTimerRef.current = null;
+        }
+        if (fakeCallStopTimerRef.current) {
+            clearTimeout(fakeCallStopTimerRef.current);
+            fakeCallStopTimerRef.current = null;
+        }
+        if (fakeCallAudioRef.current) {
+            fakeCallAudioRef.current.pause();
+            fakeCallAudioRef.current.src = '';
+            fakeCallAudioRef.current = null;
+        }
+    };
 
     useEffect(() => {
         fetchActiveDate();
         const interval = setInterval(fetchActiveDate, 30000); // Poll every 30s
-        return () => clearInterval(interval);
+        return () => {
+            clearInterval(interval);
+            stopFakeCallResources();
+        };
     }, []);
 
     const fetchActiveDate = async () => {
@@ -55,18 +77,18 @@ export default function DateSafetyOverlay() {
     };
 
     const handleFakeCall = () => {
+        stopFakeCallResources();
         setFakingCall(true);
         toast.success("Initiating fake call... Your phone will ring in 10 seconds.");
-        setTimeout(() => {
-            // Real implementation would use capacitor native call plugin
-            // For now, we simulate a loud ringtone if in browser
+        fakeCallStartTimerRef.current = setTimeout(() => {
             const audio = new Audio('/sounds/ringtone.wav');
             audio.loop = true;
+            fakeCallAudioRef.current = audio;
             audio.play().catch(() => {
                 toast.success("🚨 FAKE CALL INCOMING 🚨");
             });
-            setTimeout(() => {
-                audio.pause();
+            fakeCallStopTimerRef.current = setTimeout(() => {
+                stopFakeCallResources();
                 setFakingCall(false);
             }, 15000);
         }, 10000);
@@ -171,12 +193,23 @@ export default function DateSafetyOverlay() {
         }, { enableHighAccuracy: true });
     };
 
+    useEffect(() => {
+        if (!showSOS) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setShowSOS(false);
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [showSOS]);
+
     if (loading || !activeDate) return null;
 
     return (
         <>
             {/* Minimal persistent bubble (stacked cleanly above mobile/tablet Guru button and below fullscreen overlays) */}
-            <button 
+            <button
+                type="button"
+                aria-label="Open date safety tools"
                 onClick={() => setShowSOS(true)}
                 className="fixed bottom-40 right-4 lg:bottom-24 lg:left-6 lg:right-auto z-[1950] w-14 h-14 bg-rose-600 rounded-full shadow-[0_0_20px_rgba(225,29,72,0.5)] flex items-center justify-center animate-pulse hover:scale-105 transition-transform"
             >
@@ -185,9 +218,22 @@ export default function DateSafetyOverlay() {
 
             {/* Expanded Safety Modal */}
             {showSOS && (
-                <div className="fixed inset-0 z-[6000] bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center animate-in fade-in duration-200">
-                    <div className="bg-white dark:bg-gray-900 w-full sm:w-[400px] rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-in slide-in-from-bottom-8 sm:zoom-in-95 duration-300 relative border border-rose-100 dark:border-rose-900">
-                        <button onClick={() => setShowSOS(false)} className="absolute top-4 right-4 p-2 bg-gray-100 dark:bg-gray-800 rounded-full text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors">
+                <div
+                    className="fixed inset-0 z-[6000] bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center animate-in fade-in duration-200"
+                    onClick={(e) => { if (e.target === e.currentTarget) setShowSOS(false); }}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="date-safety-modal-title"
+                        className="bg-white dark:bg-gray-900 w-full sm:w-[400px] rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-in slide-in-from-bottom-8 sm:zoom-in-95 duration-300 relative border border-rose-100 dark:border-rose-900"
+                    >
+                        <button
+                            type="button"
+                            aria-label="Close safety menu"
+                            onClick={() => setShowSOS(false)}
+                            className="absolute top-4 right-4 h-9 w-9 flex items-center justify-center bg-gray-100 dark:bg-gray-800 rounded-full text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors"
+                        >
                             <X size={20} />
                         </button>
 
@@ -195,7 +241,7 @@ export default function DateSafetyOverlay() {
                             <div className="w-16 h-16 bg-rose-100 dark:bg-rose-900/30 text-rose-600 rounded-full flex items-center justify-center mb-3">
                                 <ShieldAlert size={32} />
                             </div>
-                            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Active Date Safety</h2>
+                            <h2 id="date-safety-modal-title" className="text-xl font-bold text-gray-900 dark:text-white">Active Date Safety</h2>
                             <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                                 Meeting at {activeDate.location_name}
                             </p>
@@ -265,11 +311,16 @@ export default function DateSafetyOverlay() {
             {/* Aggressive Safety Check Popup */}
             {showSafetyCheck && (
                 <div className="fixed inset-0 z-[7000] bg-rose-900/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in zoom-in duration-300">
-                    <div className="bg-white dark:bg-gray-900 w-full max-w-sm rounded-3xl p-8 shadow-2xl text-center border-4 border-rose-500">
+                    <div
+                        role="alertdialog"
+                        aria-modal="true"
+                        aria-labelledby="date-safety-check-title"
+                        className="bg-white dark:bg-gray-900 w-full max-w-sm rounded-3xl p-8 shadow-2xl text-center border-4 border-rose-500"
+                    >
                         <div className="w-20 h-20 bg-rose-100 dark:bg-rose-900/30 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
                             <ShieldAlert size={40} />
                         </div>
-                        <h2 className="text-2xl font-black text-gray-900 dark:text-white mb-2 uppercase tracking-wide">Are you safe?</h2>
+                        <h2 id="date-safety-check-title" className="text-2xl font-black text-gray-900 dark:text-white mb-2 uppercase tracking-wide">Are you safe?</h2>
                         <p className="text-gray-600 dark:text-gray-400 mb-8 font-medium">
                             It's been 45 minutes since your date started. We are about to trigger an SOS to your emergency contact.
                         </p>

@@ -1,21 +1,14 @@
 import { isProfileOnboardingComplete, resolveAuthenticatedRedirectPath } from './onboardingUtils';
+import { getBackendApiUrl } from './config';
 
-export const getApiUrl = () => {
-    const envUrl = process.env.NEXT_PUBLIC_API_URL;
-    if (envUrl && !envUrl.includes('onrender.com')) {
-        return envUrl;
-    }
-    if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-        return 'http://localhost:4000';
-    }
-    return 'https://lifepartner-backend-295663053086.asia-south1.run.app';
-};
+export const getApiUrl = getBackendApiUrl;
 
 const API_URL = getApiUrl();
 
 const AUTH_DB_NAME = 'lp-auth-db';
 const AUTH_DB_STORE = 'kv';
 const AUTH_DB_KEY = 'session';
+const EXPLICIT_LOGOUT_SESSION_KEY = 'lp_explicit_logout';
 
 export interface AuthSessionPayload {
     token?: string | null;
@@ -31,6 +24,30 @@ let inFlightSessionRecovery: Promise<{ token: string | null; explicitlyInvalid: 
 let inFlightSessionRestore: Promise<{ token: string | null; userId: string | null; user?: any } | null> | null = null;
 let syncedSessionTokenInTab: string | null = null;
 let hasCheckedCrossOriginCookieInTab = false;
+let authMutationEpoch = 0;
+
+export function hasExplicitLogoutFlag(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+        return sessionStorage.getItem(EXPLICIT_LOGOUT_SESSION_KEY) === '1';
+    } catch {
+        return false;
+    }
+}
+
+export function markExplicitLogout(): void {
+    if (typeof window === 'undefined') return;
+    try {
+        sessionStorage.setItem(EXPLICIT_LOGOUT_SESSION_KEY, '1');
+    } catch {}
+}
+
+export function clearExplicitLogoutFlag(): void {
+    if (typeof window === 'undefined') return;
+    try {
+        sessionStorage.removeItem(EXPLICIT_LOGOUT_SESSION_KEY);
+    } catch {}
+}
 
 function normalizeAuthValue(raw: unknown): string | null {
     if (typeof raw !== 'string') return null;
@@ -396,6 +413,7 @@ export async function persistSessionOnDevice(session: AuthSessionPayload): Promi
         : undefined;
 
     hasCheckedCrossOriginCookieInTab = false;
+    clearExplicitLogoutFlag();
     hydrateLocalStorageSession(token, userId, storedUser, onboardingCompleted);
     syncNativeBridgeSession(token, userId);
 
@@ -418,10 +436,17 @@ export async function persistSessionOnDevice(session: AuthSessionPayload): Promi
     await Promise.allSettled(tasks);
 }
 
-export async function clearPersistentAuthStorage(): Promise<void> {
+export async function clearPersistentAuthStorage(options?: { markLoggedOut?: boolean }): Promise<void> {
     if (typeof window === 'undefined') return;
+    authMutationEpoch += 1;
+    inFlightSessionRestore = null;
+    inFlightSessionRecovery = null;
     syncedSessionTokenInTab = null;
     hasCheckedCrossOriginCookieInTab = false;
+
+    if (options?.markLoggedOut !== false) {
+        markExplicitLogout();
+    }
 
     try {
         ['token', 'userId', 'user', 'onboarding_completed'].forEach((k) => localStorage.removeItem(k));
@@ -432,6 +457,37 @@ export async function clearPersistentAuthStorage(): Promise<void> {
         writeIndexedDbSession(null),
         writeCacheStorageSession(null),
         deleteServerSessionCookie(),
+    ]);
+}
+
+/**
+ * Performs a complete, race-free logout across backend cookies, first-party HttpOnly cookie,
+ * native AndroidBridge, IndexedDB, CacheStorage, and localStorage.
+ * Always marks an explicit logout flag so /login never auto-restores a stale session or redirects to /onboarding.
+ */
+export async function performClientLogout(extraLocalKeys: string[] = []): Promise<void> {
+    if (typeof window === 'undefined') return;
+    markExplicitLogout();
+    const currentToken = normalizeAuthValue((() => {
+        try { return localStorage.getItem('token'); } catch { return null; }
+    })()) || readNativeBridgeToken();
+
+    const baseUrl = getApiUrl();
+    const { signal, cleanup } = createTimeoutController(3000);
+    const backendLogoutPromise = fetch(`${baseUrl}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: currentToken ? { Authorization: `Bearer ${currentToken}` } : {},
+        signal,
+    }).catch(() => {}).finally(cleanup);
+
+    try {
+        extraLocalKeys.forEach((key) => localStorage.removeItem(key));
+    } catch (_) {}
+
+    await Promise.allSettled([
+        backendLogoutPromise,
+        clearPersistentAuthStorage({ markLoggedOut: true }),
     ]);
 }
 
@@ -485,7 +541,15 @@ export function buildNativeAppAuthHandoffUrl(nextPath?: string): string | null {
  */
 export async function restorePersistentAuthSession(baseUrl = getApiUrl()): Promise<{ token: string | null; userId: string | null; user?: any } | null> {
     if (typeof window === 'undefined') return null;
+    if (hasExplicitLogoutFlag()) {
+        const activeLocalToken = normalizeAuthValue((() => {
+            try { return localStorage.getItem('token'); } catch { return null; }
+        })());
+        if (!activeLocalToken) return null;
+    }
     if (inFlightSessionRestore) return inFlightSessionRestore;
+
+    const opEpoch = authMutationEpoch;
 
     inFlightSessionRestore = (async () => {
         let tok: string | null = null;
@@ -538,6 +602,10 @@ export async function restorePersistentAuthSession(baseUrl = getApiUrl()): Promi
             }
         }
 
+        if (opEpoch !== authMutationEpoch || (hasExplicitLogoutFlag() && !tok)) {
+            return null;
+        }
+
         const resolvedOnboarding = resolveOnboardingCompletedFlag(cachedUser, onboardingFlag);
         if (tok || uid) {
             hydrateLocalStorageSession(tok, uid, cachedUser, resolvedOnboarding);
@@ -565,6 +633,9 @@ export async function restorePersistentAuthSession(baseUrl = getApiUrl()): Promi
 
         // Same-origin HttpOnly cookie restore (succeeds inside Android WebView even when third-party cookies are blocked)
         const serverSession = await fetchServerSessionCookie();
+        if (opEpoch !== authMutationEpoch || hasExplicitLogoutFlag()) {
+            return null;
+        }
         if (serverSession?.token) {
             const mergedUser = serverSession.user || cachedUser || null;
             const nextUid = serverSession.userId || uid || normalizeAuthValue(mergedUser?.id);
@@ -588,6 +659,9 @@ export async function restorePersistentAuthSession(baseUrl = getApiUrl()): Promi
                     headers: tok ? { Authorization: `Bearer ${tok}` } : {},
                     signal,
                 });
+                if (opEpoch !== authMutationEpoch || hasExplicitLogoutFlag()) {
+                    return null;
+                }
                 if (res.ok) {
                     const data = await res.json().catch(() => null);
                     const nextToken = normalizeAuthValue(data?.token) || tok;
@@ -613,7 +687,9 @@ export async function restorePersistentAuthSession(baseUrl = getApiUrl()): Promi
         // Never return an unauthenticated (tokenless) session; redirect gates require a valid token.
         return tok ? { token: tok, userId: uid, user: cachedUser } : null;
     })().finally(() => {
-        inFlightSessionRestore = null;
+        if (opEpoch === authMutationEpoch) {
+            inFlightSessionRestore = null;
+        }
     });
 
     return inFlightSessionRestore;
@@ -621,7 +697,10 @@ export async function restorePersistentAuthSession(baseUrl = getApiUrl()): Promi
 
 async function attemptSessionTokenRecovery(baseUrl: string): Promise<{ token: string | null; explicitlyInvalid: boolean }> {
     if (typeof window === 'undefined') return { token: null, explicitlyInvalid: false };
+    if (hasExplicitLogoutFlag()) return { token: null, explicitlyInvalid: true };
     if (inFlightSessionRecovery) return inFlightSessionRecovery;
+
+    const opEpoch = authMutationEpoch;
 
     inFlightSessionRecovery = (async () => {
         let candidateToken: string | null = readNativeBridgeToken();
@@ -645,7 +724,14 @@ async function attemptSessionTokenRecovery(baseUrl: string): Promise<{ token: st
             }
         } catch (_) {}
 
+        if (opEpoch !== authMutationEpoch || hasExplicitLogoutFlag()) {
+            return { token: null, explicitlyInvalid: true };
+        }
+
         const serverSession = await fetchServerSessionCookie();
+        if (opEpoch !== authMutationEpoch || hasExplicitLogoutFlag()) {
+            return { token: null, explicitlyInvalid: true };
+        }
         if (serverSession?.token) {
             await persistSessionOnDevice({
                 token: serverSession.token,
@@ -664,6 +750,9 @@ async function attemptSessionTokenRecovery(baseUrl: string): Promise<{ token: st
                 headers: candidateToken ? { Authorization: `Bearer ${candidateToken}` } : {},
                 signal,
             });
+            if (opEpoch !== authMutationEpoch || hasExplicitLogoutFlag()) {
+                return { token: null, explicitlyInvalid: true };
+            }
             if (res.ok) {
                 const data = await res.json().catch(() => null);
                 const recoveredToken = normalizeAuthValue(data?.token);
@@ -691,7 +780,9 @@ async function attemptSessionTokenRecovery(baseUrl: string): Promise<{ token: st
 
         return { token: null, explicitlyInvalid: explicitlyInvalid && !hadTransientError };
     })().finally(() => {
-        inFlightSessionRecovery = null;
+        if (opEpoch === authMutationEpoch) {
+            inFlightSessionRecovery = null;
+        }
     });
 
     return inFlightSessionRecovery;
@@ -707,7 +798,7 @@ export async function fetchAPI(endpoint: string, options: RequestInit = {}, retr
         }
     }
     if (!token && typeof window !== 'undefined') {
-        const skipPreRestore = /^\/(auth\/(login|register|google|verify-otp|reset-password|forgot-password|token)|analytics\/|health|interactions\/beta-tester)/.test(endpoint);
+        const skipPreRestore = /^\/(auth\/(login|logout|register|google|verify-otp|reset-password|forgot-password|token)|analytics\/|health|interactions\/beta-tester)/.test(endpoint);
         if (!skipPreRestore) {
             const restored = await restorePersistentAuthSession(baseUrl).catch(() => null);
             token = restored?.token || null;
@@ -778,7 +869,7 @@ async function executeFetchAPI(endpoint: string, options: RequestInit, retries: 
     }
 
     if (res.status === 401) {
-        const isAuthEndpoint = /^\/auth\/(login|register|google|verify-otp|reset-password|forgot-password|token)/.test(endpoint);
+        const isAuthEndpoint = /^\/auth\/(login|logout|register|google|verify-otp|reset-password|forgot-password|token)/.test(endpoint);
         if (isAuthEndpoint) {
             throw new Error(data?.message || data?.error || 'Authentication failed.');
         }
@@ -1077,8 +1168,9 @@ export const api = {
         })
     },
     payments: {
-        createOrder: (amount: number, type: 'COINS' | 'PREMIUM' = 'COINS', coins: number = 0) =>
-            fetchAPI('/payments/create-order', { method: 'POST', body: JSON.stringify({ amount, type, coins }) }),
+        getConfig: () => fetchAPI('/payments/config').catch(() => null),
+        createOrder: (amount: number, type: 'COINS' | 'PREMIUM' = 'COINS', coins: number = 0, provider?: 'cashfree' | 'razorpay' | 'paypal') =>
+            fetchAPI('/payments/create-order', { method: 'POST', body: JSON.stringify({ amount, type, coins, ...(provider ? { provider } : {}) }) }),
         verifyPayment: (payload: any) => fetchAPI('/payments/verify', { method: 'POST', body: JSON.stringify(payload) })
     },
     notifications: {

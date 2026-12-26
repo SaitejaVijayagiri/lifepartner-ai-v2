@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Sparkles, Shield, Heart, ArrowRight, LogIn, UserPlus } from 'lucide-react';
 import { startGoogleOAuthFlow } from '@/lib/notifications';
-import { restorePersistentAuthSession } from '@/lib/api';
+import { restorePersistentAuthSession, hasExplicitLogoutFlag } from '@/lib/api';
 import { resolveAuthenticatedRedirectPath } from '@/lib/onboardingUtils';
 
 export default function NativeAppGate() {
@@ -16,10 +16,14 @@ export default function NativeAppGate() {
     let cancelled = false;
     (async () => {
       try {
-        const resolveDestination = () =>
+        if (hasExplicitLogoutFlag()) {
+          if (!cancelled) setCheckingAuth(false);
+          return;
+        }
+        const resolveDestination = (fallbackUser?: any) =>
           resolveAuthenticatedRedirectPath(
             localStorage.getItem('onboarding_completed'),
-            localStorage.getItem('user')
+            localStorage.getItem('user') || (fallbackUser ? JSON.stringify(fallbackUser) : null)
           );
         const token = localStorage.getItem('token');
         const userId = localStorage.getItem('userId');
@@ -28,8 +32,8 @@ export default function NativeAppGate() {
           return;
         }
         const restored = await restorePersistentAuthSession();
-        if (!cancelled && restored?.token) {
-          window.location.replace(resolveDestination());
+        if (!cancelled && restored?.token && !hasExplicitLogoutFlag()) {
+          window.location.replace(resolveDestination(restored.user));
           return;
         }
       } catch (_) {}

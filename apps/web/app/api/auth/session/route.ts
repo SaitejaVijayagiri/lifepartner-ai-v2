@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { PRODUCTION_BACKEND_URL } from '@/lib/config';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +16,7 @@ function getBackendBaseUrl(): string {
     if (envUrl && !envUrl.includes('onrender.com')) {
         return envUrl.replace(/\/$/, '');
     }
-    return 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+    return PRODUCTION_BACKEND_URL;
 }
 
 function shouldUseSecureCookie(req: NextRequest): boolean {

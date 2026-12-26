@@ -286,7 +286,7 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                     bottom: 'auto',
                     borderRadius: 0,
                 } : undefined}
-                className="w-full max-w-xl bg-slate-900 border border-indigo-500/30 rounded-3xl overflow-hidden shadow-2xl flex flex-col h-[100dvh] sm:h-[85dvh] relative z-10"
+                className="w-full max-w-xl bg-slate-900 border border-indigo-500/30 rounded-none sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col h-[100dvh] sm:h-[85dvh] relative z-10"
             >
 
                 {/* HEADER BAR */}
@@ -434,7 +434,7 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
 
                 {/* BOTTOM ACTION & INPUT BAR */}
                 {!isSearching && partner && (
-                    <div className={`${isKeyboardOpen ? 'p-2.5 space-y-2 pb-2.5' : 'p-3 space-y-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]'} bg-slate-900 border-t border-indigo-500/20 shrink-0 z-20`}>
+                    <div className={`${isKeyboardOpen ? 'px-2.5 py-2 space-y-1.5' : 'px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] space-y-2.5'} bg-slate-900/95 backdrop-blur-md border-t border-indigo-500/20 shrink-0 z-20`}>
 
                         {/* Interactive Mutual Consent Request Card */}
                         {revealRequestedByPartner && !isRevealed && (
@@ -464,29 +464,29 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                         )}
 
                         {/* Quick Control Actions */}
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                             <button
                                 onClick={handleSkip}
-                                className="flex-1 py-2 px-3 bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                                className={`flex-1 ${isKeyboardOpen ? 'py-1.5' : 'py-2'} px-2.5 sm:px-3 bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-95 cursor-pointer`}
                             >
-                                <UserX size={16} />
+                                <UserX size={15} className="shrink-0" />
                                 <span>Skip</span>
                             </button>
 
                             <button
                                 type="button"
                                 onClick={() => setShowReportModal(true)}
-                                className="py-2 px-3 bg-slate-800 hover:bg-rose-950/60 border border-rose-500/30 text-rose-300 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                                className={`${isKeyboardOpen ? 'py-1.5' : 'py-2'} px-2.5 sm:px-3 bg-slate-800 hover:bg-rose-950/60 border border-rose-500/30 text-rose-300 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-95 cursor-pointer`}
                                 title="Report and block this stranger"
                             >
-                                <Flag size={14} />
-                                <span>Report</span>
+                                <Flag size={14} className="shrink-0" />
+                                <span className="max-[359px]:hidden">Report</span>
                             </button>
 
                             <button
                                 onClick={handleRequestReveal}
                                 disabled={isRevealed || revealRequestedByMe || revealRequestedByPartner}
-                                className={`flex-1 py-2 px-4 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer ${
+                                className={`flex-1 ${isKeyboardOpen ? 'py-1.5' : 'py-2'} px-2.5 sm:px-4 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-95 cursor-pointer ${
                                     isRevealed
                                         ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300'
                                         : revealRequestedByMe
@@ -494,8 +494,15 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                                             : 'bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-white shadow-lg shadow-amber-500/20'
                                 }`}
                             >
-                                <Heart size={16} className={isRevealed ? 'fill-emerald-400' : 'fill-white'} />
-                                <span>{isRevealed ? '✓ Connected' : revealRequestedByMe ? 'Waiting Stranger...' : '🤝 Reveal & Connect'}</span>
+                                <Heart size={15} className={`shrink-0 ${isRevealed ? 'fill-emerald-400' : 'fill-white'}`} />
+                                <span>
+                                    {isRevealed ? 'Connected' : revealRequestedByMe ? 'Waiting...' : (
+                                        <>
+                                            <span className="min-[400px]:hidden">Reveal</span>
+                                            <span className="hidden min-[400px]:inline">Reveal &amp; Connect</span>
+                                        </>
+                                    )}
+                                </span>
                             </button>
                         </div>
 
@@ -529,16 +536,17 @@ export default function AnonymousStrangerChat({ onClose }: AnonymousStrangerChat
                                         }, delay);
                                     });
                                 }}
-                                placeholder="Type a message to stranger..."
-                                className="flex-1 bg-slate-800 border border-white/15 rounded-2xl px-4 py-2.5 text-base sm:text-sm text-white placeholder-gray-400 focus:outline-none focus:border-indigo-500 transition-all"
+                                placeholder="Message stranger..."
+                                className="flex-1 min-w-0 min-h-[40px] bg-slate-800 border border-white/15 rounded-full px-4 py-2 text-base md:text-sm text-white placeholder-gray-400 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/25 transition-all"
                             />
                             <button
                                 type="submit"
                                 onMouseDown={(e) => e.preventDefault()}
                                 disabled={!inputText.trim()}
-                                className="p-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-2xl transition-all shadow-md active:scale-95"
+                                aria-label="Send message"
+                                className="h-10 w-10 shrink-0 flex items-center justify-center bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:opacity-40 text-white rounded-full transition-all shadow-md active:scale-95 cursor-pointer"
                             >
-                                <Send size={18} />
+                                <Send size={17} className="-ml-0.5" />
                             </button>
                         </form>
                     </div>

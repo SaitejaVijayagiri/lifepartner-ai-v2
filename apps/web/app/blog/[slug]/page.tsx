@@ -18,6 +18,8 @@ interface BlogPost {
     created_at: string;
 }
 
+import { PRODUCTION_BACKEND_URL } from '@/lib/config';
+
 interface Props {
     params: { slug: string }
 }
@@ -25,7 +27,7 @@ interface Props {
 async function getPost(slug: string): Promise<BlogPost | null> {
     try {
         const rawApi = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL;
-        const apiUrl = (rawApi && !rawApi.includes('onrender.com')) ? rawApi.replace('localhost', '127.0.0.1') : 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+        const apiUrl = (rawApi && !rawApi.includes('onrender.com')) ? rawApi.replace('localhost', '127.0.0.1') : PRODUCTION_BACKEND_URL;
         const fetchUrl = `${apiUrl}/blog/${slug}`;
 
         const res = await fetch(fetchUrl, {
@@ -167,11 +169,11 @@ export default async function BlogPostPage({ params }: Props) {
         <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex flex-col">
             <script
                 type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}
+                dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd).replace(/</g, '\\u003c') }}
             />
             <script
                 type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+                dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd).replace(/</g, '\\u003c') }}
             />
             <Navbar />
 
@@ -189,7 +191,7 @@ export default async function BlogPostPage({ params }: Props) {
                             <h1 className="text-3xl md:text-5xl font-extrabold text-gray-900 dark:text-gray-100 leading-tight mb-6">
                                 {post.title}
                             </h1>
-                            <div className="flex items-center justify-center text-sm text-gray-500 dark:text-gray-400 dark:text-gray-500 gap-4">
+                            <div className="flex items-center justify-center text-sm text-gray-500 dark:text-gray-400 gap-4">
                                 <time dateTime={post.created_at}>
                                     Published on {new Date(post.created_at).toLocaleDateString('en-US', {
                                         year: 'numeric',
@@ -207,11 +209,17 @@ export default async function BlogPostPage({ params }: Props) {
                         </div>
 
                         <div
-                            className="prose prose-lg prose-rose mx-auto text-gray-700 dark:text-gray-300 
-                            prose-headings:font-bold prose-headings:text-gray-900 dark:text-gray-100 
+                            className="prose prose-lg prose-rose dark:prose-invert mx-auto text-gray-700 dark:text-gray-300 
+                            prose-headings:font-bold prose-headings:text-gray-900 dark:prose-headings:text-gray-100 
                             prose-a:text-rose-600 hover:prose-a:text-rose-500
                             prose-img:rounded-xl prose-img:shadow-sm"
-                            dangerouslySetInnerHTML={{ __html: post.content }}
+                            dangerouslySetInnerHTML={{
+                                __html: String(post.content || '')
+                                    .replace(/<(script|style|iframe|object|embed|form|meta|link|base)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+                                    .replace(/<(script|style|iframe|object|embed|form|meta|link|base)\b[^>]*\/?>/gi, '')
+                                    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+                                    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1=$2#$2')
+                            }}
                         />
 
                         <div className="mt-12 p-6 sm:p-8 rounded-2xl bg-gradient-to-r from-pink-50 via-rose-50 to-indigo-50 dark:from-pink-950/30 dark:via-rose-950/20 dark:to-indigo-950/30 border border-pink-200 dark:border-pink-900/50 text-center">

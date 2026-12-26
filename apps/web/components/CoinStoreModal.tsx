@@ -171,8 +171,8 @@ export default function CoinStoreModal({
     };
 
     return createPortal(
-        <div className="fixed inset-0 z-[99999] bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-300">
-            <div className="bg-white dark:bg-gray-900 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl flex flex-col max-h-[92vh] animate-in zoom-in-95 slide-in-from-bottom-4 duration-300 border border-amber-500/20">
+        <div className="fixed inset-0 z-[99999] bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-300" onClick={onClose}>
+            <div role="dialog" aria-modal="true" aria-label="Coin Store" onClick={(e) => e.stopPropagation()} className="bg-white dark:bg-gray-900 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl flex flex-col max-h-[92dvh] animate-in zoom-in-95 slide-in-from-bottom-4 duration-300 border border-amber-500/20">
                 {/* Header with Balance */}
                 <div className="relative p-5 sm:p-6 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-white flex justify-between items-center flex-shrink-0 overflow-hidden">
                     <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2 blur-xl pointer-events-none" />

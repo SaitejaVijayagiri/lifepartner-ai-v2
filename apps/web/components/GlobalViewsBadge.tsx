@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Globe, Eye, TrendingUp, Users } from 'lucide-react';
+import { getBackendApiUrl } from '@/lib/config';
 
 interface GlobalViewsBadgeProps {
     className?: string;
@@ -17,10 +18,9 @@ export default function GlobalViewsBadge({ className = '' }: GlobalViewsBadgePro
 
     useEffect(() => {
         const fetchViews = async () => {
+            if (typeof document !== 'undefined' && document.hidden) return;
             try {
-                const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-                const envUrl = process.env.NEXT_PUBLIC_API_URL;
-                const API_URL = (envUrl && !envUrl.includes('onrender.com')) ? envUrl : (isLocal ? 'http://localhost:4000' : 'https://lifepartner-backend-295663053086.asia-south1.run.app');
+                const API_URL = getBackendApiUrl();
                 const res = await fetch(`${API_URL}/analytics/views`).then(r => r.json());
                 if (res.success && res.total_views) {
                     setStats({

@@ -7,6 +7,9 @@ export const adminAuth = async (req: Request, res: Response, next: NextFunction)
         // User should already be authenticated via 'authenticateToken' middleware
         // which attaches user to req.user (id, email, etc.)
         const user = (req as any).user;
+        if (!user) {
+            return res.status(401).json({ message: "Unauthorized: Missing authenticated user" });
+        }
 
         // Check is_admin status from DB
         // NOTE: JWT payload uses 'userId', not 'id'

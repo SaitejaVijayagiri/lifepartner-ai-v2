@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Video, Sparkles, X, Users, Calendar, Clock, Radio } from 'lucide-react';
 import { fetchAPI } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
@@ -37,6 +37,14 @@ export default function HostSpeedDateModal({ onClose, onEventCreated, initialEve
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const toast = useToast();
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -90,11 +98,21 @@ export default function HostSpeedDateModal({ onClose, onEventCreated, initialEve
     };
 
     return (
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="relative w-full max-w-md bg-gray-900 border border-rose-500/30 rounded-3xl p-6 sm:p-7 shadow-[0_0_50px_rgba(244,63,94,0.2)] text-white overflow-hidden max-h-[92vh] overflow-y-auto">
+        <div
+            className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+            onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="host-speed-date-title"
+                className="relative w-full max-w-md bg-gray-900 border border-rose-500/30 rounded-3xl p-6 sm:p-7 shadow-[0_0_50px_rgba(244,63,94,0.2)] text-white overflow-hidden max-h-[92vh] overflow-y-auto"
+            >
                 <button
+                    type="button"
+                    aria-label="Close modal"
                     onClick={onClose}
-                    className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-gray-300 hover:text-white transition-colors"
+                    className="absolute top-4 right-4 h-9 w-9 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-gray-300 hover:text-white transition-colors"
                 >
                     <X size={18} />
                 </button>
@@ -107,7 +125,7 @@ export default function HostSpeedDateModal({ onClose, onEventCreated, initialEve
                     <div className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-300 text-[11px] font-bold uppercase tracking-wider">
                         <Sparkles size={12} /> Host Live Event
                     </div>
-                    <h2 className="text-2xl font-black text-white tracking-tight">
+                    <h2 id="host-speed-date-title" className="text-2xl font-black text-white tracking-tight">
                         Host a Live Speed Dating Room
                     </h2>
                     <p className="text-xs text-gray-400 max-w-xs">

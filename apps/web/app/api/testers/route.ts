@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { PRODUCTION_BACKEND_URL } from '@/lib/config';
 import fs from 'fs';
 import path from 'path';
 
@@ -67,7 +68,7 @@ function getBackendBaseUrl(): string {
     if (envUrl && !envUrl.includes('onrender.com')) {
         return envUrl.replace(/\/$/, '');
     }
-    return 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+    return PRODUCTION_BACKEND_URL;
 }
 
 // Background sync to Express Backend PostgreSQL + optional Supabase fallback
@@ -80,7 +81,8 @@ async function syncToBackend(record: TesterRecord) {
             body: JSON.stringify({
                 email: record.email,
                 name: record.name || 'Play Store Tester'
-            })
+            }),
+            signal: AbortSignal.timeout(5000)
         });
         if (res.ok) return;
     } catch (err) {
@@ -88,9 +90,9 @@ async function syncToBackend(record: TesterRecord) {
     }
 
     try {
-        const supabaseUrl = process.env.SUPABASE_URL || 'https://mxzflpidclfcdqrgimqn.supabase.co';
+        const supabaseUrl = process.env.SUPABASE_URL;
         const supabaseKey = process.env.SUPABASE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-        if (!supabaseKey) return;
+        if (!supabaseUrl || !supabaseKey) return;
 
         await fetch(`${supabaseUrl}/rest/v1/contact_inquiries`, {
             method: 'POST',
@@ -105,7 +107,8 @@ async function syncToBackend(record: TesterRecord) {
                 email: record.email,
                 message: `[Google Play Closed Beta Tester] - Opted in from landing page (Status: ${record.status})`,
                 status: record.status
-            })
+            }),
+            signal: AbortSignal.timeout(5000)
         });
     } catch (err) {
         console.warn('[API Testers] Supabase sync skipped/failed:', err);
@@ -118,7 +121,7 @@ async function isAdminAuthorized(req: NextRequest): Promise<boolean> {
     try {
         const authHeader = req.headers.get('authorization');
         const bearerMatch = authHeader && /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-        const cookieToken = req.cookies.get('token')?.value;
+        const cookieToken = req.cookies.get('lp_web_token')?.value || req.cookies.get('token')?.value;
         const token = bearerMatch ? bearerMatch[1].trim() : cookieToken;
         if (!token) return false;
 
@@ -163,9 +166,14 @@ export async function GET(req: NextRequest) {
         }
 
         if (format === 'csv') {
+            const safeCsvCell = (val: unknown) => {
+                let s = String(val ?? '');
+                if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+                return `"${s.replace(/"/g, '""')}"`;
+            };
             const csvRows = [
                 'Email,Name,Status,DateRegistered',
-                ...testers.map(t => `"${t.email}","${t.name || ''}","${t.status}","${t.createdAt}"`)
+                ...testers.map(t => `${safeCsvCell(t.email)},${safeCsvCell(t.name || '')},${safeCsvCell(t.status)},${safeCsvCell(t.createdAt)}`)
             ];
             return new NextResponse(csvRows.join('\n'), {
                 status: 200,
@@ -236,10 +244,7 @@ export async function POST(req: NextRequest) {
 
         return NextResponse.json({
             success: true,
-            alreadyRegistered: existingIndex >= 0,
-            message: existingIndex >= 0
-                ? "You're already in our tester database! We will ensure your email is added to Google Play Console."
-                : "Thank you for joining as a tester! We will add your email to Google Play Console.",
+            message: "Thank you for joining as a tester! We will ensure your email is added to Google Play Console.",
             record,
             playStoreUrl: "https://play.google.com/store/apps/details?id=com.lifepartner.ai",
             webTestingUrl: "https://play.google.com/apps/testing/com.lifepartner.ai",

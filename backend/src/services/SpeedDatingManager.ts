@@ -32,6 +32,8 @@ export class SpeedDatingManager {
     private maleQueue: Map<string, QueuedUser> = new Map();
     private femaleQueue: Map<string, QueuedUser> = new Map();
     private activeMatches: Set<string> = new Set(); // store userId that is currently in a call
+    private activePairs: Map<string, string> = new Map(); // userId -> paired partnerId
+    private pendingRevealRequests: Map<string, number> = new Map(); // "fromId->toId" -> timestamp
     private trackedSockets: Set<string> = new Set(); // sockets that joined Speed Dating on this instance
     private trackedActiveUsers: Set<string> = new Set(); // users paired via Speed Dating on this instance
 
@@ -243,10 +245,42 @@ export class SpeedDatingManager {
 
     public endActiveMatch(userId: string) {
         const hadActive = this.activeMatches.delete(userId);
+        const partnerId = this.activePairs.get(userId);
+        if (partnerId) {
+            this.activePairs.delete(userId);
+            if (this.activePairs.get(partnerId) === userId) {
+                this.activePairs.delete(partnerId);
+            }
+            this.pendingRevealRequests.delete(`${userId}->${partnerId}`);
+            this.pendingRevealRequests.delete(`${partnerId}->${userId}`);
+        }
         const wasSdUser = this.trackedActiveUsers.delete(userId);
         if (isRedisReady() && (hadActive || wasSdUser)) {
             getRedisClient()!.hdel(REDIS_SD_ACTIVE, userId).catch(() => {});
         }
+    }
+
+    public areUsersActivelyPaired(userA: string, userB: string): boolean {
+        if (!userA || !userB || userA === userB) return false;
+        return this.activePairs.get(userA) === userB && this.activePairs.get(userB) === userA;
+    }
+
+    public recordRevealRequest(fromUserId: string, toUserId: string): boolean {
+        if (!this.areUsersActivelyPaired(fromUserId, toUserId)) return false;
+        this.pendingRevealRequests.set(`${fromUserId}->${toUserId}`, Date.now());
+        return true;
+    }
+
+    public consumeRevealRequest(fromUserId: string, toUserId: string): boolean {
+        if (!this.areUsersActivelyPaired(fromUserId, toUserId)) return false;
+        const key = `${fromUserId}->${toUserId}`;
+        const ts = this.pendingRevealRequests.get(key);
+        if (!ts || Date.now() - ts > 15 * 60 * 1000) {
+            this.pendingRevealRequests.delete(key);
+            return false;
+        }
+        this.pendingRevealRequests.delete(key);
+        return true;
     }
 
     private async broadcastLobbyStats() {
@@ -437,6 +471,8 @@ export class SpeedDatingManager {
                     this.femaleQueue.delete(femaleUser.userId);
                     this.activeMatches.add(maleUser.userId);
                     this.activeMatches.add(femaleUser.userId);
+                    this.activePairs.set(maleUser.userId, femaleUser.userId);
+                    this.activePairs.set(femaleUser.userId, maleUser.userId);
 
                     if (redis) {
                         await Promise.all([

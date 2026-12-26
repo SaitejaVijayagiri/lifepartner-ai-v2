@@ -1,4 +1,5 @@
 'use client';
+import { getBackendApiUrl } from '@/lib/config';
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -52,8 +53,7 @@ export default function AISoulmateSpotlight({
 
         const fetchSoulmate = async () => {
             try {
-                const envUrl = process.env.NEXT_PUBLIC_API_URL;
-                const apiBase = (envUrl && !envUrl.includes('onrender.com')) ? envUrl : 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+                const apiBase = getBackendApiUrl();
                 const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
                 if (!token) return;
 

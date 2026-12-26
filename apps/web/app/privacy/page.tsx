@@ -90,7 +90,7 @@ export default function PrivacyPage() {
                                     <li><em>AI Matchmaking &amp; Safety Moderation:</em> Google Gemini and NVIDIA inference APIs for AI compatibility advice and automated photo/content safety screening.</li>
                                     <li><em>Push Notifications:</em> OneSignal and Firebase Cloud Messaging (FCM) to deliver real-time match, message, and call alerts.</li>
                                     <li><em>Opt-In Ads &amp; Analytics:</em> Google AdMob (Android rewarded video ads using Google Advertising ID subject to your device ad settings), Google AdSense (web), and Google Analytics (web).</li>
-                                    <li><em>Infrastructure, Location &amp; Web Payments:</em> Cloud media storage (Cloudflare R2 / Supabase / Cloudinary), BigDataCloud reverse geocoding for city names, and Razorpay / Cashfree Payments (web checkouts only).</li>
+                                    <li><em>Infrastructure, Location &amp; Web Payments:</em> Cloud media storage (Cloudflare R2 / Supabase / Cloudinary), BigDataCloud reverse geocoding for city names, and PayPal / Razorpay / Cashfree Payments (web checkouts only).</li>
                                 </ul>
                             </li>
                             <li><strong>For Legal &amp; Safety Compliance:</strong> We may disclose information if required to do so by a lawful court order, summons, or legal process issued by competent law enforcement agencies to investigate cyber fraud, harassment, or imminent harm.</li>

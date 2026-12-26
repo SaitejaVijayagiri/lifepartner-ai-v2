@@ -236,7 +236,7 @@ export default function PricingPage() {
                                 <strong>Instant Digital Fulfillment:</strong> All purchased Coins, Profile Boosts, and VIP Premium memberships are digital services credited to your registered LifePartner AI account immediately after successful payment verification.
                             </p>
                             <p>
-                                <strong>Authorized Payment Partners:</strong> Web checkouts are securely processed via RBI-regulated payment aggregators (<strong>Razorpay / Cashfree Payments</strong>) supporting UPI, domestic &amp; international Debit/Credit Cards (Visa, Mastercard, Amex), and Net Banking. We do not store card numbers, CVVs, or UPI PINs on our servers.
+                                <strong>Authorized Payment Partners:</strong> Web checkouts are securely processed via authorized payment providers (<strong>PayPal</strong> for international USD payments, and <strong>Razorpay / Cashfree Payments</strong> for India UPI, Debit/Credit Cards, and Net Banking). We do not store card numbers, CVVs, or UPI PINs on our servers.
                             </p>
                         </div>
                         <div className="space-y-2">

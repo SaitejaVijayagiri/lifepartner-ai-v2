@@ -39,6 +39,25 @@ export async function openGatewayCheckout(
         onError: (err: Error) => void;
     }
 ) {
+    if (orderRes?.provider === 'paypal') {
+        if (!orderRes?.approval_url) {
+            throw new Error('Failed to create PayPal approval URL.');
+        }
+        let parsedApprovalUrl: URL;
+        try {
+            parsedApprovalUrl = new URL(orderRes.approval_url);
+        } catch {
+            throw new Error('Invalid PayPal approval URL.');
+        }
+        const host = parsedApprovalUrl.hostname.toLowerCase();
+        const isAllowedPayPalHost = host === 'paypal.com' || host.endsWith('.paypal.com');
+        if (parsedApprovalUrl.protocol !== 'https:' || !isAllowedPayPalHost) {
+            throw new Error('Untrusted PayPal approval URL.');
+        }
+        window.location.href = parsedApprovalUrl.toString();
+        return;
+    }
+
     if (orderRes?.provider === 'razorpay') {
         const loaded = await loadRazorpayScript();
         if (!loaded || !window.Razorpay) {

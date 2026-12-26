@@ -261,4 +261,123 @@ describe('Wallet & Payments', () => {
             expect(prisma.users.update).toHaveBeenCalled();
         });
     });
+
+    describe('PayPal Orders v2 International Support', () => {
+        const origProvider = process.env.PAYMENT_PROVIDER;
+        const origClientId = process.env.PAYPAL_CLIENT_ID;
+        const origClientSecret = process.env.PAYPAL_CLIENT_SECRET;
+
+        beforeEach(() => {
+            process.env.PAYMENT_PROVIDER = 'paypal';
+            process.env.PAYPAL_CLIENT_ID = 'pp_test_client_id';
+            process.env.PAYPAL_CLIENT_SECRET = 'pp_test_client_secret';
+        });
+
+        afterEach(() => {
+            process.env.PAYMENT_PROVIDER = origProvider;
+            process.env.PAYPAL_CLIENT_ID = origClientId;
+            process.env.PAYPAL_CLIENT_SECRET = origClientSecret;
+        });
+
+        it('creates a PayPal USD order and returns approval_url', async () => {
+            (prisma.users.findUnique as jest.Mock).mockResolvedValue({
+                email: 'global@example.com',
+                full_name: 'Global User',
+                gender: 'male',
+                is_premium: false,
+            });
+            (global.fetch as jest.Mock)
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ access_token: 'pp_tok_123' }),
+                })
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({
+                        id: 'PAYPAL_ORDER_1',
+                        links: [{ rel: 'approve', href: 'https://www.sandbox.paypal.com/checkoutnow?token=PAYPAL_ORDER_1' }],
+                    }),
+                });
+
+            const res = await request(app)
+                .post('/payments/create-order')
+                .send({ amount: 499, type: 'PREMIUM', provider: 'paypal' });
+
+            expect(res.status).toBe(200);
+            expect(res.body.provider).toBe('paypal');
+            expect(res.body.order_id).toBe('PAYPAL_ORDER_1');
+            expect(res.body.amount_usd).toBe('6.00');
+            expect(res.body.approval_url).toContain('paypal.com');
+        });
+
+        it('rejects PayPal verification when order belongs to a different user', async () => {
+            (global.fetch as jest.Mock)
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ access_token: 'pp_tok_123' }),
+                })
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({
+                        id: 'PAYPAL_ORDER_OTHER',
+                        status: 'APPROVED',
+                        purchase_units: [{
+                            custom_id: JSON.stringify({ userId: 'another-user', type: 'SUBSCRIPTION', coins: 0, amountInr: 499 }),
+                        }],
+                    }),
+                });
+
+            const res = await request(app)
+                .post('/payments/verify')
+                .send({ provider: 'paypal', orderId: 'PAYPAL_ORDER_OTHER' });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toContain('Order does not belong');
+            expect(prisma.users.update).not.toHaveBeenCalled();
+        });
+
+        it('captures an approved PayPal order and credits VIP membership', async () => {
+            (prisma.transactions.findFirst as jest.Mock).mockResolvedValue(null);
+            (prisma.transactions.create as jest.Mock).mockResolvedValue({
+                id: 'tx_pp_1',
+                users: { full_name: 'Global User', email: 'global@example.com' },
+            });
+            (global.fetch as jest.Mock)
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({ access_token: 'pp_tok_123' }),
+                })
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({
+                        id: 'PAYPAL_ORDER_OK',
+                        status: 'APPROVED',
+                        purchase_units: [{
+                            amount: { currency_code: 'USD', value: '6.00' },
+                            custom_id: JSON.stringify({ userId: 'my-user-id', type: 'SUBSCRIPTION', coins: 0, amountInr: 499 }),
+                        }],
+                    }),
+                })
+                .mockResolvedValueOnce({
+                    ok: true,
+                    json: async () => ({
+                        id: 'PAYPAL_ORDER_OK',
+                        status: 'COMPLETED',
+                        purchase_units: [{
+                            amount: { currency_code: 'USD', value: '6.00' },
+                            payments: { captures: [{ id: 'CAP_123', amount: { currency_code: 'USD', value: '6.00' } }] },
+                        }],
+                    }),
+                });
+
+            const res = await request(app)
+                .post('/payments/verify')
+                .send({ provider: 'paypal', orderId: 'PAYPAL_ORDER_OK' });
+
+            expect(res.status).toBe(200);
+            expect(res.body.success).toBe(true);
+            expect(res.body.type).toBe('SUBSCRIPTION');
+            expect(prisma.users.update).toHaveBeenCalled();
+        });
+    });
 });

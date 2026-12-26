@@ -20,7 +20,7 @@ export default function RefundPolicyPage() {
                     <h2 className="text-xl font-bold text-gray-900 mb-2">1. Nature of Services & Digital Fulfillment</h2>
                     <p>
                         LifePartner AI provides digital matchmaking, AI-powered compatibility analysis, and secure communication tools.
-                        Upon successful payment through our authorized payment gateway partner (Razorpay / Cashfree Payments), all digital items (such as LifePartner Coins) and Premium Subscriptions (such as Gold/VIP Membership) are <strong>credited and activated immediately (instant digital fulfillment)</strong> to your registered account wallet.
+                        Upon successful payment through our authorized payment gateway partner (PayPal / Razorpay / Cashfree Payments), all digital items (such as LifePartner Coins) and Premium Subscriptions (such as Gold/VIP Membership) are <strong>credited and activated immediately (instant digital fulfillment)</strong> to your registered account wallet.
                     </p>
                 </section>
 
@@ -45,9 +45,9 @@ export default function RefundPolicyPage() {
                         In rare cases where your bank account or payment method is debited but the digital Coins or subscription are not credited to your account due to network or gateway technical issues:
                     </p>
                     <ul className="list-disc pl-5 space-y-1.5 mt-2">
-                        <li><strong>Auto-Reversal:</strong> Most failed transactions are automatically reconciled by your issuing bank and the payment gateway (Razorpay / Cashfree Payments) within <strong>5 to 7 business days</strong>.</li>
+                        <li><strong>Auto-Reversal:</strong> Most failed transactions are automatically reconciled by your issuing bank and the payment gateway (PayPal / Razorpay / Cashfree Payments) within <strong>5 to 7 business days</strong>.</li>
                         <li><strong>Manual Review:</strong> If your funds are debited and not credited after 24 hours, contact our billing desk at <a href="mailto:lifepartnerai.in@gmail.com" className="text-indigo-600 font-semibold hover:underline">lifepartnerai.in@gmail.com</a> with your Payment Reference / Transaction ID and payment screenshot.</li>
-                        <li><strong>Refund Processing:</strong> Validated refund requests will be initiated through our payment gateway (Razorpay / Cashfree Payments) to the <strong>original payment method</strong> (UPI, debit/credit card, or net banking) within <strong>48 hours</strong>, and typically reflect in your source account within <strong>5 to 7 business days</strong> depending on your bank.</li>
+                        <li><strong>Refund Processing:</strong> Validated refund requests will be initiated through our payment gateway (PayPal / Razorpay / Cashfree Payments) to the <strong>original payment method</strong> (UPI, debit/credit card, PayPal, or net banking) within <strong>48 hours</strong>, and typically reflect in your source account within <strong>5 to 7 business days</strong> depending on your bank.</li>
                     </ul>
                 </section>
 

@@ -1,13 +1,5 @@
 import { MetadataRoute } from 'next';
 import { BLOG_POSTS } from '@/lib/blog-data';
-import {
-    MATRIMONY_FEATURED_LOCATIONS,
-    DATING_FEATURED_LOCATIONS,
-    FEATURED_COMMUNITIES,
-    FEATURED_PROFESSIONS,
-    MATRIMONY_FEATURED_INTENTS,
-    DATING_FEATURED_INTENTS,
-} from '@/lib/seoDirectories';
 
 export const revalidate = 3600;
 
@@ -28,16 +20,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         '/international-matrimony-platform',
         '/find-compatible-partner-hyderabad',
         '/matrimony',
-        '/matrimony/location',
-        '/matrimony/community',
-        '/matrimony/profession',
-        '/matrimony/intent',
         '/dating',
-        '/dating/location',
-        '/dating/intent',
-        '/international-men',
-        '/korean-dating',
-        '/german-dating',
         '/download',
         '/japan',
         '/korea',
@@ -103,15 +86,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             .trim()
             .toLowerCase();
 
-    const isSubstantialPost = (content?: string) => {
-        const plain = String(content || '').replace(/<[^>]+>/g, ' ').trim();
+    const isSubstantialPost = (slug: string, content?: string) => {
+        if (slug === 'why-korean-men-love-international-dating-meet-korean-boys') return false;
+        const plain = String(content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        if (
+            plain.includes('Choosing a life partner is one of the most meaningful decisions you will ever make, yet traditional platforms often force') ||
+            /^Introduction:\s*Understanding\s/i.test(plain)
+        ) return false;
         const isCjk = /[\u3040-\u30ff\u4e00-\u9faf\uac00-\ud7af]/.test(plain);
-        const wc = plain ? plain.split(/\s+/).filter(Boolean).length : 0;
+        const wc = plain ? plain.split(' ').filter(Boolean).length : 0;
         return isCjk ? plain.length >= 300 : wc >= 250;
     };
 
     let posts = BLOG_POSTS
-        .filter(post => isSubstantialPost(post.content))
+        .filter(post => isSubstantialPost(post.slug, post.content))
         .map(post => ({
             slug: post.slug,
             title: post.title,
@@ -163,57 +151,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.9,
     }));
 
-    // --- Curated High-Intent Programmatic Routes (Avoid Crawl-Budget Waste on Empty Shells) ---
-    const cityRoutes = MATRIMONY_FEATURED_LOCATIONS.map(loc => ({
-        url: `${baseUrl}/matrimony/location/${loc.slug}`,
-        lastModified: new Date(),
-        changeFrequency: 'weekly' as const,
-        priority: 0.85,
-    }));
-
-    const communityRoutes = FEATURED_COMMUNITIES.map(comm => ({
-        url: `${baseUrl}/matrimony/community/${comm.slug}`,
-        lastModified: new Date(),
-        changeFrequency: 'weekly' as const,
-        priority: 0.8,
-    }));
-
-    const professionRoutes = FEATURED_PROFESSIONS.map(prof => ({
-        url: `${baseUrl}/matrimony/profession/${prof.slug}`,
-        lastModified: new Date(),
-        changeFrequency: 'weekly' as const,
-        priority: 0.8,
-    }));
-
-    const intentMatrimonyRoutes = MATRIMONY_FEATURED_INTENTS.map(intent => ({
-        url: `${baseUrl}/matrimony/intent/${intent.slug}`,
-        lastModified: new Date(),
-        changeFrequency: 'weekly' as const,
-        priority: 0.85,
-    }));
-
-    const cityDatingRoutes = DATING_FEATURED_LOCATIONS.map(loc => ({
-        url: `${baseUrl}/dating/location/${loc.slug}`,
-        lastModified: new Date(),
-        changeFrequency: 'weekly' as const,
-        priority: 0.75,
-    }));
-
-    const intentDatingRoutes = DATING_FEATURED_INTENTS.map(intent => ({
-        url: `${baseUrl}/dating/intent/${intent.slug}`,
-        lastModified: new Date(),
-        changeFrequency: 'weekly' as const,
-        priority: 0.8,
-    }));
-
+    // Programmatic leaf shells (/matrimony/*/* and /dating/*/*) are intentionally omitted from
+    // sitemap.xml so crawlers and AdSense reviewers focus on core hubs and original editorial guides.
+    // Direct URLs remain live with HTTP 200.
     return [
         ...routes,
         ...blogRoutes,
-        ...cityRoutes,
-        ...communityRoutes,
-        ...professionRoutes,
-        ...intentMatrimonyRoutes,
-        ...cityDatingRoutes,
-        ...intentDatingRoutes,
     ];
 }

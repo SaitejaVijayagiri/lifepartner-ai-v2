@@ -25,15 +25,20 @@ interface BlogPost {
     created_at: string;
 }
 
-const isSubstantialPost = (content?: string) => {
-    const plain = String(content || '').replace(/<[^>]+>/g, ' ').trim();
+const isSubstantialPost = (slug: string, content?: string) => {
+    if (slug === 'why-korean-men-love-international-dating-meet-korean-boys') return false;
+    const plain = String(content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (
+        plain.includes('Choosing a life partner is one of the most meaningful decisions you will ever make, yet traditional platforms often force') ||
+        /^Introduction:\s*Understanding\s/i.test(plain)
+    ) return false;
     const isCjk = /[\u3040-\u30ff\u4e00-\u9faf\uac00-\ud7af]/.test(plain);
-    const wc = plain ? plain.split(/\s+/).filter(Boolean).length : 0;
+    const wc = plain ? plain.split(' ').filter(Boolean).length : 0;
     return isCjk ? plain.length >= 300 : wc >= 250;
 };
 
 const staticPosts: BlogPost[] = BLOG_POSTS
-    .filter((p) => isSubstantialPost(p.content))
+    .filter((p) => isSubstantialPost(p.slug, p.content))
     .map((p, i) => ({
         id: String(i),
         slug: p.slug,

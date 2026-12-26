@@ -222,7 +222,15 @@ export default function RootLayout({
               adPath.indexOf('/profile') === 0 ||
               adPath.indexOf('/native-app') === 0 ||
               adPath.indexOf('/pricing') === 0 ||
-              adPath.indexOf('/download') === 0;
+              adPath.indexOf('/download') === 0 ||
+              adPath.indexOf('/matrimony/') === 0 ||
+              adPath.indexOf('/dating/') === 0 ||
+              adPath.indexOf('/korean-dating') === 0 ||
+              adPath.indexOf('/german-dating') === 0 ||
+              adPath.indexOf('/international-men') === 0 ||
+              adPath.indexOf('/chat-with-boys') === 0 ||
+              adPath.indexOf('/omegle-alternative') === 0 ||
+              adPath.indexOf('/stranger-chat') === 0;
             var isNative = document.documentElement.hasAttribute('data-capacitor') || !!window.AndroidBridge || !!window.androidBridge || /LifePartnerApp|Capacitor/i.test(navigator.userAgent);
             if (!isExcludedAdRoute && !isNative && !document.getElementById('adsense-sdk-js')) {
               var adScript = document.createElement('script');

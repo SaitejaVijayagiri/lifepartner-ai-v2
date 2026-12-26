@@ -189,6 +189,35 @@ export default function PrivacyPage() {
                         </div>
                     </section>
 
+                    {/* Section 11 */}
+                    <section id="cookies-ads">
+                        <h2 className="text-lg md:text-xl font-bold text-gray-900 dark:text-white mb-2">11. Cookies, Google AdSense &amp; Advertising Choices</h2>
+                        <p>
+                            On select public editorial pages (such as our relationship and safety guides on <code>/blog</code>), LifePartner AI uses third-party advertising partners, including <strong>Google AdSense</strong>, to help keep core matchmaking tools accessible. We do <strong>not</strong> display Google AdSense ads inside private chats, logged-in dashboards, checkout pages, or our native Android WebView screens.
+                        </p>
+                        <ul className="list-disc pl-5 space-y-1.5 mt-3 text-gray-700 dark:text-gray-300">
+                            <li><strong>Use of Advertising Cookies:</strong> Third-party vendors, including Google, use cookies to serve ads based on a user&apos;s prior visits to <code>lifepartnerai.in</code> or other websites.</li>
+                            <li><strong>Personalized Advertising:</strong> Google&apos;s use of advertising cookies enables it and its partners to serve ads to users based on their visit to our site and/or other sites on the Internet.</li>
+                            <li><strong>How to Opt Out:</strong> You may opt out of personalized advertising at any time by visiting{' '}
+                                <a href="https://adssettings.google.com/authenticated" target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">
+                                    Google Ads Settings
+                                </a>
+                                . You can also opt out of some third-party vendors&apos; uses of cookies for personalized advertising by visiting{' '}
+                                <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">
+                                    www.aboutads.info/choices
+                                </a>
+                                .
+                            </li>
+                            <li><strong>Browser Controls &amp; Essential Cookies:</strong> Essential cookies and local storage are used strictly for session security and preferences. You can block or delete cookies in your browser settings at any time; disabling essential cookies may affect sign-in functionality.</li>
+                        </ul>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-3">
+                            To learn more about how Google manages data in ad products, review{' '}
+                            <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 hover:underline">
+                                How Google uses information from sites or apps that use our services
+                            </a>.
+                        </p>
+                    </section>
+
                 </div>
             </div>
         </div>

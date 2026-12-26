@@ -71,10 +71,14 @@ export async function generateMetadata(
     }
 
     const isDuplicateGuideSlug = /^modern-matrimony-matchmaking-guide-2026-\d+$/i.test(params.slug);
-    const plainContent = (post.content || '').replace(/<[^>]+>/g, ' ').trim();
+    const plainContent = (post.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const isCjkPost = /[\u3040-\u30ff\u4e00-\u9faf\uac00-\ud7af]/.test(plainContent);
-    const wordCount = plainContent ? plainContent.split(/\s+/).filter(Boolean).length : 0;
-    const isThinStub = isCjkPost ? plainContent.length < 300 : wordCount < 250;
+    const wordCount = plainContent ? plainContent.split(' ').filter(Boolean).length : 0;
+    const isBoilerplateOrExcluded =
+        params.slug === 'why-korean-men-love-international-dating-meet-korean-boys' ||
+        plainContent.includes('Choosing a life partner is one of the most meaningful decisions you will ever make, yet traditional platforms often force') ||
+        /^Introduction:\s*Understanding\s/i.test(plainContent);
+    const isThinStub = isBoilerplateOrExcluded || (isCjkPost ? plainContent.length < 300 : wordCount < 250);
     const canonicalSlug = isDuplicateGuideSlug ? 'modern-matrimony-matchmaking-guide' : params.slug;
     const postTitle = post.meta_title || post.title;
     const postDesc = post.meta_description || post.excerpt;
@@ -114,10 +118,14 @@ export default async function BlogPostPage({ params }: Props) {
     }
 
     const isDuplicateGuideSlug = /^modern-matrimony-matchmaking-guide-2026-\d+$/i.test(params.slug);
-    const plainContent = (post.content || '').replace(/<[^>]+>/g, ' ').trim();
+    const plainContent = (post.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const isCjkPost = /[\u3040-\u30ff\u4e00-\u9faf\uac00-\ud7af]/.test(plainContent);
-    const wordCount = plainContent ? plainContent.split(/\s+/).filter(Boolean).length : 0;
-    const isAdEligible = isCjkPost ? plainContent.length >= 800 : wordCount >= 400;
+    const wordCount = plainContent ? plainContent.split(' ').filter(Boolean).length : 0;
+    const isBoilerplateOrExcluded =
+        params.slug === 'why-korean-men-love-international-dating-meet-korean-boys' ||
+        plainContent.includes('Choosing a life partner is one of the most meaningful decisions you will ever make, yet traditional platforms often force') ||
+        /^Introduction:\s*Understanding\s/i.test(plainContent);
+    const isAdEligible = !isBoilerplateOrExcluded && (isCjkPost ? plainContent.length >= 800 : wordCount >= 400);
     const showAds = !isDuplicateGuideSlug && isAdEligible;
 
     const articleJsonLd = {

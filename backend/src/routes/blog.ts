@@ -48,10 +48,14 @@ router.get('/', async (req, res) => {
                 return false;
             }
             if (minWords > 0) {
-                const plain = String(p.content || '').replace(/<[^>]+>/g, ' ').trim();
+                const plain = String(p.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
                 const isCjk = /[\u3040-\u30ff\u4e00-\u9faf\uac00-\ud7af]/.test(plain);
-                const wc = plain ? plain.split(/\s+/).filter(Boolean).length : 0;
-                if (isCjk ? plain.length < 300 : wc < minWords) {
+                const wc = plain ? plain.split(' ').filter(Boolean).length : 0;
+                const isBoilerplate =
+                    plain.includes('Choosing a life partner is one of the most meaningful decisions you will ever make, yet traditional platforms often force') ||
+                    /^Introduction:\s*Understanding\s/i.test(plain) ||
+                    slugKey === 'why-korean-men-love-international-dating-meet-korean-boys';
+                if (isBoilerplate || (isCjk ? plain.length < 300 : wc < minWords)) {
                     return false;
                 }
             }

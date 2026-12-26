@@ -1224,7 +1224,7 @@ export const api = {
             }),
         synthesizeGuruVoice: async (text: string, voice: string = 'Aoede'): Promise<Blob | null> => {
             try {
-                const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+                const token = typeof window !== 'undefined' ? (localStorage.getItem('token') || sessionStorage.getItem('token')) : null;
                 const resp = await fetch(`${API_URL}/ai/guru-tts`, {
                     method: 'POST',
                     headers: {
@@ -1234,11 +1234,20 @@ export const api = {
                     credentials: 'include',
                     body: JSON.stringify({ text, voice }),
                 });
-                if (!resp.ok) return null;
+                if (!resp.ok) {
+                    console.warn(`[GuruTTS] HTTP ${resp.status}`);
+                    return null;
+                }
                 const ct = resp.headers.get('content-type') || '';
-                if (!ct.includes('audio')) return null;
-                return await resp.blob();
-            } catch {
+                if (!ct.includes('audio')) {
+                    console.warn(`[GuruTTS] Unexpected Content-Type: ${ct}`);
+                    return null;
+                }
+                const buf = await resp.arrayBuffer();
+                if (buf.byteLength < 200) return null;
+                return new Blob([buf], { type: 'audio/wav' });
+            } catch (err: any) {
+                console.warn('[GuruTTS] Fetch failed:', err?.message || err);
                 return null;
             }
         },

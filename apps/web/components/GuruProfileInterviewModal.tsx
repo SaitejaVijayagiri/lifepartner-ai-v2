@@ -30,9 +30,9 @@ export interface GuruQuestionItem {
 }
 
 const VOICE_OPTIONS = [
-    { id: 'Aoede', label: 'Aoede (Warm)' },
-    { id: 'Kore', label: 'Kore (Calm)' },
-    { id: 'Charon', label: 'Charon (Deep M)' },
+    { id: 'Aoede', label: 'Aoede' },
+    { id: 'Kore', label: 'Kore' },
+    { id: 'Charon', label: 'Charon' },
 ] as const;
 
 const DEFAULT_QUESTIONS: GuruQuestionItem[] = [
@@ -146,6 +146,7 @@ export default function GuruProfileInterviewModal({
     const [isSpeaking, setIsSpeaking] = useState(false);
     const [isLoadingVoice, setIsLoadingVoice] = useState(false);
     const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+    const [voiceEngine, setVoiceEngine] = useState<'gemini' | 'browser' | null>(null);
 
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const audioCacheRef = useRef<Map<string, string>>(new Map());
@@ -269,7 +270,10 @@ export default function GuruProfileInterviewModal({
             utterance.rate = 0.96;
             utterance.pitch = 1.0;
             utterance.onstart = () => {
-                if (speakSeqRef.current === seq) setIsSpeaking(true);
+                if (speakSeqRef.current === seq) {
+                    setVoiceEngine('browser');
+                    setIsSpeaking(true);
+                }
             };
             utterance.onend = () => {
                 if (speakSeqRef.current === seq) {
@@ -307,9 +311,13 @@ export default function GuruProfileInterviewModal({
         if (url && audioRef.current) {
             try {
                 const audio = audioRef.current;
+                audio.muted = false;
+                audio.volume = 1.0;
                 audio.src = url;
+                audio.load();
                 audio.onplay = () => {
                     if (speakSeqRef.current === seq) {
+                        setVoiceEngine('gemini');
                         setIsSpeaking(true);
                         setAutoplayBlocked(false);
                     }
@@ -551,8 +559,8 @@ export default function GuruProfileInterviewModal({
                 onClose();
             }}
         >
-            {/* Persistent hidden audio element unlocked on user tap */}
-            <audio ref={audioRef} playsInline preload="auto" className="hidden" />
+            {/* Persistent audio element unlocked on user tap (avoid display:none for WebView compatibility) */}
+            <audio ref={audioRef} playsInline preload="auto" aria-hidden="true" style={{ position: 'absolute', width: 0, height: 0, opacity: 0, pointerEvents: 'none' }} />
 
             <div
                 role="dialog"
@@ -585,7 +593,9 @@ export default function GuruProfileInterviewModal({
                                 </h2>
                                 <p className="text-[11px] text-white/85 truncate">
                                     {isSpeaking
-                                        ? `Speaking (${selectedVoice})...`
+                                        ? (voiceEngine === 'gemini'
+                                            ? `Studio HD (${selectedVoice})...`
+                                            : `Device Voice (${selectedVoice})...`)
                                         : isLoadingVoice
                                             ? 'Preparing Guru voice...'
                                             : isListening
@@ -713,17 +723,24 @@ export default function GuruProfileInterviewModal({
                                         {m.text}
                                     </div>
                                     {m.role === 'guru' && i === latestGuruIdx && (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setVoiceOutputEnabled(true);
-                                                speakText(m.text);
-                                            }}
-                                            className="mt-1 ml-1 inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-                                        >
-                                            <Volume2 size={11} />
-                                            <span>{isSpeaking ? 'Speaking...' : 'Play voice'}</span>
-                                        </button>
+                                        <div className="mt-1 ml-1 flex items-center gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setVoiceOutputEnabled(true);
+                                                    speakText(m.text);
+                                                }}
+                                                className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                            >
+                                                <Volume2 size={11} />
+                                                <span>{isSpeaking ? 'Speaking...' : 'Play voice'}</span>
+                                            </button>
+                                            {voiceEngine === 'browser' && (
+                                                <span className="text-[9px] text-amber-600 dark:text-amber-400 font-semibold">
+                                                    (fallback)
+                                                </span>
+                                            )}
+                                        </div>
                                     )}
                                 </div>
                             ))}

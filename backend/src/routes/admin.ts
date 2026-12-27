@@ -3,6 +3,7 @@ import { prisma } from '../prisma';
 import { authenticateToken, invalidateAuthCache } from '../middleware/auth';
 import { adminAuth } from '../middleware/adminAuth';
 import { EmailService } from '../services/email';
+import { EmailTracker } from '../services/emailTracker';
 import { matchCache } from './matches';
 import { clearFeaturedCache } from './profile';
 import {
@@ -376,8 +377,19 @@ router.get('/transactions', async (req, res) => {
 // PERFORMANCE FIX: The previous implementation awaited all email sends inline, blocking the
 // Node.js event loop for minutes when user bases are large (~8 emails/sec * thousands of users).
 // Now responds immediately with 202 Accepted and runs the job in the background.
+const ALLOWED_CAMPAIGN_TYPES = new Set(['all', 'onboarding', 'reengagement', 'view_teasers', 'invite', 'witty_reengagement']);
+const DAILY_CAMPAIGN_EMAIL_CAP = 10;
+let isCampaignRunning = false;
+
 router.post('/send-campaign', async (req: any, res) => {
-    const { type = 'all', inviteEmails = [] } = req.body;
+    const { type = 'all', inviteEmails = [] } = req.body || {};
+    if (typeof type !== 'string' || !ALLOWED_CAMPAIGN_TYPES.has(type)) {
+        return res.status(400).json({ error: `Invalid campaign type. Allowed: ${Array.from(ALLOWED_CAMPAIGN_TYPES).join(', ')}` });
+    }
+    if (isCampaignRunning) {
+        return res.status(409).json({ error: 'A campaign is already running in the background. Please wait for it to finish.' });
+    }
+    isCampaignRunning = true;
     const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
     // Respond immediately — client gets an instant acknowledgement
@@ -406,11 +418,22 @@ router.post('/send-campaign', async (req: any, res) => {
                     const hasBio = Boolean(u.profiles.raw_prompt || meta.bio);
                     return !meta.onboarding_completed && !(hasPhotos && hasBio);
                 });
+                const emailTrackerOnb = EmailTracker.getInstance();
+                let dailySentOnb = await emailTrackerOnb.getDailyCampaignSentCount();
+                let onboardingSent = 0;
                 for (const user of notOnboarded) {
+                    if (dailySentOnb >= DAILY_CAMPAIGN_EMAIL_CAP) {
+                        console.log(`[Campaign] Onboarding halted at daily cap (${DAILY_CAMPAIGN_EMAIL_CAP}) to protect OTP quota.`);
+                        break;
+                    }
+                    if (!user.email || (await emailTrackerOnb.isSuppressed(user.email))) continue;
                     await EmailService.sendOnboardingReminderEmail(user.email, user.full_name || 'there');
+                    await emailTrackerOnb.recordCampaignSent(user.email, 'onboarding', 'Finish your LifePartner AI profile');
+                    dailySentOnb++;
+                    onboardingSent++;
                     await sleep(120); // Rate-limit: ~8 emails/sec
                 }
-                result.onboarding_sent = notOnboarded.length;
+                result.onboarding_sent = onboardingSent;
                 console.log(`[Campaign] Onboarding: sent ${notOnboarded.length} reminders`);
             }
 
@@ -429,17 +452,28 @@ router.post('/send-campaign', async (req: any, res) => {
                 const inactive = users.filter((u: any) => {
                     const meta = (u.profiles?.metadata as any) || {};
                     const lastSeen = meta.last_seen_at ? new Date(meta.last_seen_at) : (u.created_at ? new Date(u.created_at) : null);
-                    return lastSeen && lastSeen < cutoff;
+                    return !meta.email_opt_out && lastSeen && lastSeen < cutoff;
                 });
 
+                const emailTrackerReeng = EmailTracker.getInstance();
+                let dailySentReeng = await emailTrackerReeng.getDailyCampaignSentCount();
+                let reengSent = 0;
                 for (const user of inactive) {
+                    if (dailySentReeng >= DAILY_CAMPAIGN_EMAIL_CAP) {
+                        console.log(`[Campaign] Re-engagement halted at daily cap (${DAILY_CAMPAIGN_EMAIL_CAP}) to protect OTP quota.`);
+                        break;
+                    }
+                    if (!user.email || (await emailTrackerReeng.isSuppressed(user.email))) continue;
                     const meta = (user.profiles?.metadata as any) || {};
                     const lastSeen = meta.last_seen_at ? new Date(meta.last_seen_at) : new Date(user.created_at!);
                     const days = Math.floor((Date.now() - lastSeen.getTime()) / (1000 * 60 * 60 * 24));
                     await EmailService.sendReEngagementEmail(user.email, user.full_name || 'there', days);
+                    await emailTrackerReeng.recordCampaignSent(user.email, 'reengagement', 'New matches waiting on LifePartner AI');
+                    dailySentReeng++;
+                    reengSent++;
                     await sleep(120);
                 }
-                result.reengagement_sent = inactive.length;
+                result.reengagement_sent = reengSent;
                 console.log(`[Campaign] Re-engagement: sent ${inactive.length} emails`);
             }
 
@@ -531,6 +565,8 @@ router.post('/send-campaign', async (req: any, res) => {
             console.log('[Campaign] Completed:', result);
         } catch (err) {
             console.error('[Campaign] Background job failed:', err);
+        } finally {
+            isCampaignRunning = false;
         }
     })();
 });

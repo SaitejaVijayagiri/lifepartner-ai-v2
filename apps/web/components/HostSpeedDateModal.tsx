@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Video, Sparkles, X, Users, Calendar, Clock, Radio } from 'lucide-react';
 import { fetchAPI } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
@@ -13,6 +13,7 @@ interface HostSpeedDateModalProps {
 
 export default function HostSpeedDateModal({ onClose, onEventCreated, initialEvent }: HostSpeedDateModalProps) {
     const isEditMode = !!initialEvent;
+    const submittingRef = useRef(false);
     const [title, setTitle] = useState(initialEvent?.title || '');
     const [description, setDescription] = useState(initialEvent?.description || '');
     const [targetGender, setTargetGender] = useState<'all' | 'female' | 'male'>(initialEvent?.target_gender || 'all');
@@ -48,6 +49,7 @@ export default function HostSpeedDateModal({ onClose, onEventCreated, initialEve
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (submittingRef.current) return;
         if (!title.trim()) {
             toast.error('Please enter an event title');
             return;
@@ -67,6 +69,7 @@ export default function HostSpeedDateModal({ onClose, onEventCreated, initialEve
             scheduled_at = schedObj.toISOString();
         }
 
+        submittingRef.current = true;
         setIsSubmitting(true);
         try {
             const endpoint = isEditMode ? `/dates/events/${initialEvent.id}` : '/dates/events/create';
@@ -93,6 +96,7 @@ export default function HostSpeedDateModal({ onClose, onEventCreated, initialEve
         } catch (e: any) {
             toast.error(e.message || 'Error saving live event');
         } finally {
+            submittingRef.current = false;
             setIsSubmitting(false);
         }
     };

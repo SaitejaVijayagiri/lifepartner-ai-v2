@@ -76,6 +76,8 @@ export const uploadToCloudinary = async (
 };
 
 /**
+ * Checks whether a URL points to Cloudinary storage.
+ */
 export const isCloudinaryUrl = (url: string): boolean => {
     return typeof url === 'string' && url.includes('res.cloudinary.com');
 };

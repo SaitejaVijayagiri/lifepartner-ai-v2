@@ -106,7 +106,12 @@ export default function CommunityChat({
         const onMsg = (msg: any) => {
             const senderId = String(msg?.sender?.id || msg?.sender?.userId || '');
             if (senderId && blockedUserIdsRef.current.has(senderId)) return;
-            setMessages(prev => [...prev, msg].slice(-100)); // Keep last 100
+            setMessages(prev => {
+                if (msg?.id && prev.some(m => String(m?.id) === String(msg.id))) {
+                    return prev;
+                }
+                return [...prev, msg].slice(-100); // Keep last 100
+            });
         };
 
         const onUsers = (users: any[]) => {
@@ -131,7 +136,7 @@ export default function CommunityChat({
             socket.off('community_message_deleted', onDeleted);
             socket.emit('leave_community');
         };
-    }, [socket, currentUser, isActive]);
+    }, [socket, currentUser?.id, isActive]);
 
     // Auto-scroll
     useEffect(() => {

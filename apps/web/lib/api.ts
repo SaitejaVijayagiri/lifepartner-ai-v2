@@ -1121,11 +1121,12 @@ export const api = {
             return new Promise((resolve, reject) => {
                 const formData = new FormData();
                 formData.append('file', file);
-                const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+                const token = (typeof window !== 'undefined' ? normalizeAuthValue(localStorage.getItem('token')) : null) || readNativeBridgeToken();
 
                 const xhr = new XMLHttpRequest();
                 const baseUrl = getApiUrl();
                 xhr.open('POST', `${baseUrl}/messages/upload-media`);
+                xhr.withCredentials = true;
 
                 if (token) {
                     xhr.setRequestHeader('Authorization', `Bearer ${token}`);

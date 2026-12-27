@@ -45,13 +45,16 @@ export default function CompatibilityModal({
 
     useEffect(() => {
         if (!isOpen) {
-            setTimeout(() => {
+            const resetTimer = setTimeout(() => {
                 setLoading(true);
                 setReport(null);
                 setError(null);
             }, 300);
-            return;
+            return () => clearTimeout(resetTimer);
         }
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 15000);
 
         const fetchCompatibility = async () => {
             try {
@@ -65,6 +68,8 @@ export default function CompatibilityModal({
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${localStorage.getItem('token')}`
                     },
+                    credentials: 'include',
+                    signal: controller.signal,
                     body: JSON.stringify({ targetUserId })
                 });
 
@@ -73,13 +78,19 @@ export default function CompatibilityModal({
                 const data = await res.json();
                 setReport(data);
             } catch (err: any) {
+                if (err?.name === 'AbortError') return;
                 setError(err.message || 'The stars are misaligned right now. Please try again.');
             } finally {
+                clearTimeout(timeoutId);
                 setLoading(false);
             }
         };
 
         fetchCompatibility();
+        return () => {
+            clearTimeout(timeoutId);
+            controller.abort();
+        };
     }, [isOpen, targetUserId]);
 
     useEffect(() => {

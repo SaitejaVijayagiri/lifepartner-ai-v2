@@ -21,7 +21,18 @@ router.post('/', authenticateToken, async (req: any, res) => {
             return res.status(400).json({ error: "You cannot report yourself" });
         }
 
-        const report = await prisma.reports.create({
+        const existingOpenReport = typeof (prisma.reports as any)?.findFirst === 'function'
+            ? await prisma.reports.findFirst({
+                where: {
+                    reporter_id: reporterId,
+                    reported_id: reportedId,
+                    status: { in: ['pending', 'open', 'PENDING'] }
+                },
+                orderBy: { created_at: 'desc' }
+            }).catch(() => null)
+            : null;
+
+        const report = existingOpenReport || await prisma.reports.create({
             data: {
                 reporter_id: reporterId,
                 reported_id: reportedId,
@@ -30,7 +41,7 @@ router.post('/', authenticateToken, async (req: any, res) => {
             }
         });
 
-        // Automatically block the reported user to immediately protect the reporter
+        // Automatically block the reported user & clean up active matches/interactions
         try {
             await prisma.blocks.upsert({
                 where: {
@@ -45,6 +56,29 @@ router.post('/', authenticateToken, async (req: any, res) => {
                 },
                 update: {}
             });
+            await Promise.all([
+                prisma.matches?.deleteMany?.({
+                    where: {
+                        OR: [
+                            { user_a_id: reporterId, user_b_id: reportedId },
+                            { user_a_id: reportedId, user_b_id: reporterId }
+                        ]
+                    }
+                }).catch(() => {}),
+                prisma.interactions?.deleteMany?.({
+                    where: {
+                        OR: [
+                            { from_user_id: reporterId, to_user_id: reportedId },
+                            { from_user_id: reportedId, to_user_id: reporterId }
+                        ]
+                    }
+                }).catch(() => {})
+            ]);
+            try {
+                const { matchCache } = require('./matches');
+                matchCache.deletePrefix(`${reporterId}_`);
+                matchCache.deletePrefix(`${reportedId}_`);
+            } catch (_) {}
         } catch (_) {}
 
         // Auto-quarantine repeat offenders reported by >= 3 distinct users in 30 days

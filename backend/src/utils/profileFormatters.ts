@@ -344,6 +344,7 @@ export function formatFullProfile(user: any, profileRecord: any, isIdVerifiedOve
         isVerified: isIdVerified,
         isIdVerified,
         isEmailVerified: Boolean(user.is_verified),
+        voiceBioUrl: user.voice_bio_url || null,
 
         stories: (() => {
             const direct: any[] = (profileRecord?.stories as any[]) || [];

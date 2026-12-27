@@ -72,6 +72,7 @@ export default function CoinStoreModal({
     // Fetch latest balance & payment gateway config whenever modal opens
     useEffect(() => {
         if (isOpen) {
+            setBoostSuccess(false);
             setActiveTab(isNativeApp ? 'spend' : initialTab);
             api.wallet.getBalance()
                 .then((res: any) => {

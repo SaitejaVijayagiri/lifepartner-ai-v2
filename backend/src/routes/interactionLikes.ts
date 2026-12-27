@@ -254,7 +254,7 @@ export function createInteractionLikesRouter({ getLocationString }: InteractionL
 
             res.json({
                 isPremium,
-                totalLikes,
+                totalLikes: formattedLikes.length,
                 likes: formattedLikes
             });
         } catch (e) {

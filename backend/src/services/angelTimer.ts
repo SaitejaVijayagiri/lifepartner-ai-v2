@@ -108,18 +108,28 @@ export function initAngelTimer() {
                             continue;
                         }
 
+                        const escapeHtml = (val: any) => String(val ?? '')
+                            .replace(/&/g, '&amp;')
+                            .replace(/</g, '&lt;')
+                            .replace(/>/g, '&gt;')
+                            .replace(/"/g, '&quot;')
+                            .replace(/'/g, '&#39;');
+                        const safeReceiver = escapeHtml(date.receiver_name);
+                        const safePartner = escapeHtml(date.partner_name);
+                        const safeLocation = escapeHtml(date.location_name);
+
                         await resend.emails.send({
                             from: SAFETY_EMAIL_FROM,
                             to: emergencyContact.email,
-                            subject: `🚨 URGENT: Safety Alert for ${date.receiver_name}`,
+                            subject: `🚨 URGENT: Safety Alert for ${String(date.receiver_name || 'User').replace(/[\r\n]/g, ' ')}`,
                             html: `
                                 <h2>Safety Check Missed</h2>
-                                <p><strong>${date.receiver_name}</strong> went on a date 1 hour ago and missed their automated safety check-in.</p>
+                                <p><strong>${safeReceiver}</strong> went on a date 1 hour ago and missed their automated safety check-in.</p>
                                 <h3>Date Details:</h3>
                                 <ul>
-                                    <li><strong>Partner Name:</strong> ${date.partner_name}</li>
-                                    <li><strong>Location:</strong> ${date.location_name}</li>
-                                    <li><strong>Started At:</strong> ${new Date(date.date_time).toLocaleString()}</li>
+                                    <li><strong>Partner Name:</strong> ${safePartner}</li>
+                                    <li><strong>Location:</strong> ${safeLocation}</li>
+                                    <li><strong>Started At:</strong> ${escapeHtml(new Date(date.date_time).toLocaleString())}</li>
                                 </ul>
                                 <p>Please try reaching out to them immediately. If you cannot reach them and are concerned, consider contacting local authorities.</p>
                             `

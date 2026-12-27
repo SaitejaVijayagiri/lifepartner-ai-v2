@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
 import { Modal } from '@/components/ui/modal'; // Standard Modal
@@ -26,12 +26,14 @@ const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose, targetUserId
     const [reason, setReason] = useState(REPORT_REASONS[0]);
     const [details, setDetails] = useState("");
     const [loading, setLoading] = useState(false);
+    const submittingRef = useRef(false);
 
     // We don't need distinct success state in modal content if we close + toast
     // But keeping it simple for now.
 
     const handleSubmit = async () => {
-        if (!reason) return;
+        if (!reason || submittingRef.current) return;
+        submittingRef.current = true;
         setLoading(true);
         try {
             await api.interactions.reportUser(targetUserId, reason, details);
@@ -45,6 +47,7 @@ const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose, targetUserId
             console.error("Failed to report user", err);
             toast.error(err.message || "Failed to report user. Please try again.");
         } finally {
+            submittingRef.current = false;
             setLoading(false);
         }
     };

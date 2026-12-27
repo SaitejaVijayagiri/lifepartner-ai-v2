@@ -443,6 +443,9 @@ export async function clearPersistentAuthStorage(options?: { markLoggedOut?: boo
     inFlightSessionRecovery = null;
     syncedSessionTokenInTab = null;
     hasCheckedCrossOriginCookieInTab = false;
+    storyFeedCache = null;
+    profileDetailsCache.clear();
+    inFlightGets.clear();
 
     if (options?.markLoggedOut !== false) {
         markExplicitLogout();

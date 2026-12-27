@@ -73,7 +73,6 @@ router.post('/', authenticateToken, memoryUpload.single('file'), async (req: any
             if (req.file.mimetype.startsWith('image/')) {
                 const optimizedBuffer = await ImageOptimizer.optimize(`data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`);
                 base64Data = optimizedBuffer.toString('base64');
-                finalMimeType = 'image/webp';
             } else {
                 base64Data = req.file.buffer.toString('base64');
             }
@@ -102,28 +101,43 @@ router.post('/', authenticateToken, memoryUpload.single('file'), async (req: any
             if (!connected) return res.status(403).json({ error: 'Connect with this member before sending private Instant snaps.' });
         }
 
-        // Deduplication / Debounce check: Prevent rapid double-upload within 15 seconds
+        // Deduplication / Debounce check: Prevent rapid double-upload of same snap to same recipient within 15 seconds
         const recentDuplicate: any[] = await prisma.$queryRawUnsafe(`
             SELECT id, sender_id, receiver_id, caption, created_at, expires_at, is_viewed
             FROM instants
             WHERE sender_id = $1::uuid
+              AND receiver_id IS NOT DISTINCT FROM $2::uuid
+              AND COALESCE(caption, '') = $3
               AND created_at > (now() - interval '15 seconds')
             ORDER BY created_at DESC
             LIMIT 1;
-        `, userId);
+        `, userId, receiverId || null, caption || '');
 
         if (recentDuplicate && recentDuplicate.length > 0) {
+            const dup = recentDuplicate[0];
             console.log(`[Instants] Debounced duplicate snap submission for user ${userId}`);
             return res.json({
                 success: true,
-                instant: recentDuplicate[0]
+                duplicate: true,
+                instant: {
+                    id: dup.id,
+                    senderId: dup.sender_id,
+                    receiverId: dup.receiver_id,
+                    caption: dup.caption,
+                    createdAt: dup.created_at,
+                    expiresAt: dup.expires_at,
+                    isViewed: Boolean(dup.is_viewed)
+                }
             });
         }
 
-        // Upload snap image to Cloudflare R2
+        // Upload snap image to Cloudflare R2 with accurate extension
         if (finalMediaUrl.startsWith('data:image')) {
             if (isR2Configured()) {
-                const key = `instants/${userId}/snap_${Date.now()}.jpg`;
+                const mimeMatch = finalMediaUrl.match(/^data:image\/([a-zA-Z0-9+]+);/);
+                const rawSub = (mimeMatch?.[1] || 'jpeg').toLowerCase();
+                const ext = rawSub === 'png' ? '.png' : rawSub === 'webp' ? '.webp' : rawSub === 'gif' ? '.gif' : '.jpg';
+                const key = `instants/${userId}/snap_${Date.now()}${ext}`;
                 const r2Url = await uploadBase64ToR2(finalMediaUrl, key, true);
                 if (r2Url) {
                     finalMediaUrl = r2Url;
@@ -730,11 +744,23 @@ router.post('/:id/reply', authenticateToken, async (req: any, res) => {
             }
         });
 
-        // Emit socket notification to target user
+        // Emit canonical receiveMessage + instant:reply socket events to target user
         try {
             const io = getIO();
             if (io) {
-                io.to(targetUserId).emit('chat:message', createdMessage);
+                const senderUser = await prisma.users.findUnique({
+                    where: { id: userId },
+                    select: { full_name: true, avatar_url: true }
+                }).catch(() => null);
+                io.to(targetUserId).emit('receiveMessage', {
+                    id: createdMessage.id,
+                    text: createdMessage.content,
+                    senderId: userId,
+                    senderName: senderUser?.full_name || 'Match',
+                    senderPhoto: senderUser?.avatar_url || null,
+                    timestamp: createdMessage.created_at || new Date(),
+                    status: createdMessage.delivery_status || 'sent'
+                });
                 io.to(targetUserId).emit('instant:reply', {
                     instantId: id,
                     senderId: userId,

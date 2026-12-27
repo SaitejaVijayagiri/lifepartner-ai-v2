@@ -301,6 +301,8 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
     const myVideo = useRef<HTMLVideoElement>(null);
     const userVideo = useRef<HTMLVideoElement>(null);
     const connectionRef = useRef<any>(null); // Type any for SimplePeer instance
+    const isAnsweringRef = useRef(false);
+    const isLeavingRef = useRef(false);
     const streamRef = useRef<MediaStream | null>(null); // Always-current ref (avoids stale closures)
 
     // STUN/TURN ICE configuration for fast, reliable WebRTC connections
@@ -382,6 +384,8 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
 
     // Initialize Local Stream
     useEffect(() => {
+        let active = true;
+        let acquiredStream: MediaStream | null = null;
         const audioConstraints = {
             echoCancellation: true,
             noiseSuppression: true,
@@ -395,6 +399,11 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
                 audio: audioConstraints 
             })
                 .then((currentStream) => {
+                    if (!active) {
+                        currentStream.getTracks().forEach(t => t.stop());
+                        return;
+                    }
+                    acquiredStream = currentStream;
                     setMediaError(null);
                     setStream(currentStream);
                     streamRef.current = currentStream; // Keep ref in sync
@@ -408,6 +417,7 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
                     }
                 })
                 .catch(err => {
+                    if (!active) return;
                     console.error("Failed to get media", err);
                     const msg = err?.message || 'Permission denied';
                     setMediaError(msg);
@@ -418,12 +428,19 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
 
         initMediaRef.current = initMedia;
         initMedia();
+
+        return () => {
+            active = false;
+            if (acquiredStream) {
+                acquiredStream.getTracks().forEach(t => t.stop());
+            }
+        };
     }, [isVideo]);
 
     useEffect(() => {
         if (!socket) return;
-        
-        socket.on("callAccepted", (signal: any) => {
+
+        const handleCallAccepted = (signal: any) => {
             setCallAccepted(true);
             setStatus(isVideo ? "Connected" : (isSpeedDate ? "Speed Date Connected" : "Audio Connected"));
             try {
@@ -431,9 +448,9 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
             } catch (err) {
                 console.error("Failed to signal peer in callAccepted:", err);
             }
-        });
-        
-        socket.on("callEnded", () => {
+        };
+
+        const handleCallEnded = () => {
             console.log("Peer ended call");
             if (isHostRoom) {
                 // Host room stays active for next participant! Teardown remote peer & return to live status.
@@ -451,29 +468,36 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
             } else {
                 leaveCall(false); // Don't emit endCall back
             }
-        });
-        
-        socket.on("callError", (data: any) => { 
-            toast.error(data.message); 
-            leaveCall(); 
-        });
+        };
+
+        const handleCallError = (data: any) => {
+            toast.error(data?.error || data?.message || 'Unable to start call.');
+            leaveCall();
+        };
 
         // Receiver answered — stop the dial/ringing looping sound instantly
-        socket.on("callAnsweredByPeer", () => {
+        const handleCallAnsweredByPeer = () => {
             if ((window as any)._ringInterval) {
                 clearInterval((window as any)._ringInterval);
                 (window as any)._ringInterval = null;
             }
             setStatus("Connecting...");
-        });
+        };
+
+        socket.on("callAccepted", handleCallAccepted);
+        socket.on("callEnded", handleCallEnded);
+        socket.on("call_error", handleCallError);
+        socket.on("callError", handleCallError);
+        socket.on("callAnsweredByPeer", handleCallAnsweredByPeer);
 
         return () => {
-            socket?.off("callError");
-            socket?.off("callAccepted");
-            socket?.off("callEnded");
-            socket?.off("callAnsweredByPeer");
-        }
-    }, [socket, isVideo, isSpeedDate]);
+            socket?.off("call_error", handleCallError);
+            socket?.off("callError", handleCallError);
+            socket?.off("callAccepted", handleCallAccepted);
+            socket?.off("callEnded", handleCallEnded);
+            socket?.off("callAnsweredByPeer", handleCallAnsweredByPeer);
+        };
+    }, [socket, isVideo, isSpeedDate, isHostRoom]);
 
     // Attach Remote Stream — userVideo for video, audioRef (DOM element) for all calls to guarantee playback
     useEffect(() => {
@@ -563,6 +587,8 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
     };
 
     const answerCall = () => {
+        if (isAnsweringRef.current || isLeavingRef.current) return;
+        isAnsweringRef.current = true;
         setCallAnswered(true);
         setStatus("Connecting...");
 
@@ -834,6 +860,8 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
     }, [incomingCall, isSpeedDate, isHostRoom, stream, callAnswered]);
 
     const leaveCall = (emitEvent = true) => {
+        if (isLeavingRef.current) return;
+        isLeavingRef.current = true;
         console.log("[VideoCallModal] leaveCall initiated, emitEvent:", emitEvent);
         setCallEnded(true);
         (window as any)._callEnded = true;
@@ -911,7 +939,9 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
                     
                     // Log the call to database history
                     const durationSecs = callDuration || 0;
-                    const finalStatus = callAccepted ? 'COMPLETED' : 'MISSED';
+                    const finalStatus = isSpeedDate
+                        ? (callAccepted ? 'SPEED_DATE_COMPLETED' : 'SPEED_DATE_MISSED')
+                        : (callAccepted ? 'COMPLETED' : 'MISSED');
                     
                     api.calls?.log({
                         receiverId: targetId,

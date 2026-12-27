@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useState, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import axios from 'axios';
@@ -41,6 +41,7 @@ async function persistAuthenticatedSession(data: { token: string; userId?: strin
 function GoogleCallbackContent() {
     const searchParams = useSearchParams();
     const router = useRouter();
+    const exchangedRef = useRef(false);
     const [status, setStatus] = useState('Authenticating with Google...');
     const [hasError, setHasError] = useState(false);
     const [nativeDeepLink, setNativeDeepLink] = useState<string | null>(null);
@@ -82,6 +83,8 @@ function GoogleCallbackContent() {
             setStatus('No code received from Google. Please try signing in again.');
             return;
         }
+        if (exchangedRef.current) return;
+        exchangedRef.current = true;
 
         let redirectTimer: ReturnType<typeof setTimeout> | null = null;
 

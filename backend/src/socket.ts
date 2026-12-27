@@ -982,12 +982,6 @@ export const initSocket = (httpServer: HttpServer) => {
                     timestamp: Date.now()
                 };
 
-                const targetSockets = userSockets.get(data.toUserId);
-                if (targetSockets && targetSockets.size > 0) {
-                    targetSockets.forEach(sockId => {
-                        io.to(sockId).emit('live_wave_received', wavePayload);
-                    });
-                }
                 io.to(data.toUserId).emit('live_wave_received', wavePayload);
                 trackFeatureActivity('live_radar', { userId: senderId, action: 'live_wave_sent', throttleMs: 15_000 }).catch(() => {});
             } catch (err) {
@@ -1237,6 +1231,7 @@ export const initSocket = (httpServer: HttpServer) => {
             const activeUserId = getUserId();
             if (!activeUserId || !data?.to) return;
             if (await areUsersBlocked(activeUserId, data.to)) return;
+            socket.data.callPartnerId = data.to;
             io.to(data.to).emit("callAccepted", data.signal);
             clearPendingCallForUser(data.to);
             clearPendingCallForUser(activeUserId);
@@ -1264,6 +1259,7 @@ export const initSocket = (httpServer: HttpServer) => {
                 SpeedDatingManager.getInstance().endActiveMatch(to);
             }
             clearPendingCallForUser(activeUserId);
+            socket.data.callPartnerId = null;
             SpeedDatingManager.getInstance().endActiveMatch(activeUserId);
         });
 
@@ -1393,46 +1389,51 @@ export const initSocket = (httpServer: HttpServer) => {
             if (activeUserId) io.to(data.to).emit("music_stop_sync", { ...data, from: activeUserId });
         });
 
-        socket.on("incognito_toggle", (data) => {
-            const senderId = getUserId();
-            if (data?.to && senderId) {
-                io.to(data.to).emit("incognito_toggle", { ...data, from: senderId });
+        socket.on("incognito_toggle", async (data) => {
+            const senderId = await canRelayToPeer(data?.to);
+            if (senderId) {
                 io.to(data.to).emit("disappearing_toggle", { ...data, from: senderId });
             }
         });
 
-        socket.on("disappearing_toggle", (data) => {
-            const senderId = getUserId();
-            if (data?.to && senderId) {
+        socket.on("disappearing_toggle", async (data) => {
+            const senderId = await canRelayToPeer(data?.to);
+            if (senderId) {
                 io.to(data.to).emit("disappearing_toggle", { ...data, from: senderId });
-                io.to(data.to).emit("incognito_toggle", { ...data, from: senderId });
             }
         });
 
-        socket.on("incognito_vanish", (data) => {
-            const senderId = getUserId();
-            if (data?.to && senderId) {
-                io.to(data.to).emit("incognito_vanish", { ...data, from: senderId });
+        socket.on("incognito_vanish", async (data) => {
+            const senderId = await canRelayToPeer(data?.to);
+            if (senderId) {
                 io.to(data.to).emit("disappearing_vanish", { ...data, from: senderId });
             }
         });
 
-        socket.on("disappearing_vanish", (data) => {
-            const senderId = getUserId();
-            if (data?.to && senderId) {
+        socket.on("disappearing_vanish", async (data) => {
+            const senderId = await canRelayToPeer(data?.to);
+            if (senderId) {
                 io.to(data.to).emit("disappearing_vanish", { ...data, from: senderId });
-                io.to(data.to).emit("incognito_vanish", { ...data, from: senderId });
             }
         });
 
-        socket.on("storyLike", ({ to, storyId }) => {
-            if (to && userId) {
-                io.to(to).emit("storyLike", { from: userId, userId, storyId });
+        socket.on("quiz_answer", async (data) => {
+            const activeUserId = await canRelayToPeer(data?.to);
+            if (activeUserId) {
+                io.to(data.to).emit("quiz_answer", { ...data, from: activeUserId });
             }
         });
 
-        socket.on("storyView", ({ to, storyId }) => {
-            if (to && userId) {
+        socket.on("storyLike", async ({ to, storyId }) => {
+            const activeUserId = await canRelayToPeer(to);
+            if (activeUserId) {
+                io.to(to).emit("storyLike", { from: activeUserId, userId: activeUserId, storyId });
+            }
+        });
+
+        socket.on("storyView", async ({ to, storyId }) => {
+            const activeUserId = await canRelayToPeer(to);
+            if (activeUserId) {
                 io.to(to).emit("storyView", { from: userId, viewerId: userId, storyId, viewedAt: new Date().toISOString() });
             }
         });

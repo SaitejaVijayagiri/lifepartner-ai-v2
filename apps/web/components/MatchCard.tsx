@@ -671,9 +671,6 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                 }, 2000);
             }}
             onClick={() => {
-                if (match?.id) {
-                    api.interactions.recordView(match.id).catch(() => {});
-                }
                 if (onViewProfile) onViewProfile();
             }}
         >

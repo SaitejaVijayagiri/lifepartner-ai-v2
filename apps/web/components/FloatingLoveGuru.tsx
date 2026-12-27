@@ -55,7 +55,8 @@ export default function FloatingLoveGuru() {
     useEffect(() => {
         api.profile.getMe()
             .then((res: any) => {
-                if (res?.user) setUserBio(res.user);
+                const profile = res?.user || (res?.id ? res : null);
+                if (profile) setUserBio(profile);
             })
             .catch(() => {});
     }, []);

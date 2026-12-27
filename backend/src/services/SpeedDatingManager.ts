@@ -140,7 +140,7 @@ export class SpeedDatingManager {
             joinedAt: Date.now()
         };
 
-        const isFemale = gender === 'female';
+        const isFemale = ['female', 'woman', 'f'].includes(gender);
         if (isFemale) {
             this.femaleQueue.set(userId, queuedUser);
         } else {

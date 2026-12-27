@@ -195,10 +195,8 @@ export default function LiveSinglesRadar({
     useEffect(() => {
         if (!socket) return;
 
-        const handleIncomingWave = (data: any) => {
-            if (data && data.senderName) {
-                toast.success(`👋 ${data.senderName} just sent you a Live Wave! They are active right now!`);
-            }
+        const handleIncomingWave = (_data: any) => {
+            // NotificationToastBanner displays the live wave toast & chime to avoid duplicate alerts
         };
         const handleUserOffline = (offlineUserId: string) => {
             if (!offlineUserId) return;

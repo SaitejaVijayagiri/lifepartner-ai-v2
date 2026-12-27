@@ -109,14 +109,14 @@ export default function RevenuePage() {
                     All Transactions
                 </button>
                 <button
-                    onClick={() => setFilter('PREMIUM')}
-                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${filter === 'PREMIUM' ? 'bg-purple-600 text-white' : 'bg-white text-gray-600 border hover:bg-gray-50'}`}
+                    onClick={() => setFilter('SUBSCRIPTION')}
+                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${filter === 'SUBSCRIPTION' ? 'bg-purple-600 text-white' : 'bg-white text-gray-600 border hover:bg-gray-50'}`}
                 >
                     Premium Only
                 </button>
                 <button
-                    onClick={() => setFilter('COINS')}
-                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${filter === 'COINS' ? 'bg-yellow-500 text-white' : 'bg-white text-gray-600 border hover:bg-gray-50'}`}
+                    onClick={() => setFilter('DEPOSIT')}
+                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${filter === 'DEPOSIT' ? 'bg-yellow-500 text-white' : 'bg-white text-gray-600 border hover:bg-gray-50'}`}
                 >
                     Coins Only
                 </button>
@@ -152,13 +152,13 @@ export default function RevenuePage() {
                                             <div className="text-gray-500 text-xs">{tx.email}</div>
                                         </td>
                                         <td className="p-4">
-                                            <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${tx.type === 'PREMIUM' ? 'bg-purple-100 text-purple-700' : 'bg-yellow-100 text-yellow-700'
+                                            <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${tx.type === 'SUBSCRIPTION' || tx.type === 'PREMIUM' ? 'bg-purple-100 text-purple-700' : 'bg-yellow-100 text-yellow-700'
                                                 }`}>
                                                 {tx.type}
                                             </span>
                                         </td>
                                         <td className="p-4 font-mono font-medium">
-                                            ₹{parseFloat(tx.amount.toString()).toFixed(2)}
+                                            {tx.currency === 'USD' ? '$' : '₹'}{parseFloat(tx.amount.toString()).toFixed(2)} {tx.currency && tx.currency !== 'INR' ? tx.currency : ''}
                                         </td>
                                         <td className="p-4">
                                             <span className={`text-xs font-bold uppercase ${tx.status === 'SUCCESS' ? 'text-green-600' : 'text-red-600'

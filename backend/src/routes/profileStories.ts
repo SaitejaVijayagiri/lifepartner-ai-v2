@@ -691,25 +691,41 @@ router.post('/:targetUserId/:storyId/like', authenticateToken, async (req: any, 
 
         const access = await resolveStoryInteractionAccess(likerId, targetUserId);
         if (!access.allowed) return res.status(access.status).json({ error: access.error });
-        const { actor: liker, targetProfile, actorName: likerName, actorPhoto: fromUserPhoto, actorShielded } = access;
+        const { actor: liker, actorName: likerName, actorPhoto: fromUserPhoto, actorShielded } = access;
 
-        const stories = (targetProfile.stories as any[]) || [];
-        const storyIndex = stories.findIndex(s => s.id === storyId);
-        if (storyIndex === -1) return res.status(404).json({ error: 'Story not found' });
+        const likeOutcome = await withUserStoryLock(targetUserId, async () => {
+            const freshProfile = await prisma.profiles.findUnique({ where: { user_id: targetUserId }, select: { stories: true } });
+            const stories = ((freshProfile?.stories as any[]) || (access.targetProfile.stories as any[]) || []).map(s => ({ ...s }));
+            const storyIndex = stories.findIndex(s => String(s.id) === String(storyId));
+            if (storyIndex === -1) return { found: false as const };
 
-        const story = stories[storyIndex];
-        let likes: any[] = story.likes || [];
-
-        if (liked) {
+            const story = stories[storyIndex];
+            let likes: any[] = Array.isArray(story.likes) ? [...story.likes] : [];
+            let newlyLiked = false;
             const likedAt = new Date().toISOString();
-            if (!likes.some((l: any) => l.userId === likerId)) {
-                likes.push({ userId: likerId, name: liker.full_name, photoUrl: fromUserPhoto, isBlurred: actorShielded, likedAt });
+
+            if (liked) {
+                if (!likes.some((l: any) => l.userId === likerId)) {
+                    likes.push({ userId: likerId, name: liker.full_name, photoUrl: fromUserPhoto, isBlurred: actorShielded, likedAt });
+                    newlyLiked = true;
+                }
+            } else {
+                likes = likes.filter((l: any) => l.userId !== likerId);
             }
 
-            // Trigger real-time notification to the story owner
+            stories[storyIndex].likes = likes;
+            await prisma.profiles.update({
+                where: { user_id: targetUserId },
+                data: { stories: stories as any }
+            });
+            return { found: true as const, newlyLiked, likedAt, likesCount: likes.length };
+        });
+
+        if (!likeOutcome.found) return res.status(404).json({ error: 'Story not found' });
+
+        if (liked && likeOutcome.newlyLiked) {
             try {
                 const msg = `${likerName} liked your story! ❤️`;
-
                 const dbNotif = await prisma.notifications.create({
                     data: {
                         user_id: targetUserId,
@@ -740,7 +756,7 @@ router.post('/:targetUserId/:storyId/like', authenticateToken, async (req: any, 
                     photoUrl: fromUserPhoto,
                     isBlurred: actorShielded,
                     liked: true,
-                    likedAt
+                    likedAt: likeOutcome.likedAt
                 });
 
                 const { NotificationService } = require('../services/notification');
@@ -753,8 +769,7 @@ router.post('/:targetUserId/:storyId/like', authenticateToken, async (req: any, 
             } catch (notifErr) {
                 console.error("Failed to notify story owner of like:", notifErr);
             }
-        } else {
-            likes = likes.filter((l: any) => l.userId !== likerId);
+        } else if (!liked) {
             try {
                 const { getIO } = require('../socket');
                 getIO().to(targetUserId).emit('story:liked', {
@@ -766,14 +781,7 @@ router.post('/:targetUserId/:storyId/like', authenticateToken, async (req: any, 
             } catch (_) {}
         }
 
-        stories[storyIndex].likes = likes;
-
-        await prisma.profiles.update({
-            where: { user_id: targetUserId },
-            data: { stories: stories as any }
-        });
-
-        res.json({ success: true, likes: likes.length });
+        res.json({ success: true, likes: likeOutcome.likesCount });
     } catch (e: any) {
         res.status(500).json({ error: 'Failed to track like', details: e.message });
     }

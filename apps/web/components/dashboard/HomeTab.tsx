@@ -116,7 +116,12 @@ export default function HomeTab({
                 videoUrl: trackToShare.videoUrl || ''
             };
             const musicPayload = `[MUSIC_SHARE:${encodeURIComponent(JSON.stringify(payloadObj))}]`;
-            await api.chat.sendMessage(conn.id, musicPayload);
+            const targetId = conn.partner?.id || conn.id;
+            if (!targetId) {
+                toast.error("Invalid match connection.");
+                return;
+            }
+            await api.chat.sendMessage(targetId, musicPayload);
             const partnerName = conn.partner?.name || conn.partner?.full_name || 'your match';
             toast.success(`🎵 Shared "${trackToShare.title}" with ${partnerName}!`);
             setShowShareModal(false);
@@ -508,7 +513,7 @@ export default function HomeTab({
 
                                 return (
                                     <div
-                                        key={conn.id}
+                                        key={conn.interactionId || conn.partner?.id || conn.id}
                                         className="flex items-center justify-between p-3 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-pink-500/40 transition-all"
                                     >
                                         <div className="flex items-center gap-3 min-w-0 flex-1 pr-2">

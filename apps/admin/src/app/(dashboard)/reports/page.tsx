@@ -101,8 +101,10 @@ export default function AdminReportsPage() {
                                 reports.map((report) => (
                                     <tr key={report.id} className="hover:bg-gray-50/50 transition-colors">
                                         <td className="p-4 font-medium text-gray-900">
-                                            {report.reported_name || 'Unknown'}
-                                            <div className="text-xs text-gray-400 font-normal">{report.target_id.substring(0, 8)}...</div>
+                                            {report.reported_name || (report.target_id ? 'Unknown' : 'AI Guru')}
+                                            <div className="text-xs text-gray-400 font-normal">
+                                                {report.target_id ? `${report.target_id.substring(0, 8)}...` : 'AI response'}
+                                            </div>
                                         </td>
                                         <td className="p-4 text-gray-600 max-w-xs">{report.reason}</td>
                                         <td className="p-4 text-gray-500">{report.reporter_name || 'Anonymous'}</td>
@@ -115,12 +117,14 @@ export default function AdminReportsPage() {
                                             </span>
                                         </td>
                                         <td className="p-4 text-right space-x-2 flex justify-end">
-                                            <button
-                                                onClick={() => handleViewProfile(report.target_id)}
-                                                className="text-blue-600 hover:text-blue-700 mr-2" title="View Profile"
-                                            >
-                                                <Eye size={18} />
-                                            </button>
+                                            {report.target_id && (
+                                                <button
+                                                    onClick={() => handleViewProfile(report.target_id)}
+                                                    className="text-blue-600 hover:text-blue-700 mr-2" title="View Profile"
+                                                >
+                                                    <Eye size={18} />
+                                                </button>
+                                            )}
                                             <button
                                                 onClick={() => handleResolve(report.id, 'resolved')}
                                                 className="text-green-600 hover:text-green-700" title="Resolve (Take Action)"

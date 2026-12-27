@@ -1,6 +1,6 @@
 import express from 'express';
 import { prisma } from '../prisma';
-import { authenticateToken } from '../middleware/auth';
+import { authenticateToken, invalidateAuthCache } from '../middleware/auth';
 import { adminAuth } from '../middleware/adminAuth';
 import { EmailService } from '../services/email';
 import { matchCache } from './matches';
@@ -266,16 +266,24 @@ router.get('/users/:id', async (req, res) => {
 });
 
 // POST /ban - Ban or Unban User
-router.post('/ban', async (req, res) => {
+router.post('/ban', async (req: any, res) => {
     try {
         const { userId, ban } = req.body;
+        if (!userId || typeof userId !== 'string' || typeof ban !== 'boolean') {
+            return res.status(400).json({ error: 'userId (string) and ban (boolean) are required' });
+        }
+        if (String(userId) === String(req.user?.userId)) {
+            return res.status(400).json({ error: 'Cannot ban your own admin account' });
+        }
 
         await prisma.users.update({
             where: { id: userId },
             data: { is_banned: ban }
         });
 
+        invalidateAuthCache(userId);
         matchCache.clear();
+        clearFeaturedCache();
         res.json({ success: true, message: `User ${ban ? 'banned' : 'unbanned'} successfully` });
     } catch (err) {
         console.error(err);

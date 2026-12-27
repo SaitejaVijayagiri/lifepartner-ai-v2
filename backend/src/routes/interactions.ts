@@ -522,7 +522,7 @@ router.delete('/connections/:id', authenticateToken, async (req: any, res) => {
             select: { from_user_id: true, to_user_id: true }
         });
 
-        // Verify user is part of the connection
+        // Verify user is part of the connection, then remove both directional REQUEST rows (handles Speed Date matches)
         const deleteResult = await prisma.interactions.deleteMany({
             where: {
                 id: id,
@@ -536,6 +536,15 @@ router.delete('/connections/:id', authenticateToken, async (req: any, res) => {
         if (interaction && deleteResult.count > 0) {
             const { from_user_id, to_user_id } = interaction;
             if (from_user_id && to_user_id) {
+                await prisma.interactions.deleteMany({
+                    where: {
+                        type: 'REQUEST',
+                        OR: [
+                            { from_user_id, to_user_id },
+                            { from_user_id: to_user_id, to_user_id: from_user_id }
+                        ]
+                    }
+                });
                 invalidateUserMatchCache(from_user_id);
                 invalidateUserMatchCache(to_user_id);
             }
@@ -1684,7 +1693,7 @@ router.post('/photo-request', authenticateToken, async (req: any, res) => {
         const senderName = sender.full_name || "A verified member";
         const msg = `${senderName} requested you to add a profile photo! 📷 Uploading a photo gets you up to 4x more responses.`;
 
-        await prisma.notifications.create({
+        const dbNotif = await prisma.notifications.create({
             data: {
                 user_id: toUserId,
                 type: 'photo_request',
@@ -1697,10 +1706,13 @@ router.post('/photo-request', authenticateToken, async (req: any, res) => {
         try {
             const io = getIO();
             if (io) {
-                io.to(toUserId).emit('new_notification', {
+                io.to(toUserId).emit('notification:new', {
+                    id: dbNotif.id,
                     type: 'photo_request',
                     message: msg,
-                    fromUserId: userId
+                    fromUserId: userId,
+                    fromUserName: senderName,
+                    timestamp: new Date()
                 });
             }
         } catch (socketErr) {
@@ -1768,46 +1780,55 @@ router.post('/speed-date/like', authenticateToken, async (req: any, res) => {
             });
 
             if (reciprocal) {
-                // It's a match!
-                // Update both to 'connected'
-                await prisma.interactions.updateMany({
+                // Atomically transition pending rows to connected so simultaneous likes only notify once
+                const transition = await prisma.interactions.updateMany({
                     where: {
                         OR: [
-                            { from_user_id: userId, to_user_id: targetId, type: 'SPEED_DATE_LIKE' },
-                            { from_user_id: targetId, to_user_id: userId, type: 'SPEED_DATE_LIKE' }
+                            { from_user_id: userId, to_user_id: targetId, type: 'SPEED_DATE_LIKE', status: 'pending' },
+                            { from_user_id: targetId, to_user_id: userId, type: 'SPEED_DATE_LIKE', status: 'pending' }
                         ]
                     },
                     data: { status: 'connected' }
                 });
 
-                // Also formally create a Request/Connection so they appear in 'Chat' tab
-                await prisma.interactions.upsert({
-                    where: {
-                        from_user_id_to_user_id_type: {
-                            from_user_id: targetId,
-                            to_user_id: userId,
-                            type: 'REQUEST'
-                        }
-                    },
-                    create: { from_user_id: targetId, to_user_id: userId, type: 'REQUEST', status: 'connected', created_at: new Date() },
-                    update: { status: 'connected' }
-                });
+                if (transition.count > 0) {
+                    // Formally create Request/Connection so they appear in 'Chat' tab
+                    await prisma.interactions.upsert({
+                        where: {
+                            from_user_id_to_user_id_type: {
+                                from_user_id: targetId,
+                                to_user_id: userId,
+                                type: 'REQUEST'
+                            }
+                        },
+                        create: { from_user_id: targetId, to_user_id: userId, type: 'REQUEST', status: 'connected', created_at: new Date() },
+                        update: { status: 'connected' }
+                    });
 
-                await prisma.interactions.upsert({
-                    where: {
-                        from_user_id_to_user_id_type: {
-                            from_user_id: userId,
-                            to_user_id: targetId,
-                            type: 'REQUEST'
-                        }
-                    },
-                    create: { from_user_id: userId, to_user_id: targetId, type: 'REQUEST', status: 'connected', created_at: new Date() },
-                    update: { status: 'connected' }
-                });
+                    await prisma.interactions.upsert({
+                        where: {
+                            from_user_id_to_user_id_type: {
+                                from_user_id: userId,
+                                to_user_id: targetId,
+                                type: 'REQUEST'
+                            }
+                        },
+                        create: { from_user_id: userId, to_user_id: targetId, type: 'REQUEST', status: 'connected', created_at: new Date() },
+                        update: { status: 'connected' }
+                    });
 
-                // Notify both
-                getIO().to(userId).emit('notification:new', { type: 'match', message: "You have a new Speed Match!", data: { targetId } });
-                getIO().to(targetId).emit('notification:new', { type: 'match', message: "You have a new Speed Match!", data: { targetId: userId } });
+                    const [notifA, notifB] = await Promise.all([
+                        prisma.notifications.create({
+                            data: { user_id: userId, type: 'match', message: "You have a new Speed Match!", data: { targetId } }
+                        }).catch(() => null),
+                        prisma.notifications.create({
+                            data: { user_id: targetId, type: 'match', message: "You have a new Speed Match!", data: { targetId: userId } }
+                        }).catch(() => null)
+                    ]);
+
+                    getIO().to(userId).emit('notification:new', { ...(notifA?.id ? { id: notifA.id } : {}), type: 'match', message: "You have a new Speed Match!", data: { targetId }, timestamp: new Date() });
+                    getIO().to(targetId).emit('notification:new', { ...(notifB?.id ? { id: notifB.id } : {}), type: 'match', message: "You have a new Speed Match!", data: { targetId: userId }, timestamp: new Date() });
+                }
 
                 matchCache.deletePrefix(`${userId}_`);
                 matchCache.deletePrefix(`${targetId}_`);

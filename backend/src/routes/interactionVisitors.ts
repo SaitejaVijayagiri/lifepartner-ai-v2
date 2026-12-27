@@ -230,7 +230,7 @@ export function createInteractionVisitorsRouter({ getLocationString }: Interacti
             }).filter(Boolean);
 
             res.json({
-                isPremium: true,
+                isPremium,
                 visitors: formattedVisitors
             });
         } catch (e) {

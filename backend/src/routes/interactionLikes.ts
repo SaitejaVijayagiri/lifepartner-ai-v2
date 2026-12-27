@@ -18,6 +18,9 @@ export function createInteractionLikesRouter({ getLocationString }: InteractionL
         try {
             const userId = req.user.userId;
             const { toUserId } = req.body;
+            if (!toUserId || String(toUserId) === String(userId)) {
+                return res.status(400).json({ error: "Invalid like target" });
+            }
 
             const block = await prisma.blocks.findFirst({
                 where: {
@@ -28,6 +31,14 @@ export function createInteractionLikesRouter({ getLocationString }: InteractionL
                 }
             });
             if (block) return res.status(403).json({ error: "Cannot interact with blocked user" });
+
+            const existingMatch = typeof (prisma.matches as any)?.findUnique === 'function'
+                ? await prisma.matches.findUnique({
+                    where: { user_a_id_user_b_id: { user_a_id: userId, user_b_id: toUserId } },
+                    select: { is_liked: true }
+                }).catch(() => null)
+                : null;
+            const wasAlreadyLiked = Boolean(existingMatch?.is_liked);
 
             await prisma.matches.upsert({
                 where: {
@@ -51,7 +62,7 @@ export function createInteractionLikesRouter({ getLocationString }: InteractionL
             matchCache.deletePrefix(`${userId}_`);
             matchCache.deletePrefix(`${toUserId}_`);
 
-            try {
+            if (!wasAlreadyLiked) try {
                 const user = await prisma.users.findUnique({
                     where: { id: userId },
                     select: {

@@ -1336,7 +1336,7 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                     ? Boolean(latestDbMeta?.onboarding_completed === true || existingMeta?.onboarding_completed === true)
                     : true;
                 const txMetaToSave = {
-                    ...newMeta,
+                    ...deepMergeMeta(latestDbMeta, metadataUpdates),
                     onboarding_completed: txOnboardingCompleted,
                     profile_completed_tracked: Boolean(latestDbMeta?.profile_completed_tracked || newMeta.profile_completed_tracked)
                 };

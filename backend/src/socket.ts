@@ -1127,8 +1127,9 @@ export const initSocket = (httpServer: HttpServer) => {
                     return;
                 }
 
-                // Require mutual connection unless this is an active Speed Dating live match call
-                if (!isConnected && !_speedDateMode) {
+                // Require mutual connection unless this is a verified active Speed Dating live match call
+                const isValidSpeedDate = Boolean(_speedDateMode) && SpeedDatingManager.getInstance().areUsersActivelyPaired(from, userToCall);
+                if (!isConnected && !isValidSpeedDate) {
                     console.warn(`[callUser] Rejected unconnected call attempt: ${from} -> ${userToCall}`);
                     socket.emit('call_error', { error: 'You must be connected before starting a call.' });
                     return;

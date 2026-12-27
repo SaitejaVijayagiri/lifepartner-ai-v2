@@ -69,6 +69,9 @@ export async function processDeferredReferralReward(
     userId: string
 ): Promise<{ awarded: boolean; referrerCredited: boolean; reason?: string }> {
     const run = async (tx: any) => {
+        if (typeof tx?.$queryRaw === 'function') {
+            await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+        }
         const currentUser = await tx.users.findUnique({
             where: { id: userId },
             select: {
@@ -111,6 +114,9 @@ export async function processDeferredReferralReward(
         }
 
         let referrerCredited = false;
+        if (typeof tx?.$queryRaw === 'function') {
+            await tx.$queryRaw`SELECT id FROM users WHERE id = ${currentUser.referred_by}::uuid FOR UPDATE`;
+        }
         const referrerExists = await tx.users.findUnique({
             where: { id: currentUser.referred_by },
             select: { id: true }
@@ -182,6 +188,9 @@ export async function processDeferredReferralReward(
  */
 export async function awardPhotoUploadBonus(db: any, userId: string): Promise<boolean> {
     const run = async (tx: any) => {
+        if (typeof tx?.$queryRaw === 'function') {
+            await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+        }
         const existingPhotoBonus = await tx.transactions.findFirst({
             where: {
                 user_id: userId,

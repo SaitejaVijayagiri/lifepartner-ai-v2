@@ -20,6 +20,7 @@ jest.mock('../src/prisma', () => ({
             upsert: jest.fn().mockResolvedValue({}),
         },
         transactions: {
+            findFirst: jest.fn().mockResolvedValue(null),
             create: jest.fn().mockResolvedValue({ id: 'tx-1' }),
         },
         reports: {
@@ -32,9 +33,11 @@ jest.mock('../src/prisma', () => ({
         },
         $transaction: jest.fn(async (fn: any) => fn({
             users: {
+                findUnique: (require('../src/prisma').prisma.users.findUnique),
                 updateMany: (require('../src/prisma').prisma.users.updateMany),
             },
             transactions: {
+                findFirst: (require('../src/prisma').prisma.transactions.findFirst),
                 create: (require('../src/prisma').prisma.transactions.create),
             },
         })),
@@ -108,6 +111,19 @@ describe('Security Audit Regression Tests', () => {
                 data: expect.objectContaining({ amount: 10 }),
             })
         );
+    });
+
+    it('POST /wallet/gift deduplicates repeated requests with same Idempotency-Key', async () => {
+        (prisma.transactions.findFirst as jest.Mock).mockResolvedValueOnce({ id: 'existing-tx' });
+        const res = await request(app)
+            .post('/wallet/gift')
+            .set('Idempotency-Key', 'gift-idem-1')
+            .send({ toUserId: 'u2', giftId: 'rose', cost: 10 });
+
+        expect(res.status).toBe(200);
+        expect(res.body.duplicate).toBe(true);
+        expect(prisma.users.updateMany).not.toHaveBeenCalled();
+        expect(prisma.transactions.create).not.toHaveBeenCalled();
     });
 
     it('POST /wallet/gift rejects unknown gift IDs', async () => {

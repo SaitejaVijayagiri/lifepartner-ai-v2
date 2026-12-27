@@ -50,6 +50,7 @@ export default function InstantViewerModal({
     const [isScreenBlurred, setIsScreenBlurred] = useState(false);
     const [currentUserId, setCurrentUserId] = useState<string | null>(null);
     const touchDistRef = useRef<number | null>(null);
+    const fetchedInstantIdRef = useRef<string | null>(null);
 
     useEffect(() => {
         const cachedId = typeof window !== 'undefined' ? localStorage.getItem('userId') : null;
@@ -173,6 +174,8 @@ export default function InstantViewerModal({
     };
 
     useEffect(() => {
+        if (fetchedInstantIdRef.current === instantId) return;
+        fetchedInstantIdRef.current = instantId;
         let isMounted = true;
 
         async function fetchAndViewInstant() {
@@ -201,6 +204,7 @@ export default function InstantViewerModal({
                 }
             } catch (err: any) {
                 console.error('[InstantViewer] View error:', err);
+                if (!isMounted) return;
                 setMediaUrl(null);
                 if (err.status === 410) {
                     setError('This Instant snap has already been viewed and expired.');

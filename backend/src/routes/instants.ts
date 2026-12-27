@@ -639,23 +639,33 @@ router.post('/:id/like', authenticateToken, async (req: any, res) => {
         }
 
         const instant = authResult.instant;
-        let likesList: any[] = Array.isArray(instant.likes) ? instant.likes : [];
-        const existingIdx = likesList.findIndex((l: any) => l.userId === userId || l === userId);
 
-        let hasLiked = false;
-        if (existingIdx >= 0) {
-            // Unlike
-            likesList.splice(existingIdx, 1);
-            hasLiked = false;
-        } else {
-            // Like
-            likesList.push({ userId, likedAt: new Date().toISOString() });
-            hasLiked = true;
-        }
+        const likeResult = await prisma.$transaction(async (tx) => {
+            const lockedRows: any[] = await tx.$queryRawUnsafe(
+                `SELECT likes FROM instants WHERE id = $1::uuid FOR UPDATE;`,
+                id
+            );
+            const currentLikes: any[] = Array.isArray(lockedRows?.[0]?.likes) ? [...lockedRows[0].likes] : [];
+            const existingIdx = currentLikes.findIndex((l: any) => l?.userId === userId || l === userId);
 
-        await prisma.$executeRawUnsafe(`
-            UPDATE instants SET likes = $1::json WHERE id = $2::uuid;
-        `, JSON.stringify(likesList), id);
+            let likedNow = false;
+            if (existingIdx >= 0) {
+                currentLikes.splice(existingIdx, 1);
+                likedNow = false;
+            } else {
+                currentLikes.push({ userId, likedAt: new Date().toISOString() });
+                likedNow = true;
+            }
+
+            await tx.$executeRawUnsafe(
+                `UPDATE instants SET likes = $1::json WHERE id = $2::uuid;`,
+                JSON.stringify(currentLikes),
+                id
+            );
+            return { hasLiked: likedNow, likesCount: currentLikes.length };
+        });
+
+        const hasLiked = likeResult.hasLiked;
 
         // Notify snap sender via socket if liked by another user
         if (hasLiked && instant.sender_id !== userId) {
@@ -664,7 +674,8 @@ router.post('/:id/like', authenticateToken, async (req: any, res) => {
                 if (io) {
                     io.to(instant.sender_id).emit('instant:liked', {
                         instantId: id,
-                        likerId: userId
+                        likerId: userId,
+                        likesCount: likeResult.likesCount
                     });
                 }
             } catch (sErr) {}
@@ -673,7 +684,7 @@ router.post('/:id/like', authenticateToken, async (req: any, res) => {
         return res.json({
             success: true,
             hasLiked,
-            likesCount: likesList.length
+            likesCount: likeResult.likesCount
         });
     } catch (err: any) {
         console.error('[Instants] Like Error:', err);

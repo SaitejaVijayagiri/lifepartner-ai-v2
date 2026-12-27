@@ -1661,38 +1661,45 @@ router.post('/claim-completion', authenticateToken, async (req: any, res) => {
     try {
         const userId = req.user.userId;
 
-        const user = await prisma.users.findUnique({
-            where: { id: userId },
-            include: { profiles: true }
-        });
+        const outcome = await prisma.$transaction(async (tx) => {
+            if (typeof (tx as any).$queryRaw === 'function') {
+                await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+            }
 
-        if (!user) return res.status(404).json({ error: "User not found" });
+            const user = await tx.users.findUnique({
+                where: { id: userId },
+                include: { profiles: true }
+            });
+            if (!user) return { status: 404, error: "User not found" } as const;
 
-        const meta: any = user.profiles?.metadata || {};
+            const meta: any = (user.profiles?.metadata as any) || {};
+            if (meta.profile_completed_reward) {
+                return { status: 400, error: "Reward already claimed." } as const;
+            }
+            if (!user.full_name || !user.gender || !user.age) {
+                return { status: 400, error: "Profile is not fully complete to claim reward." } as const;
+            }
 
-        if (meta.profile_completed_reward) {
-            return res.status(400).json({ error: "Reward already claimed." });
-        }
+            const claimed = typeof (tx as any).$executeRaw === 'function'
+                ? await tx.$executeRaw`
+                    UPDATE profiles
+                    SET metadata = jsonb_set(COALESCE(metadata::jsonb, '{}'::jsonb), '{profile_completed_reward}', 'true'::jsonb, true)
+                    WHERE user_id = ${userId}::uuid
+                      AND COALESCE((metadata->>'profile_completed_reward')::boolean, false) = false
+                `
+                : 1;
 
-        // Basic validation checking if they actually qualify as 'complete' based on what frontend validates
-        if (!user.full_name || !user.gender || !user.age) {
-             return res.status(400).json({ error: "Profile is not fully complete to claim reward." });
-        }
+            if (claimed === 0) {
+                return { status: 400, error: "Reward already claimed." } as const;
+            }
 
-        // Grant 50 coins atomically & update metadata flag
-        meta.profile_completed_reward = true;
-
-        const [updatedWalletUser] = await prisma.$transaction([
-            prisma.users.update({
+            const updatedWalletUser = await tx.users.update({
                 where: { id: userId },
                 data: { coins: { increment: 50 } },
                 select: { coins: true }
-            }),
-            prisma.profiles.update({
-                where: { user_id: userId },
-                data: { metadata: meta }
-            }),
-            prisma.transactions.create({
+            });
+
+            await tx.transactions.create({
                 data: {
                     user_id: userId,
                     amount: 50,
@@ -1702,10 +1709,16 @@ router.post('/claim-completion', authenticateToken, async (req: any, res) => {
                     description: 'Profile 100% completion bonus',
                     metadata: { reason: 'PROFILE_COMPLETION_100' }
                 }
-            })
-        ]);
+            });
 
-        res.json({ success: true, coins: updatedWalletUser.coins || 50, message: "50 coins claimed successfully!" });
+            return { status: 200, coins: updatedWalletUser.coins || 50 } as const;
+        });
+
+        if (outcome.status !== 200) {
+            return res.status(outcome.status).json({ error: outcome.error });
+        }
+
+        res.json({ success: true, coins: outcome.coins, message: "50 coins claimed successfully!" });
     } catch (e) {
         console.error("Claim Completion Error", e);
         res.status(500).json({ error: "Failed to claim reward" });

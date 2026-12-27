@@ -818,23 +818,25 @@ router.post('/events/end', authenticateToken, async (req: any, res) => {
         const userId = req.user.userId;
         const { event_id } = req.body;
 
-        const eventIndex = liveEventsStore.findIndex(e => (e.id === event_id || e.host_id === userId) && e.status === 'live');
+        const eventIndex = liveEventsStore.findIndex(e =>
+            e.host_id === userId && (!event_id || e.id === event_id) && e.status === 'live'
+        );
         let endedEvent: LiveSpeedDateEvent | null = null;
         if (eventIndex !== -1) {
             endedEvent = liveEventsStore.splice(eventIndex, 1)[0];
             endedEvent.status = 'ended';
             liveEventParticipants.delete(endedEvent.id);
         }
-        if (event_id) liveEventParticipants.delete(event_id);
 
+        let updatedRows = 0;
         try {
             await ensureLiveEventsTable();
             if (event_id) {
-                await prisma.$executeRawUnsafe(`
+                updatedRows = await prisma.$executeRawUnsafe(`
                     UPDATE live_speed_date_events SET status = 'ended' WHERE id = $1 AND host_id = $2::uuid;
                 `, event_id, userId);
             } else {
-                await prisma.$executeRawUnsafe(`
+                updatedRows = await prisma.$executeRawUnsafe(`
                     UPDATE live_speed_date_events SET status = 'ended' WHERE host_id = $1::uuid AND status = 'live';
                 `, userId);
             }
@@ -842,11 +844,15 @@ router.post('/events/end', authenticateToken, async (req: any, res) => {
             console.error('Failed to update ended event in DB:', dbErr);
         }
 
+        if (!endedEvent && updatedRows === 0) {
+            return res.status(403).json({ error: 'Only the event host can end this live event' });
+        }
+
         try {
             const { getIO } = require('../socket');
             const io = getIO();
             if (io && endedEvent) {
-                io.emit('live_event_ended', endedEvent);
+                io.emit('live_event_ended', toSafeBroadcastEvent(endedEvent));
             }
         } catch (e) {}
 

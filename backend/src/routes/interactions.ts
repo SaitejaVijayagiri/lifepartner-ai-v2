@@ -1107,13 +1107,21 @@ router.post('/direct', authenticateToken, async (req: any, res) => {
         }
 
         if (!isAlreadyConnected) {
-            // Decrement quota only for non-female, non-premium users
+            let remainingFreeDms: number | undefined;
             if (!user.is_premium && !isFemale) {
-                await prisma.users.update({
-                    where: { id: userId },
+                const debit = await prisma.users.updateMany({
+                    where: { id: userId, free_direct_messages: { gte: 1 } },
                     data: { free_direct_messages: { decrement: 1 } }
                 });
+                if (debit.count === 0) {
+                    return res.status(403).json({
+                        error: "Limit Reached",
+                        message: "You have run out of free Direct Messages. Upgrade to Premium for unlimited!"
+                    });
+                }
+                remainingFreeDms = Math.max(0, (user.free_direct_messages || 0) - 1);
             }
+            (req as any)._remainingFreeDms = remainingFreeDms;
 
             // Use direct_pending until recipient replies/accepts (preserves Blurred Photo Shield & contact protection)
             await prisma.interactions.upsert({
@@ -1255,7 +1263,9 @@ router.post('/direct', authenticateToken, async (req: any, res) => {
             console.warn("Notification failed for direct message:", err);
         }
 
-        const remaining = (user.is_premium || isFemale) ? "Unlimited" : Math.max(0, (user.free_direct_messages || 0) - 1);
+        const remaining = (user.is_premium || isFemale)
+            ? "Unlimited"
+            : (isAlreadyConnected ? Math.max(0, user.free_direct_messages || 0) : ((req as any)._remainingFreeDms ?? Math.max(0, (user.free_direct_messages || 0) - 1)));
         
         invalidateUserMatchCache(userId);
         invalidateUserMatchCache(toUserId);
@@ -1282,145 +1292,152 @@ router.post('/requests/:interactionId/accept', authenticateToken, async (req: an
             data: { status: 'connected' }
         });
 
-        if (interaction.count > 0) {
-            const updatedInteraction = await prisma.interactions.findUnique({
-                where: { id: interactionId },
-                select: { from_user_id: true, to_user_id: true }
+        if (interaction.count === 0) {
+            return res.status(404).json({
+                success: false,
+                connected: false,
+                error: "Request not found, already handled, or unauthorized."
             });
-            if (updatedInteraction) {
-                const { from_user_id, to_user_id } = updatedInteraction;
-                if (from_user_id && to_user_id) {
-                    invalidateUserMatchCache(from_user_id);
-                    invalidateUserMatchCache(to_user_id);
-                    try {
-                        const uA = await prisma.users.findUnique({
-                            where: { id: from_user_id },
-                            select: {
-                                email: true,
-                                full_name: true,
-                                avatar_url: true,
-                                profiles: { select: { metadata: true } }
-                            }
-                        });
-                        const uB = await prisma.users.findUnique({
-                            where: { id: to_user_id },
-                            select: {
-                                full_name: true,
-                                age: true,
-                                city: true,
-                                location_name: true,
-                                avatar_url: true,
-                                profiles: { select: { metadata: true } }
-                            }
-                        });
+        }
 
-                        if (uA && uB) {
-                            const { sanitizePhotoUrl } = require('../utils/photoUrl');
-                            
-                            // User A (recipient) photo
-                            const metaA = (uA.profiles?.metadata as any) || {};
-                            let rawPhotoA = uA.avatar_url || metaA.photos?.[0] || null;
-                            if (rawPhotoA && rawPhotoA.startsWith('data:image')) {
-                                rawPhotoA = null;
-                            }
-                            const userPhotoUrl = rawPhotoA
-                                ? sanitizePhotoUrl(rawPhotoA, uA.full_name || "User")
-                                : `https://ui-avatars.com/api/?name=${encodeURIComponent(uA.full_name || "User")}&background=random&color=fff&size=256`;
+        const updatedInteraction = await prisma.interactions.findUnique({
+            where: { id: interactionId },
+            select: { from_user_id: true, to_user_id: true }
+        });
+        if (updatedInteraction) {
+            const { from_user_id, to_user_id } = updatedInteraction;
+            if (from_user_id && to_user_id) {
+                invalidateUserMatchCache(from_user_id);
+                invalidateUserMatchCache(to_user_id);
+                try {
+                    const uA = await prisma.users.findUnique({
+                        where: { id: from_user_id },
+                        select: {
+                            email: true,
+                            full_name: true,
+                            avatar_url: true,
+                            profiles: { select: { metadata: true } }
+                        }
+                    });
+                    const uB = await prisma.users.findUnique({
+                        where: { id: to_user_id },
+                        select: {
+                            full_name: true,
+                            age: true,
+                            city: true,
+                            location_name: true,
+                            avatar_url: true,
+                            profiles: { select: { metadata: true } }
+                        }
+                    });
 
-                            // User B (partner) photo & details
-                            const metaB = (uB.profiles?.metadata as any) || {};
-                            const ageStr = uB.age ? `${uB.age} yr` : '';
-                            const profStr = metaB.career?.profession || "";
-                            const locStr = uB.city || uB.location_name || metaB.location?.city || "";
+                    if (uA && uB) {
+                        const { sanitizePhotoUrl } = require('../utils/photoUrl');
+                        
+                        // User A (recipient) photo
+                        const metaA = (uA.profiles?.metadata as any) || {};
+                        let rawPhotoA = uA.avatar_url || metaA.photos?.[0] || null;
+                        if (rawPhotoA && rawPhotoA.startsWith('data:image')) {
+                            rawPhotoA = null;
+                        }
+                        const userPhotoUrl = rawPhotoA
+                            ? sanitizePhotoUrl(rawPhotoA, uA.full_name || "User")
+                            : `https://ui-avatars.com/api/?name=${encodeURIComponent(uA.full_name || "User")}&background=random&color=fff&size=256`;
 
-                            const detailsArr = [ageStr, profStr, locStr].filter(Boolean);
-                            const detailsStr = detailsArr.length > 0 ? detailsArr.join(' • ') : '';
+                        // User B (partner) photo & details
+                        const metaB = (uB.profiles?.metadata as any) || {};
+                        const ageStr = uB.age ? `${uB.age} yr` : '';
+                        const profStr = metaB.career?.profession || "";
+                        const locStr = uB.city || uB.location_name || metaB.location?.city || "";
 
-                            let rawPhotoB = uB.avatar_url || metaB.photos?.[0] || null;
-                            if (rawPhotoB && rawPhotoB.startsWith('data:image')) {
-                                rawPhotoB = null;
-                            }
-                            const partnerPhotoUrl = rawPhotoB
-                                ? sanitizePhotoUrl(rawPhotoB, uB.full_name || "Partner")
-                                : `https://ui-avatars.com/api/?name=${encodeURIComponent(uB.full_name || "Partner")}&background=random&color=fff&size=256`;
+                        const detailsArr = [ageStr, profStr, locStr].filter(Boolean);
+                        const detailsStr = detailsArr.length > 0 ? detailsArr.join(' • ') : '';
 
-                            const partnerDetails = {
-                                age: uB.age || metaB.age,
-                                location: locStr,
-                                job: profStr,
-                                detailsString: detailsStr
-                            };
+                        let rawPhotoB = uB.avatar_url || metaB.photos?.[0] || null;
+                        if (rawPhotoB && rawPhotoB.startsWith('data:image')) {
+                            rawPhotoB = null;
+                        }
+                        const partnerPhotoUrl = rawPhotoB
+                            ? sanitizePhotoUrl(rawPhotoB, uB.full_name || "Partner")
+                            : `https://ui-avatars.com/api/?name=${encodeURIComponent(uB.full_name || "Partner")}&background=random&color=fff&size=256`;
 
-                            await EmailService.sendMatchAcceptedEmail(
-                                uA.email,
-                                uA.full_name || "User",
-                                userPhotoUrl,
-                                uB.full_name || "User",
-                                partnerPhotoUrl,
-                                partnerDetails
-                            );
+                        const partnerDetails = {
+                            age: uB.age || metaB.age,
+                            location: locStr,
+                            job: profStr,
+                            detailsString: detailsStr
+                        };
 
-                            const frontendUrl = process.env.FRONTEND_URL || 'https://www.lifepartnerai.in';
-                            const cleanBase = frontendUrl.endsWith('/') ? frontendUrl.slice(0, -1) : frontendUrl;
+                        await EmailService.sendMatchAcceptedEmail(
+                            uA.email,
+                            uA.full_name || "User",
+                            userPhotoUrl,
+                            uB.full_name || "User",
+                            partnerPhotoUrl,
+                            partnerDetails
+                        );
 
-                            const nameA = uA.full_name || "You";
-                            const nameB = uB.full_name || "Match";
+                        const frontendUrl = process.env.FRONTEND_URL || 'https://www.lifepartnerai.in';
+                        const cleanBase = frontendUrl.endsWith('/') ? frontendUrl.slice(0, -1) : frontendUrl;
 
-                            // Dynamic banner URL displaying both connected users with their profile pics
-                            const bannerUrl = `${cleanBase}/api/og?type=connected&userName=${encodeURIComponent(nameA)}&userPhoto=${encodeURIComponent(userPhotoUrl)}&partnerName=${encodeURIComponent(nameB)}&partnerPhoto=${encodeURIComponent(partnerPhotoUrl)}`;
+                        const nameA = uA.full_name || "You";
+                        const nameB = uB.full_name || "Match";
 
-                            const title = `💖 You & ${nameB} are Connected!`;
-                            const msg = `${nameB} accepted your request. You both are now connected! Tap to chat 💬`;
+                        // Dynamic banner URL displaying both connected users with their profile pics
+                        const bannerUrl = `${cleanBase}/api/og?type=connected&userName=${encodeURIComponent(nameA)}&userPhoto=${encodeURIComponent(userPhotoUrl)}&partnerName=${encodeURIComponent(nameB)}&partnerPhoto=${encodeURIComponent(partnerPhotoUrl)}`;
 
-                            // Persist in-app notification
-                            await prisma.notifications.create({
-                                data: {
-                                    user_id: from_user_id,
-                                    type: 'match',
-                                    message: msg,
-                                    data: { 
-                                        fromUserId: to_user_id, 
-                                        partnerId: to_user_id,
-                                        bannerUrl,
-                                        partnerPhoto: partnerPhotoUrl,
-                                        partnerName: nameB
-                                    }
-                                }
-                            }).catch(() => {});
+                        const title = `💖 You & ${nameB} are Connected!`;
+                        const msg = `${nameB} accepted your request. You both are now connected! Tap to chat 💬`;
 
-                            getIO().to(from_user_id).emit('notification:new', {
+                        // Persist in-app notification
+                        const dbNotif = await prisma.notifications.create({
+                            data: {
+                                user_id: from_user_id,
                                 type: 'match',
                                 message: msg,
-                                bannerUrl,
+                                data: { 
+                                    fromUserId: to_user_id, 
+                                    partnerId: to_user_id,
+                                    bannerUrl,
+                                    partnerPhoto: partnerPhotoUrl,
+                                    partnerName: nameB
+                                }
+                            }
+                        }).catch(() => null);
+
+                        getIO().to(from_user_id).emit('notification:new', {
+                            ...(dbNotif?.id ? { id: dbNotif.id } : {}),
+                            type: 'match',
+                            message: msg,
+                            bannerUrl,
+                            fromUserId: to_user_id,
+                            fromUserName: nameB,
+                            fromUserPhoto: partnerPhotoUrl,
+                            interactionId,
+                            timestamp: new Date()
+                        });
+
+                        // Realtime Push via Service Worker / FCM to offline user
+                        const { NotificationService } = await import('../services/notification');
+                        NotificationService.getInstance().sendToUser(
+                            from_user_id,
+                            title,
+                            msg,
+                            {
+                                type: 'match',
+                                from: to_user_id,
                                 fromUserId: to_user_id,
+                                senderId: to_user_id,
+                                senderName: nameB,
                                 fromUserName: nameB,
                                 fromUserPhoto: partnerPhotoUrl,
-                                interactionId,
-                                timestamp: new Date()
-                            });
-
-                            // Realtime Push via Service Worker / FCM to offline user
-                            const { NotificationService } = await import('../services/notification');
-                            NotificationService.getInstance().sendToUser(
-                                from_user_id,
-                                title,
-                                msg,
-                                {
-                                    type: 'match',
-                                    from: to_user_id,
-                                    fromUserId: to_user_id,
-                                    senderId: to_user_id,
-                                    senderName: nameB,
-                                    fromUserName: nameB,
-                                    fromUserPhoto: partnerPhotoUrl,
-                                    userPhoto: userPhotoUrl,
-                                    bannerUrl: bannerUrl,
-                                    url: `/chat/${to_user_id}`
-                                }
-                            ).catch(e => console.warn("Push failed in accept request", e));
-                        }
-                    } catch (notifyErr) { console.error("Notify error", notifyErr); }
-                }
+                                userPhoto: userPhotoUrl,
+                                bannerUrl: bannerUrl,
+                                url: `/chat/${to_user_id}`
+                            }
+                        ).catch(e => console.warn("Push failed in accept request", e));
+                    }
+                } catch (notifyErr) { console.error("Notify error", notifyErr); }
             }
         }
 

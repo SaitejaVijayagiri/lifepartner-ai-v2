@@ -573,7 +573,7 @@ router.delete('/:storyId', authenticateToken, async (req: any, res) => {
                 }
             } else if (storyToDelete.url) {
                 if (storyToDelete.url.includes('r2.dev') || storyToDelete.url.includes('r2.cloudflarestorage.com') || storyToDelete.url.includes('/photo/r2/')) {
-                    const match = storyToDelete.url.match(/stories\/[^\/\?]+/);
+                    const match = storyToDelete.url.match(/stories\/[^\?#\s]+/);
                     if (match) {
                         await deleteFromR2(match[0]).catch(e => console.error("R2 delete error", e));
                     }

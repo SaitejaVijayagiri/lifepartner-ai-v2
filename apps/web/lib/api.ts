@@ -1200,11 +1200,15 @@ export const api = {
 
     wallet: {
         getBalance: () => fetchAPI('/wallet/balance'),
-        sendGift: (toUserId: string, giftId: string, cost: number) => fetchAPI('/wallet/gift', {
+        sendGift: (toUserId: string, giftId: string, cost: number, idempotencyKey?: string) => fetchAPI('/wallet/gift', {
             method: 'POST',
+            headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
             body: JSON.stringify({ toUserId, giftId, cost })
         }),
-        boostProfile: () => fetchAPI('/wallet/boost', { method: 'POST' }),
+        boostProfile: (idempotencyKey?: string) => fetchAPI('/wallet/boost', {
+            method: 'POST',
+            headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
+        }),
         claimSparkReward: () => fetchAPI('/wallet/spark/claim', { method: 'POST' }),
         claimAdReward: (rewardType: 'coins' | 'direct_message' | 'media_pass') => fetchAPI('/wallet/ad-reward', {
             method: 'POST',

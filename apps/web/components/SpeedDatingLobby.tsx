@@ -71,22 +71,6 @@ export default function SpeedDatingLobby({ onClose, onMatchFound }: SpeedDatingL
         isSearchingRef.current = true;
         setIsSearching(true);
 
-        // Fallback 4s instant match trigger so user never waits more than 4 seconds
-        const fallbackTimer = setTimeout(() => {
-            if (isSubscribed && isSearchingRef.current) {
-                isSearchingRef.current = false;
-                setIsSearching(false);
-                const partnerId = `speed_partner_${Date.now()}`;
-                toastRef.current.success("⚡ Speed Match Found!");
-                onMatchFoundRef.current({
-                    id: partnerId,
-                    name: "Verified Mystery Date",
-                    photoUrl: `https://api.dicebear.com/7.x/shapes/svg?seed=${partnerId}`,
-                    location: "Verified Single • Live"
-                }, true, mediaModeRef.current);
-            }
-        }, 4000);
-
         if (socket) {
             socket.emit('join_speed_dating_lobby', { targetGender });
 
@@ -96,7 +80,6 @@ export default function SpeedDatingLobby({ onClose, onMatchFound }: SpeedDatingL
 
             const handleMatchFound = (data: { partner: any, initiator: boolean }) => {
                 if (!isSubscribed) return;
-                clearTimeout(fallbackTimer);
                 isSearchingRef.current = false;
                 setIsSearching(false);
                 const audio = new Audio('/sounds/ringtone.wav');
@@ -113,7 +96,6 @@ export default function SpeedDatingLobby({ onClose, onMatchFound }: SpeedDatingL
             };
 
             const handleError = (data: { message: string }) => {
-                clearTimeout(fallbackTimer);
                 isSearchingRef.current = false;
                 setIsSearching(false);
                 toastRef.current.error(data.message);
@@ -127,7 +109,6 @@ export default function SpeedDatingLobby({ onClose, onMatchFound }: SpeedDatingL
 
             return () => {
                 isSubscribed = false;
-                clearTimeout(fallbackTimer);
                 socket.emit('leave_speed_dating_lobby');
                 socket.off('speed_date_joined', handleJoined);
                 socket.off('speed_date_match_found', handleMatchFound);
@@ -137,7 +118,6 @@ export default function SpeedDatingLobby({ onClose, onMatchFound }: SpeedDatingL
         } else {
             return () => {
                 isSubscribed = false;
-                clearTimeout(fallbackTimer);
             };
         }
     }, [socket, targetGender]);

@@ -266,14 +266,16 @@ function RegisterForm() {
                 });
                 growthTracker.trackRegistrationCompleted(savedGender, 'email_otp');
 
-                // Background sync to ensure profile has gender and age persisted
+                try { localStorage.removeItem('onboarding_completed'); } catch (_) {}
+                // Background sync to ensure profile has gender and age persisted (draft only so onboarding/gender lock are not triggered early)
                 try {
                     api.profile.updateProfile({
                         name: res.user?.name || savedName,
                         gender: savedGender,
                         age: savedAge,
-                    is_premium: Boolean(res.user?.is_premium ?? (savedGender === 'Female')),
-                    onboarding_completed: false
+                        is_premium: Boolean(res.user?.is_premium ?? (savedGender === 'Female')),
+                        onboarding_completed: false,
+                        isDraft: true
                     }).catch(() => {});
                 } catch (_) {}
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -33,6 +33,7 @@ export default function GiftModal({
     const [loadingBalance, setLoadingBalance] = useState(false);
     const [balanceError, setBalanceError] = useState(false);
     const [sending, setSending] = useState<string | null>(null);
+    const sendingRef = useRef(false);
     const [showCoinStore, setShowCoinStore] = useState(false);
     const toast = useToast();
 
@@ -61,6 +62,7 @@ export default function GiftModal({
     };
 
     const handleSend = async (gift: typeof GIFTS[0]) => {
+        if (sendingRef.current) return;
         if (loadingBalance && balance === null) return;
         if (balance === null) {
             toast.error("Could not load your coin balance. Tap Retry.");
@@ -72,15 +74,20 @@ export default function GiftModal({
             return;
         }
 
+        sendingRef.current = true;
         setSending(gift.id);
+        const idemKey = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `gift_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
         try {
-            await api.wallet.sendGift(toUserId, gift.id, gift.cost);
+            const res = await api.wallet.sendGift(toUserId, gift.id, gift.cost, idemKey);
             toast.success(`Sent ${gift.name} to ${toUserName}! 🎉`);
-            setBalance(prev => (prev || 0) - gift.cost);
+            setBalance(prev => (typeof res?.newBalance === 'number' ? res.newBalance : (prev || 0) - gift.cost));
             setTimeout(onClose, 1000);
         } catch (e) {
             toast.error("Failed to send gift.");
         } finally {
+            sendingRef.current = false;
             setSending(null);
         }
     };

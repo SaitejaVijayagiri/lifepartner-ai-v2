@@ -46,6 +46,10 @@ const GIFT_CATALOG: Record<string, number> = {
 router.post('/gift', authenticateToken, async (req: any, res) => {
     const { toUserId, giftId } = req.body;
     const userId = req.user.userId;
+    const rawIdemKey = req.headers?.['idempotency-key'] || req.body?.idempotencyKey;
+    const idempotencyKey = typeof rawIdemKey === 'string' && rawIdemKey.trim()
+        ? rawIdemKey.trim().slice(0, 128)
+        : null;
 
     const normalizedGiftId = typeof giftId === 'string' ? giftId.trim().toLowerCase() : '';
     const authoritativeCost = GIFT_CATALOG[normalizedGiftId];
@@ -77,7 +81,25 @@ router.post('/gift', authenticateToken, async (req: any, res) => {
             return res.status(403).json({ error: "Cannot send a gift to this user" });
         }
 
-        await prisma.$transaction(async (tx) => {
+        const txResult = await prisma.$transaction(async (tx) => {
+            if (typeof (tx as any).$queryRaw === 'function') {
+                await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+            }
+
+            if (idempotencyKey) {
+                const existingTx = await tx.transactions.findFirst({
+                    where: {
+                        user_id: userId,
+                        type: 'SPEND',
+                        metadata: { path: ['idempotencyKey'], equals: idempotencyKey } as any
+                    }
+                });
+                if (existingTx) {
+                    const currentUser = await tx.users.findUnique({ where: { id: userId }, select: { coins: true } });
+                    return { duplicate: true, newBalance: currentUser?.coins ?? 0 };
+                }
+            }
+
             // Atomic Deduction using authoritative server-side gift price
             const updateResult = await tx.users.updateMany({
                 where: {
@@ -101,16 +123,19 @@ router.post('/gift', authenticateToken, async (req: any, res) => {
                     amount: authoritativeCost,
                     currency: 'COINS',
                     description: `Sent Gift: ${normalizedGiftId}`,
-                    metadata: { toUserId, giftId: normalizedGiftId },
+                    metadata: { toUserId, giftId: normalizedGiftId, ...(idempotencyKey ? { idempotencyKey } : {}) },
                     status: 'SUCCESS'
                 }
             });
+
+            const updatedUser = await tx.users.findUnique({ where: { id: userId }, select: { coins: true } });
+            return { duplicate: false, newBalance: updatedUser?.coins ?? 0 };
         });
 
-        // Fetch new balance to return
-        const updatedUser = await prisma.users.findUnique({ where: { id: userId }, select: { coins: true } });
-        trackFeatureActivity('gifts', { userId, req, action: 'send_gift', metadata: { giftId: normalizedGiftId, cost: authoritativeCost }, throttleMs: 5_000 }).catch(() => {});
-        res.json({ success: true, newBalance: updatedUser?.coins });
+        if (!txResult.duplicate) {
+            trackFeatureActivity('gifts', { userId, req, action: 'send_gift', metadata: { giftId: normalizedGiftId, cost: authoritativeCost }, throttleMs: 5_000 }).catch(() => {});
+        }
+        res.json({ success: true, duplicate: txResult.duplicate, newBalance: txResult.newBalance });
 
     } catch (e: any) {
         if (e.message === "Insufficient coins") {
@@ -126,9 +151,31 @@ router.post('/boost', authenticateToken, async (req: any, res) => {
     const userId = req.user.userId;
     const BOOST_COST = 50;
     const DURATION_MINUTES = 30;
+    const rawIdemKey = req.headers?.['idempotency-key'] || req.body?.idempotencyKey;
+    const idempotencyKey = typeof rawIdemKey === 'string' && rawIdemKey.trim()
+        ? rawIdemKey.trim().slice(0, 128)
+        : null;
 
     try {
-        await prisma.$transaction(async (tx) => {
+        const txResult = await prisma.$transaction(async (tx) => {
+            if (typeof (tx as any).$queryRaw === 'function') {
+                await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+            }
+
+            if (idempotencyKey) {
+                const existingTx = await tx.transactions.findFirst({
+                    where: {
+                        user_id: userId,
+                        type: 'SPEND',
+                        metadata: { path: ['idempotencyKey'], equals: idempotencyKey } as any
+                    }
+                });
+                if (existingTx) {
+                    const currentUser = await tx.users.findUnique({ where: { id: userId }, select: { coins: true, boost_expires_at: true } });
+                    return { duplicate: true, newBalance: currentUser?.coins ?? 0, expiresAt: currentUser?.boost_expires_at };
+                }
+            }
+
             // Atomic Deduction
             const updateResult = await tx.users.updateMany({
                 where: {
@@ -144,10 +191,9 @@ router.post('/boost', authenticateToken, async (req: any, res) => {
                 throw new Error("Insufficient coins");
             }
 
-            // Activate Boost
-            // Calculate expiry (Prisma doesn't support generic SQL INTERVAL syntax in update directly easily without raw, 
-            // but we can calculate date in JS)
-            const expiresAt = new Date(Date.now() + DURATION_MINUTES * 60 * 1000);
+            const existing = await tx.users.findUnique({ where: { id: userId }, select: { boost_expires_at: true, coins: true } });
+            const baseMs = Math.max(Date.now(), existing?.boost_expires_at ? new Date(existing.boost_expires_at).getTime() : 0);
+            const expiresAt = new Date(baseMs + DURATION_MINUTES * 60 * 1000);
 
             await tx.users.update({
                 where: { id: userId },
@@ -165,13 +211,19 @@ router.post('/boost', authenticateToken, async (req: any, res) => {
                     amount: BOOST_COST,
                     currency: 'COINS',
                     description: `Profile Boost (${DURATION_MINUTES} mins)`,
+                    ...(idempotencyKey ? { metadata: { idempotencyKey } } : {}),
                     status: 'SUCCESS'
                 }
             });
+
+            return { duplicate: false, newBalance: existing?.coins ?? 0, expiresAt };
         });
 
-        trackFeatureActivity('monetization', { userId, req, action: 'profile_boost', throttleMs: 10_000 }).catch(() => {});
-        res.json({ success: true, message: "Profile Boosted!" });
+        try { require('./matches').matchCache.clear(); } catch (_) {}
+        if (!txResult.duplicate) {
+            trackFeatureActivity('monetization', { userId, req, action: 'profile_boost', throttleMs: 10_000 }).catch(() => {});
+        }
+        res.json({ success: true, duplicate: txResult.duplicate, newBalance: txResult.newBalance, boostExpiresAt: txResult.expiresAt, message: "Profile Boosted!" });
 
     } catch (e: any) {
         if (e.message === "Insufficient coins") {

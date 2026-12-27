@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
@@ -39,6 +39,9 @@ export default function CoinStoreModal({
     const [isFemaleVip, setIsFemaleVip] = useState(false);
     const [showCoinAdModal, setShowCoinAdModal] = useState(false);
     const [claimingCoinAd, setClaimingCoinAd] = useState(false);
+    const claimingCoinAdRef = useRef(false);
+    const purchasingRef = useRef(false);
+    const boostingRef = useRef(false);
     const [paypalEnabled, setPaypalEnabled] = useState(false);
     const [defaultProvider, setDefaultProvider] = useState<'razorpay' | 'cashfree'>('razorpay');
     const [selectedMethod, setSelectedMethod] = useState<'india' | 'paypal'>('india');
@@ -93,7 +96,8 @@ export default function CoinStoreModal({
     if (!isOpen || !mounted) return null;
 
     const handleClaimCoinAd = async () => {
-        if (claimingCoinAd) return;
+        if (claimingCoinAdRef.current || claimingCoinAd) return;
+        claimingCoinAdRef.current = true;
         setClaimingCoinAd(true);
         try {
             const res = await api.wallet.claimAdReward('coins');
@@ -106,15 +110,18 @@ export default function CoinStoreModal({
         } catch (err: any) {
             toast.error(err?.message || 'Daily free coin limit reached for today.');
         } finally {
+            claimingCoinAdRef.current = false;
             setClaimingCoinAd(false);
         }
     };
 
     const handlePurchase = async (item: any, type: 'COINS' | 'PREMIUM') => {
+        if (purchasingRef.current) return;
         if (isNativeApp) {
             toast.info("Earn free coins via Chemistry Spark voting!");
             return;
         }
+        purchasingRef.current = true;
         setLoading(true);
         try {
             const chosenProvider = paypalEnabled && selectedMethod === 'paypal' ? 'paypal' : defaultProvider;
@@ -140,11 +147,13 @@ export default function CoinStoreModal({
                         })
                         .catch(() => {});
                     onSuccess?.();
+                    purchasingRef.current = false;
                     setLoading(false);
                 },
-                onDismiss: () => setLoading(false),
+                onDismiss: () => { purchasingRef.current = false; setLoading(false); },
                 onError: (err) => {
                     toast.error(err.message || 'Payment verification failed');
+                    purchasingRef.current = false;
                     setLoading(false);
                 },
             });
@@ -152,11 +161,13 @@ export default function CoinStoreModal({
         } catch (e: any) {
             console.error(e);
             toast.error("Failed to initiate payment: " + (e.message || "Unknown error"));
+            purchasingRef.current = false;
             setLoading(false);
         }
     };
 
     const handleActivateBoost = async () => {
+        if (boostingRef.current) return;
         if ((balance ?? 0) < 50) {
             if (isNativeApp) {
                 toast.error("You need 50 coins to boost! Earn free coins via Chemistry Spark voting.");
@@ -167,12 +178,16 @@ export default function CoinStoreModal({
             return;
         }
 
+        boostingRef.current = true;
         setIsBoosting(true);
+        const idemKey = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `boost_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
         try {
-            const res = await api.wallet.boostProfile();
+            const res = await api.wallet.boostProfile(idemKey);
             if (res.success) {
                 setBoostSuccess(true);
-                setBalance(prev => (prev !== null ? Math.max(0, prev - 50) : 0));
+                setBalance(prev => (typeof res.newBalance === 'number' ? res.newBalance : (prev !== null ? Math.max(0, prev - 50) : 0)));
                 toast.success("🚀 Profile Boosted! Your profile is now at the top of matches for 30 minutes!");
                 if (onSuccess) onSuccess();
             } else {
@@ -181,6 +196,7 @@ export default function CoinStoreModal({
         } catch (e: any) {
             toast.error(e.message || "Boost failed. Please try again.");
         } finally {
+            boostingRef.current = false;
             setIsBoosting(false);
         }
     };

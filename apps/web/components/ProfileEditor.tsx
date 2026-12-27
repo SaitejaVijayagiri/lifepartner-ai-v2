@@ -302,19 +302,28 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
         }
     };
 
+    const claimingRewardRef = useRef(false);
     const handleClaimReward = async () => {
+        if (claimingRewardRef.current) return;
+        claimingRewardRef.current = true;
+        setLoading(true);
         try {
             const res = await api.post('/profile/claim-completion');
             
             if (res.success) {
                 toast.success(res.message);
-                setFormData((prev: any) => ({ ...prev, is_profile_completed_reward_claimed: true }));
+                setFormData((prev: any) => ({
+                    ...prev,
+                    is_profile_completed_reward_claimed: true,
+                    ...(typeof res.coins === 'number' ? { coins: res.coins } : {})
+                }));
             } else {
                 toast.error(res.error || "Failed to claim reward");
             }
-        } catch (e) {
-            toast.error("Network error claiming reward.");
+        } catch (e: any) {
+            toast.error(e?.message || "Network error claiming reward.");
         } finally {
+            claimingRewardRef.current = false;
             setLoading(false);
         }
     };

@@ -126,9 +126,16 @@ export class NotificationService {
         const staleTokens: string[] = [];
         batchResp.responses?.forEach((resp: any, idx: number) => {
             const code = resp?.error?.code;
+            const errMsg = String(resp?.error?.message || '').toLowerCase();
+            const isInvalidTokenArg = code === 'messaging/invalid-argument' && (
+                errMsg.includes('registration token') ||
+                errMsg.includes('valid fcm') ||
+                errMsg.includes('not a valid')
+            );
             if (!resp?.success && (
                 code === 'messaging/registration-token-not-registered' ||
-                code === 'messaging/invalid-registration-token'
+                code === 'messaging/invalid-registration-token' ||
+                isInvalidTokenArg
             )) {
                 staleTokens.push(tokens[idx] as string);
             }

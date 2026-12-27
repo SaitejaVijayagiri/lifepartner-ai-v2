@@ -215,7 +215,9 @@ export default async function BlogPostPage({ params }: Props) {
                                     })}
                                 </time>
                                 <span>•</span>
-                                <span>LifePartner AI Editorial</span>
+                                <a href="/about" className="hover:underline font-medium text-indigo-600 dark:text-indigo-400">
+                                    Reviewed by Saiteja Vijayagiri (Editorial Lead)
+                                </a>
                             </div>
                         </header>
 
@@ -248,10 +250,10 @@ export default async function BlogPostPage({ params }: Props) {
                             </p>
                             <div className="flex flex-wrap justify-center gap-3">
                                 <a
-                                    href={`/register?new=true&gender=Female&utm_source=blog&utm_medium=article&utm_campaign=${encodeURIComponent(params.slug)}`}
+                                    href={`/register?new=true&utm_source=blog&utm_medium=article&utm_campaign=${encodeURIComponent(params.slug)}`}
                                     className="px-6 py-2.5 rounded-full bg-pink-600 hover:bg-pink-700 text-white text-sm font-bold shadow-sm transition-colors"
                                 >
-                                    Join Free as Female →
+                                    Create Free Account →
                                 </a>
                                 <a
                                     href="/for-women"

@@ -286,7 +286,7 @@ Requirements:
   - "meta_title": under 65 characters ending with "| LifePartner AI"
   - "excerpt": 1-2 crisp sentences (max 180 chars)
   - "meta_description": compelling 140-158 char search description
-  - "content": rich 650-900 word HTML body using <h2>, <h3>, <p>, <ul>/<li>, <ol>/<li>, <strong>, including 3 actionable takeaways, a brief 2-question FAQ, and natural internal links to https://www.lifepartnerai.in/for-women, https://www.lifepartnerai.in/safety, and https://www.lifepartnerai.in/register?gender=Female. Do NOT include <html>, <head>, <body>, or <script> tags.`;
+  - "content": rich 650-900 word HTML body using <h2>, <h3>, <p>, <ul>/<li>, <ol>/<li>, <strong>, including 3 actionable takeaways, a brief 2-question FAQ, and natural internal links to https://www.lifepartnerai.in/for-women, https://www.lifepartnerai.in/safety, and https://www.lifepartnerai.in/register. Do NOT include <html>, <head>, <body>, or <script> tags.`;
 
     const parseJsonResult = (raw: string) => {
         const cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();
@@ -418,7 +418,7 @@ export async function generateBlogPost(topicInput?: string): Promise<boolean> {
         }
 
         // Deterministically ensure a UTM-tagged Women-First CTA banner is always present
-        const registerHref = `https://www.lifepartnerai.in/register?new=true&gender=Female&utm_source=blog&utm_medium=seo&utm_campaign=${encodeURIComponent(slug)}`;
+        const registerHref = `https://www.lifepartnerai.in/register?new=true&utm_source=blog&utm_medium=seo&utm_campaign=${encodeURIComponent(slug)}`;
         const hasRegisterCta = rawArticleData.content.includes('/register');
         const articleData = hasRegisterCta
             ? rawArticleData

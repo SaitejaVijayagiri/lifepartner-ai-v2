@@ -1,5 +1,6 @@
 import express from 'express';
 import { Prisma } from '@prisma/client';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '../prisma';
@@ -15,6 +16,37 @@ import { isStory24hActive, isStoryActive, filterActive24hStories, filterActiveSt
 export interface ProfileStoriesDeps {
     getSupabase: () => any;
     logDebug: (msg: string, data?: any) => void;
+}
+
+const DUPLICATE_STORY_WINDOW_MS = 10 * 60 * 1000;
+const DUPLICATE_SOURCE_WINDOW_MS = 5 * 60 * 1000;
+const userStoryLocks = new Map<string, Promise<void>>();
+
+async function withUserStoryLock<T>(userId: string, fn: () => Promise<T>): Promise<T> {
+    const prev = userStoryLocks.get(userId) || Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => { release = resolve; });
+    const chained = prev.then(() => current);
+    userStoryLocks.set(userId, chained);
+    await prev;
+    try {
+        return await fn();
+    } finally {
+        release();
+        if (userStoryLocks.get(userId) === chained) {
+            userStoryLocks.delete(userId);
+        }
+    }
+}
+
+function buildOverlaySignature(body: any): string {
+    const parts = {
+        audience: body?.audience === 'connections' ? 'connections' : 'all',
+        music: typeof body?.music === 'string' ? body.music.trim() : '',
+        texts: typeof body?.texts === 'string' ? body.texts.trim() : '',
+        stickers: typeof body?.stickers === 'string' ? body.stickers.trim() : ''
+    };
+    return crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 16);
 }
 
 export function createProfileStoriesRouter({ getSupabase, logDebug }: ProfileStoriesDeps) {
@@ -158,7 +190,10 @@ router.get('/archive', authenticateToken, async (req: any, res) => {
         const meta: any = (myProfile.metadata as any) || {};
         const directStories: any[] = (myProfile.stories as any[]) || [];
         const metaStories: any[] = Array.isArray(meta.stories) ? meta.stories : [];
-        const archivedMeta: any[] = Array.isArray(meta.storyArchive) ? meta.storyArchive : [];
+        const archivedMeta: any[] = [
+            ...(Array.isArray(meta.storyArchive) ? meta.storyArchive : []),
+            ...(Array.isArray(meta.story_archive) ? meta.story_archive : [])
+        ];
 
         const now = new Date();
         const combined = mergeStoriesHelper(directStories, metaStories, false, now);
@@ -202,154 +237,217 @@ router.post('/', authenticateToken, (req, res, next) => {
         const files = req.files as Express.Multer.File[];
         filePaths = files.map(f => f.path);
 
-        // Premium Restriction for Stories (Bypassed to allow free accounts to post stories)
-        const user = await prisma.users.findUnique({
-            where: { id: userId },
-            include: { profiles: true }
-        });
-
-        const currentStories = (user?.profiles?.stories as any[]) || [];
-        const existingMeta: any = (user?.profiles?.metadata as any) || {};
-        const existingArchive: any[] = Array.isArray(existingMeta.storyArchive) ? existingMeta.storyArchive : [];
-
-        // AUTO-CLEANUP: Archive expired non-highlighted stories instead of losing them permanently
-        const now = new Date();
-        const validStories = filterActiveStories(currentStories, now);
-        const newlyExpired = currentStories.filter((s: any) => s && s.id && !isStoryActive(s, now));
-        const archiveMap = new Map<string, any>();
-        for (const s of [...existingArchive, ...newlyExpired]) {
-            if (s && s.id) {
-                archiveMap.set(String(s.id), {
-                    id: s.id,
-                    url: s.url,
-                    publicId: s.publicId,
-                    type: s.type,
-                    createdAt: s.createdAt,
-                    music: s.music,
-                    audience: s.audience,
-                    isHighlight: Boolean(s.isHighlight || s.is_highlight),
-                    highlightTitle: s.highlightTitle,
-                    views: Array.isArray(s.views) ? s.views : [],
-                    likes: Array.isArray(s.likes) ? s.likes : [],
-                    reactions: Array.isArray(s.reactions) ? s.reactions : []
-                });
-            }
-        }
-        const mergedArchive = Array.from(archiveMap.values())
-            .sort((a, b) => (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0))
-            .slice(0, 24);
+        const rawIdemKey = req.headers?.['idempotency-key'] || req.body?.clientUploadId || req.body?.idempotencyKey;
+        const idempotencyKey = typeof rawIdemKey === 'string' && rawIdemKey.trim()
+            ? rawIdemKey.trim().slice(0, 128)
+            : null;
         const audience = req.body?.audience === 'connections' ? 'connections' : 'all';
+        const overlaySignature = buildOverlaySignature(req.body);
+        const rawSourceHash = typeof req.body?.sourceHash === 'string' ? req.body.sourceHash.trim().toLowerCase() : '';
+        const sourceHash = /^[a-f0-9]{64}$/.test(rawSourceHash) ? rawSourceHash : null;
 
-        let publicUrl = '';
-        let publicId = '';
-        let type = files[0].mimetype.startsWith('video') ? 'video' : 'image';
-
-        logDebug(`Starting upload to Cloudflare R2...`);
-
-        let newStory: any = null;
-        const createdStories: any[] = [];
-
-        if (files.length > 1) {
-            // MULTI-IMAGE / MULTI-FILE STORY BATCH
-            for (let i = 0; i < files.length; i++) {
-                const file = files[i];
-                const fileType = file.mimetype.startsWith('video') ? 'video' : 'image';
-                const ext = path.extname(file.originalname || file.path) || (fileType === 'video' ? '.mp4' : '.jpg');
-                const key = `stories/${userId}/story_${Date.now()}_${i}${ext}`;
-                const fileBuf = fs.readFileSync(file.path);
-                const r2Result = await uploadBufferToR2(fileBuf, key, file.mimetype, true);
-                if (r2Result) {
-                    const item: any = {
-                        id: `${Date.now()}_${i}`,
-                        url: r2Result.url,
-                        publicId: r2Result.key,
-                        type: fileType,
-                        audience,
-                        createdAt: new Date().toISOString(),
-                        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-                        views: []
-                    };
-                    if (req.body.music) item.music = req.body.music;
-                    if (req.body.texts) {
-                        try { item.texts = JSON.parse(req.body.texts); } catch (_) {}
-                    }
-                    if (req.body.stickers) {
-                        try { item.stickers = JSON.parse(req.body.stickers); } catch (_) {}
-                    }
-                    createdStories.push(item);
-                    logDebug(`R2 Story Batch Upload [${i}]: ${r2Result.url}`);
-                }
-            }
-
-            if (createdStories.length === 0) {
-                throw new Error("Failed to upload images to Cloudflare R2");
-            }
-            newStory = createdStories[0];
-        } else {
-            // SINGLE FILE UPLOAD
-            const file = files[0];
-            const ext = path.extname(file.originalname || file.path) || (type === 'video' ? '.mp4' : '.jpg');
-            const key = `stories/${userId}/story_${Date.now()}${ext}`;
+        const preparedFiles = files.map((file) => {
             const fileBuf = fs.readFileSync(file.path);
-            const r2Result = await uploadBufferToR2(fileBuf, key, file.mimetype, true);
-            
-            if (r2Result) {
-                publicUrl = r2Result.url;
-                publicId = r2Result.key;
-                logDebug(`R2 Story Upload Success: ${publicUrl}`);
-            } else {
-                throw new Error("Failed to upload story to Cloudflare R2.");
-            }
-
-            newStory = {
-                id: Date.now().toString(),
-                url: publicUrl,
-                publicId: publicId,
-                type,
-                audience,
-                createdAt: new Date().toISOString(),
-                expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-                views: []
-            };
-
-            if (req.body.music) {
-                newStory.music = req.body.music;
-            }
-            if (req.body.texts) {
-                try {
-                    newStory.texts = JSON.parse(req.body.texts);
-                } catch(e) {
-                    console.error("Failed to parse story texts", e);
-                }
-            }
-            if (req.body.stickers) {
-                try {
-                    newStory.stickers = JSON.parse(req.body.stickers);
-                } catch(e) {
-                    console.error("Failed to parse story stickers", e);
-                }
-            }
-            createdStories.push(newStory);
-        }
-
-        const finalStories = [...validStories, ...createdStories];
-        const nextMeta = { ...existingMeta, storyArchive: mergedArchive };
-
-        // Upsert Profile Stories (explicitly refresh updated_at so new 24h stories stay near top of feed)
-        await prisma.profiles.upsert({
-            where: { user_id: userId },
-            create: {
-                user_id: userId,
-                stories: finalStories,
-                metadata: nextMeta,
-                updated_at: new Date()
-            },
-            update: {
-                stories: finalStories,
-                metadata: nextMeta,
-                updated_at: new Date()
-            }
+            const contentHash = crypto.createHash('sha256').update(fileBuf).digest('hex');
+            return { file, fileBuf, contentHash };
         });
+        const batchHash = preparedFiles.length > 1
+            ? crypto.createHash('sha256').update(preparedFiles.map(p => p.contentHash).join('|')).digest('hex')
+            : null;
+
+        const uploadOutcome = await withUserStoryLock(userId, async () => {
+            const user = await prisma.users.findUnique({
+                where: { id: userId },
+                include: { profiles: true }
+            });
+
+            const directStories = (user?.profiles?.stories as any[]) || [];
+            const existingMeta: any = (user?.profiles?.metadata as any) || {};
+            const metaStories: any[] = Array.isArray(existingMeta.stories) ? existingMeta.stories : [];
+            const currentStories = mergeStoriesHelper(directStories, metaStories, false);
+            const existingArchive: any[] = [
+                ...(Array.isArray(existingMeta.storyArchive) ? existingMeta.storyArchive : []),
+                ...(Array.isArray(existingMeta.story_archive) ? existingMeta.story_archive : [])
+            ];
+
+            // AUTO-CLEANUP: Archive expired non-highlighted stories instead of losing them permanently
+            const now = new Date();
+            const nowMs = now.getTime();
+            const validStories = filterActiveStories(currentStories, now);
+
+            // DUPLICATE / IDEMPOTENCY GUARD:
+            // 1. Exact idempotencyKey match (safe retry after network blip or rapid double-tap)
+            if (idempotencyKey) {
+                const matchedByKey = validStories.filter((s: any) => s && s.idempotencyKey === idempotencyKey);
+                if (matchedByKey.length > 0) {
+                    logDebug(`[POST /stories] Deduplicated by idempotencyKey=${idempotencyKey} for user=${userId}`);
+                    return { duplicate: true, user, newStory: matchedByKey[0], createdStories: matchedByKey };
+                }
+            }
+
+            // 2. Identical content hash (10m) or identical source photo hash (5m) + overlay signature
+            const isWithinWindow = (s: any, windowMs: number) => {
+                const ts = new Date(s?.createdAt || s?.created_at || 0).getTime();
+                return Number.isFinite(ts) && (nowMs - ts) >= 0 && (nowMs - ts) < windowMs;
+            };
+            if (batchHash) {
+                const matchedBatch = validStories.filter((s: any) =>
+                    s && s.batchHash === batchHash && s.overlaySignature === overlaySignature && isWithinWindow(s, DUPLICATE_STORY_WINDOW_MS)
+                );
+                if (matchedBatch.length > 0) {
+                    logDebug(`[POST /stories] Deduplicated batch by batchHash=${batchHash.slice(0, 12)} for user=${userId}`);
+                    return { duplicate: true, user, newStory: matchedBatch[0], createdStories: matchedBatch };
+                }
+            } else if (preparedFiles.length === 1) {
+                const targetHash = preparedFiles[0].contentHash;
+                const matchedSingle = validStories.find((s: any) =>
+                    s && !s.batchHash && (
+                        (s.contentHash === targetHash && s.overlaySignature === overlaySignature && isWithinWindow(s, DUPLICATE_STORY_WINDOW_MS))
+                        || (sourceHash && s.sourceHash === sourceHash && s.overlaySignature === overlaySignature && isWithinWindow(s, DUPLICATE_SOURCE_WINDOW_MS))
+                    )
+                );
+                if (matchedSingle) {
+                    logDebug(`[POST /stories] Deduplicated single story by content/source hash for user=${userId}`);
+                    return { duplicate: true, user, newStory: matchedSingle, createdStories: [matchedSingle] };
+                }
+            }
+
+            const newlyExpired = currentStories.filter((s: any) => s && s.id && !isStoryActive(s, now));
+            const archiveMap = new Map<string, any>();
+            for (const s of [...existingArchive, ...newlyExpired]) {
+                if (s && s.id) {
+                    archiveMap.set(String(s.id), {
+                        id: s.id,
+                        url: s.url,
+                        publicId: s.publicId,
+                        type: s.type,
+                        createdAt: s.createdAt,
+                        music: s.music,
+                        audience: s.audience,
+                        isHighlight: Boolean(s.isHighlight || s.is_highlight),
+                        highlightTitle: s.highlightTitle,
+                        views: Array.isArray(s.views) ? s.views : [],
+                        likes: Array.isArray(s.likes) ? s.likes : [],
+                        reactions: Array.isArray(s.reactions) ? s.reactions : []
+                    });
+                }
+            }
+            const mergedArchive = Array.from(archiveMap.values())
+                .sort((a, b) => (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0))
+                .slice(0, 24);
+
+            logDebug(`Starting upload to Cloudflare R2...`);
+
+            let parsedTexts: any = undefined;
+            if (req.body.texts) {
+                try { parsedTexts = JSON.parse(req.body.texts); } catch (e) { console.error("Failed to parse story texts", e); }
+            }
+            let parsedStickers: any = undefined;
+            if (req.body.stickers) {
+                try { parsedStickers = JSON.parse(req.body.stickers); } catch (e) { console.error("Failed to parse story stickers", e); }
+            }
+
+            let newStory: any = null;
+            const createdStories: any[] = [];
+            const batchNonce = crypto.randomBytes(3).toString('hex');
+
+            if (preparedFiles.length > 1) {
+                // MULTI-IMAGE / MULTI-FILE STORY BATCH
+                for (let i = 0; i < preparedFiles.length; i++) {
+                    const { file, fileBuf, contentHash } = preparedFiles[i];
+                    const fileType = file.mimetype.startsWith('video') ? 'video' : 'image';
+                    const ext = path.extname(file.originalname || file.path) || (fileType === 'video' ? '.mp4' : '.jpg');
+                    const stamp = Date.now();
+                    const key = `stories/${userId}/story_${stamp}_${batchNonce}_${i}${ext}`;
+                    const r2Result = await uploadBufferToR2(fileBuf, key, file.mimetype, true);
+                    if (r2Result) {
+                        const item: any = {
+                            id: `${stamp}_${batchNonce}_${i}`,
+                            url: r2Result.url,
+                            publicId: r2Result.key,
+                            type: fileType,
+                            audience,
+                            contentHash,
+                            batchHash,
+                            overlaySignature,
+                            ...(idempotencyKey ? { idempotencyKey } : {}),
+                            createdAt: new Date(stamp).toISOString(),
+                            expiresAt: new Date(stamp + 24 * 60 * 60 * 1000).toISOString(),
+                            views: []
+                        };
+                        if (req.body.music) item.music = req.body.music;
+                        if (parsedTexts !== undefined) item.texts = parsedTexts;
+                        if (parsedStickers !== undefined) item.stickers = parsedStickers;
+                        createdStories.push(item);
+                        logDebug(`R2 Story Batch Upload [${i}]: ${r2Result.url}`);
+                    }
+                }
+
+                if (createdStories.length === 0) {
+                    throw new Error("Failed to upload images to Cloudflare R2");
+                }
+                newStory = createdStories[0];
+            } else {
+                // SINGLE FILE UPLOAD
+                const { file, fileBuf, contentHash } = preparedFiles[0];
+                const type = file.mimetype.startsWith('video') ? 'video' : 'image';
+                const ext = path.extname(file.originalname || file.path) || (type === 'video' ? '.mp4' : '.jpg');
+                const stamp = Date.now();
+                const key = `stories/${userId}/story_${stamp}_${batchNonce}${ext}`;
+                const r2Result = await uploadBufferToR2(fileBuf, key, file.mimetype, true);
+
+                if (!r2Result) {
+                    throw new Error("Failed to upload story to Cloudflare R2.");
+                }
+                logDebug(`R2 Story Upload Success: ${r2Result.url}`);
+
+                newStory = {
+                    id: `${stamp}_${batchNonce}`,
+                    url: r2Result.url,
+                    publicId: r2Result.key,
+                    type,
+                    audience,
+                    contentHash,
+                    ...(sourceHash ? { sourceHash } : {}),
+                    overlaySignature,
+                    ...(idempotencyKey ? { idempotencyKey } : {}),
+                    createdAt: new Date(stamp).toISOString(),
+                    expiresAt: new Date(stamp + 24 * 60 * 60 * 1000).toISOString(),
+                    views: []
+                };
+
+                if (req.body.music) newStory.music = req.body.music;
+                if (parsedTexts !== undefined) newStory.texts = parsedTexts;
+                if (parsedStickers !== undefined) newStory.stickers = parsedStickers;
+                createdStories.push(newStory);
+            }
+
+            const finalStories = mergeStoriesHelper([...validStories, ...createdStories], [], false, now);
+            const nextMeta = { ...existingMeta, storyArchive: mergedArchive };
+
+            // Upsert Profile Stories (explicitly refresh updated_at so new 24h stories stay near top of feed)
+            await prisma.profiles.upsert({
+                where: { user_id: userId },
+                create: {
+                    user_id: userId,
+                    stories: finalStories,
+                    metadata: nextMeta,
+                    updated_at: new Date()
+                },
+                update: {
+                    stories: finalStories,
+                    metadata: nextMeta,
+                    updated_at: new Date()
+                }
+            });
+
+            return { duplicate: false, user, newStory, createdStories };
+        });
+
+        const { duplicate, user, newStory, createdStories } = uploadOutcome;
+        if (duplicate) {
+            return res.json({ success: true, duplicate: true, story: newStory, stories: createdStories });
+        }
 
         // Notification & Realtime push for New Story to connections
         try {
@@ -430,7 +528,7 @@ router.post('/', authenticateToken, (req, res, next) => {
         }
 
         trackFeatureActivity('stories', { userId, req, action: 'create_story', throttleMs: 10_000 }).catch(() => {});
-        res.json({ success: true, story: newStory });
+        res.json({ success: true, duplicate: false, story: newStory, stories: createdStories });
 
     } catch (e: any) {
         logDebug("Story Upload Error", e);
@@ -500,6 +598,9 @@ router.delete('/:storyId', authenticateToken, async (req: any, res) => {
         }
         if (metadataObj && Array.isArray(metadataObj.storyArchive)) {
             metadataObj.storyArchive = metadataObj.storyArchive.filter((s: any) => String(s.id) !== String(storyId));
+        }
+        if (metadataObj && Array.isArray(metadataObj.story_archive)) {
+            metadataObj.story_archive = metadataObj.story_archive.filter((s: any) => String(s.id) !== String(storyId));
         }
 
         await prisma.profiles.update({
@@ -945,7 +1046,10 @@ router.post('/:storyId/highlight', authenticateToken, async (req: any, res) => {
         const directStories = (myProfile.stories as any[]) || [];
         const metadataObj: any = (myProfile.metadata as any) || {};
         const metaStories: any[] = metadataObj?.stories || [];
-        const archiveStories: any[] = Array.isArray(metadataObj?.storyArchive) ? metadataObj.storyArchive : [];
+        const archiveStories: any[] = [
+            ...(Array.isArray(metadataObj?.storyArchive) ? metadataObj.storyArchive : []),
+            ...(Array.isArray(metadataObj?.story_archive) ? metadataObj.story_archive : [])
+        ];
         
         const allStories = mergeStoriesHelper(directStories, metaStories);
         let storyToToggle = allStories.find(s => String(s.id) === String(storyId));

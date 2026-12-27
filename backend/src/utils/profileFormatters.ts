@@ -350,6 +350,15 @@ export function formatFullProfile(user: any, profileRecord: any, isIdVerifiedOve
             const metaStories: any[] = (meta?.stories as any[]) || [];
             return mergeStoriesHelper(direct, metaStories);
         })(),
-        storyArchiveCount: Array.isArray(meta?.storyArchive) ? meta.storyArchive.length : 0
+        storyArchiveCount: (() => {
+            const seen = new Set<string>();
+            for (const s of [
+                ...(Array.isArray(meta?.storyArchive) ? meta.storyArchive : []),
+                ...(Array.isArray(meta?.story_archive) ? meta.story_archive : [])
+            ]) {
+                if (s?.id) seen.add(String(s.id));
+            }
+            return seen.size;
+        })()
     };
 }

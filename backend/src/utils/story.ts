@@ -79,36 +79,56 @@ export function filterActiveStories(stories: any[], now: Date = new Date()): any
 
 export function mergeStoriesHelper(directStories: any[] = [], metaStories: any[] = [], onlyActive: boolean = true, now: Date = new Date()): any[] {
     const storyMap = new Map<string, any>();
-    
-    for (const s of (metaStories || [])) {
-        if (s && s.id) {
-            storyMap.set(String(s.id), {
-                ...s,
-                isHighlight: Boolean(s.isHighlight || s.is_highlight)
-            });
+    const mediaToId = new Map<string, string>();
+
+    const getMediaKey = (s: any): string | null => {
+        if (!s) return null;
+        if (s.publicId && typeof s.publicId === 'string' && s.publicId.trim()) {
+            return `pid:${s.publicId.trim()}`;
         }
-    }
-    
-    for (const s of (directStories || [])) {
-        if (s && s.id) {
-            const sid = String(s.id);
-            const existing = storyMap.get(sid);
-            const isH = Boolean(s.isHighlight || s.is_highlight || existing?.isHighlight);
-            if (existing) {
-                storyMap.set(sid, {
-                    ...existing,
-                    ...s,
-                    isHighlight: isH
-                });
+        if (s.url && typeof s.url === 'string' && s.url.trim()) {
+            return `url:${s.url.trim().split('?')[0]}`;
+        }
+        return null;
+    };
+
+    const upsertStory = (raw: any, preferNew: boolean) => {
+        if (!raw || !raw.id) return;
+        const sid = String(raw.id);
+        const mediaKey = getMediaKey(raw);
+        const existingId = storyMap.has(sid) ? sid : (mediaKey ? mediaToId.get(mediaKey) : undefined);
+
+        if (existingId) {
+            const existing = storyMap.get(existingId);
+            const isH = Boolean(raw.isHighlight || raw.is_highlight || existing?.isHighlight);
+            const merged = preferNew
+                ? { ...existing, ...raw, isHighlight: isH }
+                : { ...raw, ...existing, isHighlight: isH };
+            if (preferNew && existingId !== sid) {
+                storyMap.delete(existingId);
+                storyMap.set(sid, merged);
+                if (mediaKey) mediaToId.set(mediaKey, sid);
             } else {
-                storyMap.set(sid, {
-                    ...s,
-                    isHighlight: isH
-                });
+                storyMap.set(existingId, merged);
+                if (mediaKey) mediaToId.set(mediaKey, existingId);
             }
+        } else {
+            storyMap.set(sid, {
+                ...raw,
+                isHighlight: Boolean(raw.isHighlight || raw.is_highlight)
+            });
+            if (mediaKey) mediaToId.set(mediaKey, sid);
         }
+    };
+
+    for (const s of (metaStories || [])) {
+        upsertStory(s, false);
     }
-    
+
+    for (const s of (directStories || [])) {
+        upsertStory(s, true);
+    }
+
     const all = Array.from(storyMap.values());
     return onlyActive ? filterActiveStories(all, now) : all;
 }

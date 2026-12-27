@@ -53,8 +53,11 @@ export async function cleanupExpiredStories(): Promise<number> {
                 const hasPrunedMeta = activeMeta.length !== rawMeta.length;
 
                 if (hasPrunedDirect || hasPrunedMeta) {
-                    // Instagram-style Archiving: preserve expired stories in private story_archive
-                    const existingArchive: any[] = Array.isArray(meta.story_archive) ? meta.story_archive : [];
+                    // Instagram-style Archiving: preserve expired stories in private storyArchive (reads legacy story_archive too)
+                    const existingArchive: any[] = [
+                        ...(Array.isArray(meta.storyArchive) ? meta.storyArchive : []),
+                        ...(Array.isArray(meta.story_archive) ? meta.story_archive : [])
+                    ];
                     const archiveMap = new Map<string, any>();
                     for (const a of existingArchive) {
                         if (a && a.id) archiveMap.set(String(a.id), a);
@@ -68,8 +71,9 @@ export async function cleanupExpiredStories(): Promise<number> {
                     const updatedMeta = {
                         ...meta,
                         stories: activeMeta,
-                        story_archive: Array.from(archiveMap.values())
+                        storyArchive: Array.from(archiveMap.values())
                     };
+                    delete updatedMeta.story_archive;
 
                     await prisma.profiles.update({
                         where: { user_id: p.user_id },

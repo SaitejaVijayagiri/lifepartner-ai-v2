@@ -135,27 +135,46 @@ export function isStoryActive(s: any): boolean {
 }
 
 /**
+ * Deduplicates stories by id, publicId, and query-stripped url while preserving order.
+ */
+function dedupeStories<T = any>(stories: T[]): T[] {
+    if (!Array.isArray(stories)) return [];
+    const seenIds = new Set<string>();
+    const seenMedia = new Set<string>();
+    const out: T[] = [];
+    for (const s of stories as any[]) {
+        if (!s) continue;
+        const id = s.id ? String(s.id) : '';
+        const pid = typeof s.publicId === 'string' && s.publicId.trim() ? `pid:${s.publicId.trim()}` : '';
+        const url = typeof s.url === 'string' && s.url.trim() ? `url:${s.url.trim().split('?')[0]}` : '';
+        const mediaKey = pid || url;
+        if ((id && seenIds.has(id)) || (mediaKey && seenMedia.has(mediaKey))) continue;
+        if (id) seenIds.add(id);
+        if (mediaKey) seenMedia.add(mediaKey);
+        out.push(s);
+    }
+    return out;
+}
+
+/**
  * Filters stories strictly for 24-hour feed trays, avatar rings, and real-time viewing.
  */
 export function filterActive24hStories<T = any>(stories: T[]): T[] {
-    if (!Array.isArray(stories)) return [];
-    return stories.filter(isStory24hActive);
+    return dedupeStories(stories).filter(isStory24hActive);
 }
 
 /**
  * Filters stories saved as permanent profile highlights.
  */
 export function filterHighlights<T = any>(stories: T[]): T[] {
-    if (!Array.isArray(stories)) return [];
-    return stories.filter(isStoryHighlight);
+    return dedupeStories(stories).filter(isStoryHighlight);
 }
 
 /**
  * Filters stories retained for profile view (retains permanent highlights + active 24h stories).
  */
 export function filterActiveStories<T = any>(stories: T[]): T[] {
-    if (!Array.isArray(stories)) return [];
-    return stories.filter(isStoryActive);
+    return dedupeStories(stories).filter(isStoryActive);
 }
 
 /**

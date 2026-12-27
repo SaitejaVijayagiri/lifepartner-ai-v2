@@ -51,6 +51,14 @@ jest.mock('../src/middleware/auth', () => ({
     requireAdmin: (_req: any, _res: any, next: any) => next()
 }));
 
+jest.mock('../src/services/r2Storage', () => ({
+    uploadBufferToR2: jest.fn(async (_buf: Buffer, key: string) => ({
+        url: `https://r2.example.com/${key}`,
+        key
+    })),
+    deleteFromR2: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock('../src/services/notification', () => ({
     NotificationService: {
         getInstance: () => ({
@@ -62,6 +70,8 @@ jest.mock('../src/services/notification', () => ({
 
 import { prisma } from '../src/prisma';
 import { getIO } from '../src/socket';
+import { uploadBufferToR2 } from '../src/services/r2Storage';
+import { mergeStoriesHelper } from '../src/utils/story';
 
 let app: any;
 
@@ -291,5 +301,160 @@ describe('Stories & Highlights Routes', () => {
                 })
             })
         );
+    });
+
+    it('mergeStoriesHelper deduplicates stories sharing the same publicId or url even with different ids', () => {
+        const merged = mergeStoriesHelper(
+            [{ id: 'new-id', publicId: 'stories/u/same.jpg', url: 'https://r2.example.com/stories/u/same.jpg', type: 'image', createdAt: nowIso }],
+            [
+                { id: 'old-id', publicId: 'stories/u/same.jpg', url: 'https://r2.example.com/stories/u/same.jpg', type: 'image', createdAt: nowIso },
+                { id: 'other-id', url: 'https://r2.example.com/stories/u/unique.jpg', type: 'image', createdAt: nowIso },
+                { id: 'dup-url-id', url: 'https://r2.example.com/stories/u/unique.jpg?v=2', type: 'image', createdAt: nowIso }
+            ],
+            false
+        );
+
+        expect(merged).toHaveLength(2);
+        expect(merged.map((s: any) => s.id)).toEqual(expect.arrayContaining(['new-id', 'other-id']));
+    });
+
+    it('POST /profile/stories deduplicates retries by Idempotency-Key and identical content hash within 10m', async () => {
+        let savedStories: any[] = [];
+        let savedMeta: any = {};
+
+        (prisma.users.findUnique as jest.Mock).mockImplementation(() => Promise.resolve({
+            id: 'viewer-1',
+            full_name: 'Viewer',
+            avatar_url: 'https://cdn.example.com/v.jpg',
+            profiles: { stories: savedStories, metadata: savedMeta }
+        }));
+        (prisma.profiles.upsert as jest.Mock).mockImplementation(({ update }: any) => {
+            savedStories = update.stories;
+            savedMeta = update.metadata;
+            return Promise.resolve({ user_id: 'viewer-1', stories: savedStories, metadata: savedMeta });
+        });
+
+        const imgBuf = Buffer.from('fake-jpeg-story-bytes-123456');
+
+        // 1. First upload succeeds and persists
+        const first = await request(app)
+            .post('/profile/stories')
+            .set('Idempotency-Key', 'idem-key-1')
+            .field('audience', 'all')
+            .attach('media', imgBuf, { filename: 'moment.jpg', contentType: 'image/jpeg' });
+        expect(first.status).toBe(200);
+        expect(first.body.duplicate).toBe(false);
+        expect(savedStories).toHaveLength(1);
+        expect(uploadBufferToR2).toHaveBeenCalledTimes(1);
+
+        // 2. Retry with same Idempotency-Key returns duplicate without uploading again
+        const retryByKey = await request(app)
+            .post('/profile/stories')
+            .set('Idempotency-Key', 'idem-key-1')
+            .field('audience', 'all')
+            .attach('media', imgBuf, { filename: 'moment.jpg', contentType: 'image/jpeg' });
+        expect(retryByKey.status).toBe(200);
+        expect(retryByKey.body.duplicate).toBe(true);
+        expect(retryByKey.body.story.id).toBe(first.body.story.id);
+        expect(savedStories).toHaveLength(1);
+        expect(uploadBufferToR2).toHaveBeenCalledTimes(1);
+
+        // 3. Same image + same audience/overlays without Idempotency-Key returns duplicate
+        const retryByHash = await request(app)
+            .post('/profile/stories')
+            .field('audience', 'all')
+            .attach('media', imgBuf, { filename: 'moment.jpg', contentType: 'image/jpeg' });
+        expect(retryByHash.status).toBe(200);
+        expect(retryByHash.body.duplicate).toBe(true);
+        expect(savedStories).toHaveLength(1);
+        expect(uploadBufferToR2).toHaveBeenCalledTimes(1);
+
+        // 4. Same image posted to a different audience is allowed
+        const diffAudience = await request(app)
+            .post('/profile/stories')
+            .field('audience', 'connections')
+            .attach('media', imgBuf, { filename: 'moment.jpg', contentType: 'image/jpeg' });
+        expect(diffAudience.status).toBe(200);
+        expect(diffAudience.body.duplicate).toBe(false);
+        expect(savedStories).toHaveLength(2);
+        expect(uploadBufferToR2).toHaveBeenCalledTimes(2);
+    });
+
+    it('POST /profile/stories serializes simultaneous double-POST requests per user', async () => {
+        let savedStories: any[] = [];
+        let savedMeta: any = {};
+
+        (prisma.users.findUnique as jest.Mock).mockImplementation(() => Promise.resolve({
+            id: 'viewer-1',
+            full_name: 'Viewer',
+            avatar_url: 'https://cdn.example.com/v.jpg',
+            profiles: { stories: savedStories, metadata: savedMeta }
+        }));
+        (prisma.profiles.upsert as jest.Mock).mockImplementation(({ update }: any) => {
+            savedStories = update.stories;
+            savedMeta = update.metadata;
+            return Promise.resolve({ user_id: 'viewer-1', stories: savedStories, metadata: savedMeta });
+        });
+
+        const imgBuf = Buffer.from('simultaneous-double-tap-bytes');
+
+        const [r1, r2] = await Promise.all([
+            request(app)
+                .post('/profile/stories')
+                .field('audience', 'all')
+                .attach('media', imgBuf, { filename: 'double.jpg', contentType: 'image/jpeg' }),
+            request(app)
+                .post('/profile/stories')
+                .field('audience', 'all')
+                .attach('media', imgBuf, { filename: 'double.jpg', contentType: 'image/jpeg' }),
+        ]);
+
+        expect(r1.status).toBe(200);
+        expect(r2.status).toBe(200);
+        expect([r1.body.duplicate, r2.body.duplicate].sort()).toEqual([false, true]);
+        expect(savedStories).toHaveLength(1);
+        expect(uploadBufferToR2).toHaveBeenCalledTimes(1);
+    });
+
+    it('POST /profile/stories deduplicates slightly re-cropped reposts sharing the same sourceHash within 5m', async () => {
+        let savedStories: any[] = [];
+        let savedMeta: any = {};
+
+        (prisma.users.findUnique as jest.Mock).mockImplementation(() => Promise.resolve({
+            id: 'viewer-1',
+            full_name: 'Viewer',
+            avatar_url: 'https://cdn.example.com/v.jpg',
+            profiles: { stories: savedStories, metadata: savedMeta }
+        }));
+        (prisma.profiles.upsert as jest.Mock).mockImplementation(({ update }: any) => {
+            savedStories = update.stories;
+            savedMeta = update.metadata;
+            return Promise.resolve({ user_id: 'viewer-1', stories: savedStories, metadata: savedMeta });
+        });
+
+        const sharedSourceHash = 'a'.repeat(64);
+        const cropA = Buffer.from('cropped-jpeg-variant-a');
+        const cropB = Buffer.from('cropped-jpeg-variant-b');
+
+        const first = await request(app)
+            .post('/profile/stories')
+            .field('audience', 'all')
+            .field('sourceHash', sharedSourceHash)
+            .attach('media', cropA, { filename: 'cropA.jpg', contentType: 'image/jpeg' });
+        expect(first.status).toBe(200);
+        expect(first.body.duplicate).toBe(false);
+        expect(savedStories).toHaveLength(1);
+        expect(uploadBufferToR2).toHaveBeenCalledTimes(1);
+
+        const recropDup = await request(app)
+            .post('/profile/stories')
+            .field('audience', 'all')
+            .field('sourceHash', sharedSourceHash)
+            .attach('media', cropB, { filename: 'cropB.jpg', contentType: 'image/jpeg' });
+        expect(recropDup.status).toBe(200);
+        expect(recropDup.body.duplicate).toBe(true);
+        expect(recropDup.body.story.id).toBe(first.body.story.id);
+        expect(savedStories).toHaveLength(1);
+        expect(uploadBufferToR2).toHaveBeenCalledTimes(1);
     });
 });

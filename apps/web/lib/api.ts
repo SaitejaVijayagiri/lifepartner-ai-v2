@@ -921,10 +921,15 @@ export const api = {
             try { localStorage.removeItem('matches_cache_v2'); } catch {}
             return res;
         },
-        uploadStory: (formData: FormData) => {
+        uploadStory: (formData: FormData, idempotencyKey?: string) => {
             storyFeedCache = null;
+            const headers: Record<string, string> = {};
+            if (idempotencyKey) {
+                headers['Idempotency-Key'] = idempotencyKey;
+            }
             return fetchAPI('/profile/stories', {
                 method: 'POST',
+                headers,
                 body: formData instanceof FormData ? formData : JSON.stringify(formData)
             });
         },

@@ -142,6 +142,13 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, initialText
     const { isMobile: isViewportMobile, isKeyboardOpen, viewportHeight, viewportTop } = useVisualViewport();
     const [activeFilter, setActiveFilter] = useState<string>('none');
     const [isUploadingStory, setIsUploadingStory] = useState(false);
+    const isUploadingRef = useRef(false);
+    const hasUploadedRef = useRef(false);
+    const clientUploadIdRef = useRef<string>(
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `story_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+    );
     const [audience, setAudience] = useState<'all' | 'connections'>('all');
     const [gradientIndex, setGradientIndex] = useState(0);
     const [isDrawingMode, setIsDrawingMode] = useState(false);
@@ -321,12 +328,14 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, initialText
     }, [initialTextMode]);
 
     const applyFilterAndUpload = async () => {
+        if (isUploadingRef.current || hasUploadedRef.current) return;
         if (!isTextOnly && (!storyFiles || storyFiles.length === 0)) return;
         if (isTextOnly && texts.length === 0 && stickers.length === 0 && strokes.length === 0) {
             toast.info('Write a quote, add a sticker, or draw something first!');
             setIsAddingText(true);
             return;
         }
+        isUploadingRef.current = true;
         setIsUploadingStory(true);
 
         const musicPayload = activeMusic
@@ -610,11 +619,24 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, initialText
                 if (!blob) throw new Error("Failed to process image");
 
                 const formData = new FormData();
-                formData.append('media', blob, isTextOnly ? 'story-text.jpg' : (storyFiles[0]?.name || 'story-moment.jpg'));
+                const originalBase = storyFiles[0]?.name ? storyFiles[0].name.replace(/\.[^/.]+$/, '') : 'story-moment';
+                formData.append('media', blob, isTextOnly ? 'story-text.jpg' : `${originalBase}.jpg`);
+                if (!isTextOnly && storyFiles[0] && typeof crypto !== 'undefined' && crypto.subtle) {
+                    try {
+                        const rawBytes = await storyFiles[0].arrayBuffer();
+                        const digest = await crypto.subtle.digest('SHA-256', rawBytes);
+                        const sourceHash = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+                        formData.append('sourceHash', sourceHash);
+                    } catch (_) {}
+                }
                 if (musicPayload) formData.append('music', musicPayload);
                 formData.append('audience', audience);
                 if (overlayStickers.length > 0) formData.append('stickers', JSON.stringify(overlayStickers));
                 finalData = formData;
+            }
+
+            if (finalData instanceof FormData) {
+                finalData.append('clientUploadId', clientUploadIdRef.current);
             }
 
             // Cleanup audio
@@ -623,14 +645,20 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, initialText
                 audioRef.current = null;
             }
 
-            await api.profile.uploadStory(finalData as FormData);
-            toast.success("Story uploaded successfully!");
+            const uploadRes = await api.profile.uploadStory(finalData as FormData, clientUploadIdRef.current);
+            hasUploadedRef.current = true;
+            toast.success(uploadRes?.duplicate ? "Story already uploaded!" : "Story uploaded successfully!");
             onSuccess();
         } catch (err: any) {
             console.error(err);
+            isUploadingRef.current = false;
+            setIsUploadingStory(false);
             toast.error(err.message || "Failed to upload story");
         } finally {
-            setIsUploadingStory(false);
+            if (!hasUploadedRef.current) {
+                isUploadingRef.current = false;
+                setIsUploadingStory(false);
+            }
         }
     };
 

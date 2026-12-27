@@ -368,7 +368,6 @@ export default function StoriesFeed({ currentUser, setCurrentUser, onOpenStory, 
                         setStoryFiles(null);
                         setStoryPreviewUrls(null);
                         setIsTextModeCreate(false);
-                        toast.success('🎉 Story published successfully!');
                         const me = await api.profile.getMe();
                         if (me) setCurrentUser(me);
                         fetchStories(true);

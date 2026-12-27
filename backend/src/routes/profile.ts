@@ -1751,6 +1751,7 @@ router.post('/deactivate', authenticateToken, async (req: any, res) => {
         });
 
         try { require('./matches').matchCache.clear(); } catch (_) {}
+        clearFeaturedCache();
 
         console.log(`🔒 Temporarily deactivated account for user ${userId} for ${days} days.`);
         res.json({ success: true, message: `Account deactivated successfully for ${days} days.` });
@@ -1835,6 +1836,7 @@ router.delete('/me', authenticateToken, async (req: any, res) => {
             invalidateAuthCache?.(userId);
         } catch (_) {}
         try { require('./matches').matchCache.clear(); } catch (_) {}
+        clearFeaturedCache();
         res.clearCookie('token', {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',

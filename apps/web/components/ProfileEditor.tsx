@@ -266,18 +266,19 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
             return;
         }
 
-        formData.location = {
-            ...(formData.location || {}),
-            city,
-            district,
-            state,
-            country
-        };
-
         setLoading(true);
         try {
             // Build clean payload — strip base64 from photoUrl to avoid bypassing backend upload
-            const payload = { ...formData };
+            const payload = {
+                ...formData,
+                location: {
+                    ...(formData.location || {}),
+                    city,
+                    district,
+                    state,
+                    country
+                }
+            };
 
             // If the primary photoUrl is base64, don't send it separately — the backend will
             // derive it from the photos[] array after uploading to Supabase
@@ -977,7 +978,7 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
                 <div>
                     <h4 className="text-sm font-bold text-gray-900 dark:text-gray-100 border-b pb-2 mb-4 uppercase tracking-wide">Contact Information</h4>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <Input label="Email Address" value={formData.email || ''} onChange={e => handleChange('root', 'email', e.target.value)} />
+                        <Input label="Email Address (Verified — Read Only)" value={formData.email || ''} readOnly disabled className="opacity-70 cursor-not-allowed" />
                         <Input label="Phone Number" value={formData.phone || ''} onChange={e => handleChange('root', 'phone', e.target.value)} />
                     </div>
                 </div>

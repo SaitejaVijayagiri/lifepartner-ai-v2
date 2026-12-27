@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Script from 'next/script';
 import { api } from '@/lib/api';
@@ -19,6 +19,7 @@ import { useToast } from '@/components/ui/Toast';
 export const PremiumModal = ({ isOpen, onClose, user, onSuccess }: PremiumModalProps) => {
     const toast = useToast();
     const [loading, setLoading] = useState(false);
+    const payingRef = useRef(false);
     const [showSuccess, setShowSuccess] = useState(false);
     const [paypalEnabled, setPaypalEnabled] = useState(false);
     const [defaultProvider, setDefaultProvider] = useState<'razorpay' | 'cashfree'>('razorpay');
@@ -80,10 +81,12 @@ export const PremiumModal = ({ isOpen, onClose, user, onSuccess }: PremiumModalP
     // ... imports
 
     const handlePayment = async () => {
+        if (payingRef.current) return;
         if (isNativePlatform()) {
             toast.info("Purchases are not available inside this app version.");
             return;
         }
+        payingRef.current = true;
         setLoading(true);
         try {
             // console.log("Starting Payment Flow...");
@@ -95,12 +98,14 @@ export const PremiumModal = ({ isOpen, onClose, user, onSuccess }: PremiumModalP
                 description: 'VIP Premium Membership (1 Year)',
                 onVerified: () => {
                     setShowSuccess(true);
+                    payingRef.current = false;
                     setLoading(false);
                     onSuccess?.();
                 },
-                onDismiss: () => setLoading(false),
+                onDismiss: () => { payingRef.current = false; setLoading(false); },
                 onError: (err) => {
                     toast.error(err.message || 'Payment verification failed');
+                    payingRef.current = false;
                     setLoading(false);
                 },
             });
@@ -108,6 +113,7 @@ export const PremiumModal = ({ isOpen, onClose, user, onSuccess }: PremiumModalP
         } catch (err: any) {
             console.error("Payment Init failed", err);
             toast.error(`Failed to initialize payment: ${err.message || "Unknown Error"}`);
+            payingRef.current = false;
             setLoading(false);
         }
     };

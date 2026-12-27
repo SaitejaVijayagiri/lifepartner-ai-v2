@@ -399,9 +399,16 @@ export default function GuruProfileInterviewModal({
             clearTimeout(autoSendTimerRef.current);
             autoSendTimerRef.current = null;
         }
-        try {
-            recognitionRef.current?.stop?.();
-        } catch {}
+        const rec = recognitionRef.current;
+        if (rec) {
+            try {
+                rec.onresult = null;
+                rec.onend = null;
+                rec.onerror = null;
+                rec.abort?.();
+            } catch {}
+            recognitionRef.current = null;
+        }
         setIsListening(false);
     }, []);
 

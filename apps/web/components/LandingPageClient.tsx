@@ -444,41 +444,8 @@ export default function LandingPageClient() {
         <div className="max-w-7xl mx-auto px-4 md:px-6 grid lg:grid-cols-2 gap-12 lg:gap-16 items-center relative z-10">
           <div className="text-left relative">
 
-            {/* Focused Intent Switcher + High-Visibility Women VIP Pill */}
+            {/* High-Visibility Women VIP Pill */}
             <div className="flex flex-wrap items-center gap-2 mb-5">
-              <div className="inline-flex items-center p-1 rounded-full bg-white/90 dark:bg-gray-950/90 border border-gray-200 dark:border-gray-800 shadow-sm">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuickIntent('matrimony');
-                    setSignupForm(prev => ({ ...prev, intent: 'matrimony' }));
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                    quickIntent === 'matrimony'
-                      ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow'
-                      : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
-                  }`}
-                >
-                  <Heart size={13} className="shrink-0" />
-                  <span>{t('heroMatrimonyPill')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuickIntent('dating');
-                    setSignupForm(prev => ({ ...prev, intent: 'dating' }));
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                    quickIntent === 'dating'
-                      ? 'bg-gradient-to-r from-pink-500 to-rose-600 text-white shadow'
-                      : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
-                  }`}
-                >
-                  <Sparkles size={13} className="shrink-0" />
-                  <span>{t('heroDatingPill')}</span>
-                </button>
-              </div>
-
               <Link
                 href="/for-women"
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-gradient-to-r from-rose-50 via-pink-50 to-purple-50 dark:from-pink-950/50 dark:to-purple-950/40 text-rose-700 dark:text-pink-300 border border-pink-300/80 dark:border-pink-800 hover:scale-[1.03] transition-transform shadow-sm"

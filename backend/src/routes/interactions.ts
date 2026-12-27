@@ -1540,23 +1540,58 @@ router.post('/report', authenticateToken, async (req: any, res) => {
 
         const { reportedId, reason, details } = req.body;
         if (!reportedId || !reason) return res.status(400).json({ error: "Missing fields" });
+        if (String(reportedId) === String(userId)) {
+            return res.status(400).json({ error: "You cannot report yourself" });
+        }
 
-        await prisma.reports.create({
-            data: {
-                reporter_id: userId,
-                reported_id: reportedId,
-                reason,
-                details: details || ''
-            }
-        });
+        const existingOpenReport = typeof (prisma.reports as any)?.findFirst === 'function'
+            ? await prisma.reports.findFirst({
+                where: {
+                    reporter_id: userId,
+                    reported_id: reportedId,
+                    status: { in: ['pending', 'open', 'PENDING'] }
+                }
+            }).catch(() => null)
+            : null;
 
-        // Automatically protect reporter via block
+        if (!existingOpenReport) {
+            await prisma.reports.create({
+                data: {
+                    reporter_id: userId,
+                    reported_id: reportedId,
+                    reason,
+                    details: details || ''
+                }
+            });
+        }
+
+        // Automatically protect reporter via block & clean up active matches/interactions
         try {
             await prisma.blocks.upsert({
                 where: { blocker_id_blocked_id: { blocker_id: userId, blocked_id: reportedId } },
                 create: { blocker_id: userId, blocked_id: reportedId },
                 update: {}
             });
+            await Promise.all([
+                prisma.matches?.deleteMany?.({
+                    where: {
+                        OR: [
+                            { user_a_id: userId, user_b_id: reportedId },
+                            { user_a_id: reportedId, user_b_id: userId }
+                        ]
+                    }
+                }).catch(() => {}),
+                prisma.interactions?.deleteMany?.({
+                    where: {
+                        OR: [
+                            { from_user_id: userId, to_user_id: reportedId },
+                            { from_user_id: reportedId, to_user_id: userId }
+                        ]
+                    }
+                }).catch(() => {})
+            ]);
+            invalidateUserMatchCache(userId);
+            invalidateUserMatchCache(reportedId);
         } catch {}
 
         // Mirror >=3 distinct reporter auto-quarantine safeguard

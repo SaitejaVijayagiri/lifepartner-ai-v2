@@ -418,7 +418,7 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                                     <InfoCard label="Location" value={formatLocationString(profile.location)} />
                                     <InfoCard label="Marital Status" value={(!profile.maritalStatus || profile.maritalStatus === "Never Married" || profile.maritalStatus === "Single / Never Married") ? "Single" : profile.maritalStatus} />
                                     <InfoCard label="Diet" value={profile.lifestyle?.diet || "-"} />
-                                    <InfoCard label="Zodiac & Star" value={profile.horoscope?.zodiacSign ? `${getZodiacSymbol(profile.horoscope.zodiacSign)} ${profile.horoscope.zodiacSign}` : "-"} />
+                                    <InfoCard label="Zodiac & Star" value={profile.horoscope?.zodiacSign ? `${getZodiacSymbol(profile.horoscope.zodiacSign)} ${profile.horoscope.zodiacSign}${profile.horoscope?.nakshatra ? ` • ${profile.horoscope.nakshatra}` : ''}` : (profile.horoscope?.nakshatra || "-")} />
                                 </div>
                             </div>
 
@@ -748,6 +748,8 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                                     <InfoCard label="Manglik" value={profile.horoscope?.manglik || "-"} />
                                     <InfoCard label="Zodiac" value={profile.horoscope?.zodiacSign ? `${getZodiacSymbol(profile.horoscope.zodiacSign)} ${profile.horoscope.zodiacSign}` : "-"} />
                                     <InfoCard label="Nakshatra" value={profile.horoscope?.nakshatra || "-"} />
+                                    <InfoCard label="Time of Birth" value={profile.horoscope?.birthTime || "-"} />
+                                    <InfoCard label="Birth Place" value={profile.horoscope?.birthPlace || "-"} />
                                 </div>
                             </div>
 
@@ -821,8 +823,9 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                                     <InfoCard label="Values" value={profile.family?.values || profile.family?.familyValues || "-"} />
                                     <InfoCard label="Father" value={profile.family?.fatherOccupation || "-"} />
                                     <InfoCard label="Mother" value={profile.family?.motherOccupation || "-"} />
-                                    <InfoCard label="Brothers" value={profile.family?.brothers || "0"} />
-                                    <InfoCard label="Sisters" value={profile.family?.sisters || "0"} />
+                                    <InfoCard label="Brothers" value={profile.family?.brothers !== undefined && profile.family?.brothers !== null && profile.family?.brothers !== '' ? String(profile.family.brothers) : "0"} />
+                                    <InfoCard label="Sisters" value={profile.family?.sisters !== undefined && profile.family?.sisters !== null && profile.family?.sisters !== '' ? String(profile.family.sisters) : "0"} />
+                                    <InfoCard label="Native Place" value={profile.family?.nativePlace || profile.location?.city || "-"} />
                                 </div>
                             </div>
                         </div>

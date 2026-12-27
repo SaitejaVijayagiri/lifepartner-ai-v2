@@ -268,7 +268,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
         const rawEdu = match?.education || match?.career?.education || match?.career?.educationLevel;
         const edu = typeof rawEdu === 'string' ? rawEdu : (typeof rawEdu === 'object' ? (rawEdu?.degree || rawEdu?.education || rawEdu?.educationLevel || '') : '');
         return (edu && edu !== '-' && edu !== 'Other' && edu !== 'Not Specified') ? edu : '';
-    }, [match?.education, match?.career?.education]);
+    }, [match?.education, match?.career?.education, match?.career?.educationLevel]);
 
     const religionCasteStr = useMemo(() => {
         const rel = typeof match?.religion === 'string' ? match.religion : (match?.religion?.religion || match?.religion?.faith || '');
@@ -1159,6 +1159,15 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         <span>{kundliScore}/36</span>
                     </button>
                 )}
+                {(match?.guruCompatibility || match?.metadata?.guruCompatibility) && (
+                    <div
+                        className="pointer-events-none inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-600/85 border border-purple-300/60 text-white text-[9px] font-extrabold backdrop-blur-md shadow-md"
+                        title="Completed AI Guru Compatibility Interview"
+                    >
+                        <span>🧘</span>
+                        <span>AI Values</span>
+                    </div>
+                )}
                 {!isPhotoBlurred && effectiveHasUploadedPhoto && resolvedPhotos.length > 1 && (
                     <span className="pointer-events-none inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/70 text-white text-[10px] font-bold border border-white/20 shadow-md">
                         📷 {currentPhotoIndex + 1} / {resolvedPhotos.length}
@@ -1280,24 +1289,22 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             {match.isPremium && <span className="text-amber-400 text-lg sm:text-xl drop-shadow-md" title="Premium Member">👑</span>}
                         </h3>
                         {match.isVerified && (
-                            <>
-                                <span className="text-blue-400 text-base sm:text-lg mb-0.5 drop-shadow-md" title="Verified">✓</span>
-                                {(match.completenessScore >= 90 || match.badgeLevel === 'Gold Verified') && (
-                                    <span className="inline-flex items-center gap-1 text-amber-200 text-[10px] font-black uppercase tracking-wider bg-amber-950/75 border border-amber-400/40 px-2 py-0.5 rounded-full mb-0.5" title="Gold Verified Profile">
-                                        ⭐ Gold
-                                    </span>
-                                )}
-                                {match.isWorldwide && (
-                                    <span className="inline-flex items-center gap-1 text-sky-200 text-[10px] font-black uppercase tracking-wider bg-sky-950/75 border border-sky-400/50 px-2 py-0.5 rounded-full mb-0.5 shadow-sm" title="Worldwide / International Suitor">
-                                        🌍 Worldwide
-                                    </span>
-                                )}
-                                {photos.length >= 2 && typeof photos[0] === 'string' && !photos[0].includes('dicebear') && (
-                                    <span className="inline-flex items-center gap-1 text-pink-200 text-[10px] font-black uppercase tracking-wider bg-pink-950/75 border border-pink-400/40 px-2 py-0.5 rounded-full mb-0.5 shadow-sm" title={`${photos.length} Verified Photos Uploaded`}>
-                                        📸 {photos.length} Photos
-                                    </span>
-                                )}
-                            </>
+                            <span className="text-blue-400 text-base sm:text-lg mb-0.5 drop-shadow-md" title="Verified">✓</span>
+                        )}
+                        {(match.completenessScore >= 90 || match.badgeLevel === 'Gold Verified') && (
+                            <span className="inline-flex items-center gap-1 text-amber-200 text-[10px] font-black uppercase tracking-wider bg-amber-950/75 border border-amber-400/40 px-2 py-0.5 rounded-full mb-0.5" title="Gold Verified Profile">
+                                ⭐ Gold
+                            </span>
+                        )}
+                        {match.isWorldwide && (
+                            <span className="inline-flex items-center gap-1 text-sky-200 text-[10px] font-black uppercase tracking-wider bg-sky-950/75 border border-sky-400/50 px-2 py-0.5 rounded-full mb-0.5 shadow-sm" title="Worldwide / International Suitor">
+                                🌍 Worldwide
+                            </span>
+                        )}
+                        {!isPhotoBlurred && resolvedPhotos.length >= 2 && typeof resolvedPhotos[0] === 'string' && !resolvedPhotos[0].includes('dicebear') && (
+                            <span className="inline-flex items-center gap-1 text-pink-200 text-[10px] font-black uppercase tracking-wider bg-pink-950/75 border border-pink-400/40 px-2 py-0.5 rounded-full mb-0.5 shadow-sm" title={`${resolvedPhotos.length} Photos Uploaded`}>
+                                📸 {resolvedPhotos.length} Photos
+                            </span>
                         )}
                         {/* Managed By Trust Badge */}
                         {Boolean(match.managed_by && match.managed_by !== 'Self') && (
@@ -1343,45 +1350,32 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             if (hStr) chips.push({ icon: '📏', text: hStr });
                         }
 
-                        // 2. Profession or Education
-                        const rawProf = match.profession || match.career?.profession;
-                        const prof = typeof rawProf === 'string' ? rawProf : (typeof rawProf === 'object' ? (rawProf?.profession || rawProf?.title || '') : '');
-                        const rawEdu = match.education || match.career?.education || match.career?.educationLevel;
-                        const edu = typeof rawEdu === 'string' ? rawEdu : (typeof rawEdu === 'object' ? (rawEdu?.degree || rawEdu?.education || rawEdu?.educationLevel || '') : '');
-                        if (prof && prof !== '-' && prof !== 'Member' && prof !== 'Not Specified') {
-                            chips.push({ icon: '💼', text: prof });
-                        } else if (edu && edu !== '-' && edu !== 'Other') {
-                            chips.push({ icon: '🎓', text: edu });
-                        }
+                        // 2. Profession and Education
+                        if (professionStr) chips.push({ icon: '💼', text: professionStr });
+                        if (educationStr) chips.push({ icon: '🎓', text: educationStr });
 
                         // 3. Religion & Caste
-                        const rel = typeof match.religion === 'string' ? match.religion : (match.religion?.religion || match.religion?.faith || '');
-                        const caste = typeof match.religion === 'object' ? match.religion?.caste : '';
-                        if (rel && rel !== '-' && rel !== 'Not Specified' && rel !== 'Unknown') {
-                            chips.push({ icon: getReligionSymbol(rel), text: (caste && caste !== '-' && caste !== 'Not Specified') ? `${rel} (${caste})` : rel });
-                        } else if (caste && caste !== '-' && caste !== 'Not Specified') {
-                            chips.push({ icon: '🕉️', text: String(caste) });
+                        if (religionCasteStr) {
+                            const relName = typeof match.religion === 'string' ? match.religion : (match.religion?.religion || match.religion?.faith || 'Hindu');
+                            chips.push({ icon: getReligionSymbol(relName), text: religionCasteStr });
                         }
 
-                        // 4. Marital Status or Mother Tongue
+                        // 4. Marital Status (when not Single/Never Married), Mother Tongue & Diet
                         const rawMarital = match.maritalStatus || match.metadata?.maritalStatus;
                         const marital = typeof rawMarital === 'string' ? rawMarital : '';
-                        if (chips.length < 3 && marital && marital !== 'Single' && marital !== '-') {
+                        if (marital && marital !== 'Single' && marital !== 'Never Married' && marital !== '-') {
                             chips.push({ icon: '💍', text: marital });
                         }
-                        const rawLang = match.motherTongue || match.metadata?.motherTongue;
-                        const lang = typeof rawLang === 'string' ? rawLang : '';
-                        if (chips.length < 3 && lang && lang !== 'Unknown' && lang !== '-') {
-                            chips.push({ icon: '🗣️', text: lang });
+                        if (motherTongueStr) {
+                            chips.push({ icon: '🗣️', text: motherTongueStr });
+                        }
+                        if (dietStr) {
+                            chips.push({ icon: '🥗', text: dietStr });
                         }
 
                         // 5. Location (+ distance badge when GPS active)
-                        const loc = formatLocationString(match.location);
-                        const distText = typeof match.distanceKm === 'number'
-                            ? (match.distanceKm < 1 ? 'Within 1 km' : `${Math.round(match.distanceKm)} km away`)
-                            : '';
-                        if (loc && loc !== 'Unknown City' && loc !== '-') {
-                            chips.push({ icon: '📍', text: distText ? `${loc} • ${distText}` : loc });
+                        if (locationStr) {
+                            chips.push({ icon: '📍', text: distText ? `${locationStr} • ${distText}` : locationStr });
                         } else if (distText) {
                             chips.push({ icon: '📍', text: distText });
                         }
@@ -1390,14 +1384,23 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             chips.push({ icon: '✨', text: 'Verified Profile' });
                         }
 
+                        const visibleChips = chips.slice(0, 6);
+
                         return (
-                            <div className="flex flex-wrap gap-1.5 text-gray-100 text-xs font-medium mb-3 opacity-95">
-                                {chips.map((c, i) => (
-                                    <span key={i} className="px-2.5 py-0.5 rounded-full bg-black/65 border border-white/15">
-                                        {c.icon} {typeof c.text === 'object' ? formatLocationString(c.text) : String(c.text || '')}
-                                    </span>
-                                ))}
-                            </div>
+                            <>
+                                <div className="flex flex-wrap gap-1.5 text-gray-100 text-xs font-medium mb-1.5 opacity-95">
+                                    {visibleChips.map((c, i) => (
+                                        <span key={i} className="px-2.5 py-0.5 rounded-full bg-black/65 border border-white/15">
+                                            {c.icon} {typeof c.text === 'object' ? formatLocationString(c.text) : String(c.text || '')}
+                                        </span>
+                                    ))}
+                                </div>
+                                {cleanBio && (
+                                    <p className="text-[11px] text-gray-200/95 italic line-clamp-1 mb-2 drop-shadow-sm">
+                                        “{cleanBio}”
+                                    </p>
+                                )}
+                            </>
                         );
                     })()}
                 </div>

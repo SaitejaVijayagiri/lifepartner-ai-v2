@@ -2465,7 +2465,14 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                         nadi: candAstro.nadi
                     };
                 })(),
-                lifestyle: meta.lifestyle || {},
+                lifestyle: {
+                    ...meta.lifestyle,
+                    smoking: meta.lifestyle?.smoking || meta.lifestyle?.smoke || "No",
+                    smoke: meta.lifestyle?.smoke || meta.lifestyle?.smoking || "No",
+                    drinking: meta.lifestyle?.drinking || meta.lifestyle?.drink || "No",
+                    drink: meta.lifestyle?.drink || meta.lifestyle?.drinking || "No",
+                    hobbies: Array.isArray(meta.lifestyle?.hobbies) ? meta.lifestyle.hobbies.join(', ') : (meta.lifestyle?.hobbies || '')
+                },
                 partnerPreferences: meta.partnerPreferences || {},
                 guruCompatibility: meta.guruCompatibility || null,
                 aboutMe: (c.profiles?.raw_prompt && c.profiles.raw_prompt.trim()) || meta.aboutMe || meta.bio || "",
@@ -2473,6 +2480,13 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 expectations: meta.expectations || "",
                 prompt: c.profiles?.raw_prompt || "",
                 dob: meta.dob || null,
+                interests: Array.isArray(meta.interests) && meta.interests.length > 0
+                    ? meta.interests
+                    : (typeof meta.lifestyle?.hobbies === 'string'
+                        ? meta.lifestyle.hobbies.split(',').map((s: string) => s.trim()).filter(Boolean)
+                        : (Array.isArray(meta.lifestyle?.hobbies) ? meta.lifestyle.hobbies : [])),
+                country: meta.location?.country || null,
+                photoCount: finalPhotos.filter((p: string) => hasValidPhoto(p)).length,
                 stories: redactStoriesIfBlurred(mergeStoriesHelper((c.profiles?.stories as any[]) || [], (meta.stories as any[]) || []), isBlurred),
                 match_status: matchStatus,
                 incoming_interaction_id: matchStatus === 'received_pending' ? (receivedRequest?.id || null) : null,

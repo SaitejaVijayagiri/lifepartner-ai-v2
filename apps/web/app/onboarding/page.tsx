@@ -39,11 +39,18 @@ export default function OnboardingPage() {
 
             const parsedLat = data.lat !== undefined && data.lat !== '' ? parseFloat(String(data.lat)) : undefined;
             const parsedLng = data.lng !== undefined && data.lng !== '' ? parseFloat(String(data.lng)) : undefined;
+            const normalizedInterests = Array.isArray(data.interests)
+                ? data.interests.map((s: any) => String(s).trim()).filter(Boolean)
+                : (typeof data.hobbies === 'string'
+                    ? data.hobbies.split(',').map((s: string) => s.trim()).filter(Boolean)
+                    : []);
+            const trimmedExpectations = String(data.expectations || data.prompt || '').trim();
 
             // Transform wizard data to API structure
             const payload = {
                 name: data.name,
                 age: parseInt(data.age),
+                dob: data.dob || undefined,
                 gender: data.gender,
                 height: data.height,
                 location: {
@@ -96,10 +103,12 @@ export default function OnboardingPage() {
                     smoking: data.smoke || 'No',
                     drink: data.drink || 'No',
                     drinking: data.drink || 'No',
-                    hobbies: data.hobbies
+                    hobbies: data.hobbies || normalizedInterests.join(', ')
                 },
+                interests: normalizedInterests,
 
-                prompt: data.prompt,
+                prompt: trimmedExpectations,
+                expectations: trimmedExpectations,
                 aboutMe: data.aboutMe || '', // Bio — separate from partner expectations
                 partnerPreferences: {
                     ageRange: data.partnerAgeRange,

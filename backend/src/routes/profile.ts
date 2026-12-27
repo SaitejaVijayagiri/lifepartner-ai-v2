@@ -925,8 +925,17 @@ router.get('/:id', authenticateOptional, async (req: any, res) => {
                 details: []
             },
             family: meta.family || {},
-            lifestyle: meta.lifestyle || {},
+            lifestyle: {
+                ...meta.lifestyle,
+                smoking: meta.lifestyle?.smoking || meta.lifestyle?.smoke || "No",
+                smoke: meta.lifestyle?.smoke || meta.lifestyle?.smoking || "No",
+                drinking: meta.lifestyle?.drinking || meta.lifestyle?.drink || "No",
+                drink: meta.lifestyle?.drink || meta.lifestyle?.drinking || "No",
+                hobbies: Array.isArray(meta.lifestyle?.hobbies) ? meta.lifestyle.hobbies.join(', ') : (meta.lifestyle?.hobbies || '')
+            },
             partnerPreferences: meta.partnerPreferences || {},
+            guruCompatibility: meta.guruCompatibility || null,
+            voiceBioUrl: user.voice_bio_url || null,
             motherTongue: meta.motherTongue || "",
             maritalStatus: meta.maritalStatus || "",
             dob: requesterId ? (meta.dob || null) : null,

@@ -341,11 +341,13 @@ export default function GuruProfileInterviewModal({
     const [isSpeaking, setIsSpeaking] = useState(false);
     const [isLoadingVoice, setIsLoadingVoice] = useState(false);
     const [autoplayBlocked, setAutoplayBlocked] = useState(false);
-    const [voiceEngine, setVoiceEngine] = useState<'gemini' | 'browser' | null>(null);
+    const [voiceEngine, setVoiceEngine] = useState<'studio' | 'browser' | null>(null);
 
     const msgIdRef = useRef(1);
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const audioCacheRef = useRef<Map<string, string>>(new Map());
+    const staticManifestRef = useRef<Record<string, string>>({});
+    const manifestPromiseRef = useRef<Promise<Record<string, string>> | null>(null);
     const reactionIdxRef = useRef(0);
     const pendingSpeakTextRef = useRef<string>('');
     const speakSeqRef = useRef(0);
@@ -367,10 +369,26 @@ export default function GuruProfileInterviewModal({
 
     useEffect(() => {
         setMounted(true);
+        // Load pre-generated CDN MP3 manifest ($0 cost, <50ms playback, zero 429 rate limits!)
+        if (!manifestPromiseRef.current) {
+            manifestPromiseRef.current = fetch('/audio/guru/manifest.json')
+                .then((r) => (r.ok ? r.json() : {}))
+                .then((m: unknown) => {
+                    if (m && typeof m === 'object' && !Array.isArray(m)) {
+                        const typed = m as Record<string, string>;
+                        staticManifestRef.current = typed;
+                        return typed;
+                    }
+                    return {} as Record<string, string>;
+                })
+                .catch(() => ({} as Record<string, string>));
+        }
         return () => {
             if (autoSendTimerRef.current) clearTimeout(autoSendTimerRef.current);
             audioCacheRef.current.forEach((url) => {
-                try { URL.revokeObjectURL(url); } catch {}
+                try {
+                    if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+                } catch {}
             });
             audioCacheRef.current.clear();
         };
@@ -463,6 +481,11 @@ export default function GuruProfileInterviewModal({
         const cleanText = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/\s+/g, ' ').trim();
         if (!cleanText) return null;
         const key = `${voice}::${targetLang}::${cleanText.toLowerCase()}`;
+        if (Object.keys(staticManifestRef.current).length === 0 && manifestPromiseRef.current) {
+            await manifestPromiseRef.current.catch(() => ({}));
+        }
+        const staticUrl = staticManifestRef.current[key];
+        if (staticUrl) return staticUrl;
         const existing = audioCacheRef.current.get(key);
         if (existing) return existing;
         const blob = await api.ai.synthesizeGuruVoice(cleanText, voice, targetLang);
@@ -475,7 +498,8 @@ export default function GuruProfileInterviewModal({
     const getCachedAudioUrl = useCallback((text: string, voice: string, targetLang: GuruLangCode): string | null => {
         const cleanText = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/\s+/g, ' ').trim();
         if (!cleanText) return null;
-        return audioCacheRef.current.get(`${voice}::${targetLang}::${cleanText.toLowerCase()}`) || null;
+        const key = `${voice}::${targetLang}::${cleanText.toLowerCase()}`;
+        return staticManifestRef.current[key] || audioCacheRef.current.get(key) || null;
     }, []);
 
     const speakWithBrowserFallback = useCallback((text: string, seq: number, targetLang: GuruLangCode) => {
@@ -535,7 +559,7 @@ export default function GuruProfileInterviewModal({
             audio.load();
             audio.onplay = () => {
                 if (speakSeqRef.current === seq) {
-                    setVoiceEngine('gemini');
+                    setVoiceEngine('studio');
                     setIsSpeaking(true);
                     setAutoplayBlocked(false);
                 }
@@ -885,8 +909,8 @@ export default function GuruProfileInterviewModal({
                                 </h2>
                                 <p className="text-[11px] text-white/85 truncate">
                                     {isSpeaking
-                                        ? (voiceEngine === 'gemini'
-                                            ? `Studio HD (${selectedVoice})... tap to stop`
+                                        ? (voiceEngine === 'studio'
+                                            ? `Neural HD (${selectedVoice})... tap to stop`
                                             : `Device Voice (${selectedVoice})...`)
                                         : isLoadingVoice
                                             ? 'Preparing Guru voice...'

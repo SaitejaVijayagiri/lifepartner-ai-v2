@@ -1,18 +1,69 @@
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import { isGeminiConfigured, callGeminiGenerate } from '../utils/geminiClient';
 
 export const ALLOWED_GURU_VOICES = ['Aoede', 'Kore', 'Charon', 'Puck', 'Leda', 'Zephyr'] as const;
 export type GuruVoiceName = (typeof ALLOWED_GURU_VOICES)[number];
+export type GuruTtsLang = 'en-IN' | 'hi-IN' | 'te-IN';
 
 interface CacheEntry {
-    wav: Buffer;
+    audio: Buffer;
+    mimeType: 'audio/mpeg' | 'audio/wav';
+    engine: 'edge-neural' | 'gemini-tts';
     createdAt: number;
 }
 
-const MAX_CACHE_ENTRIES = 100;
-const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const MAX_CACHE_ENTRIES = 250;
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const ttsCache = new Map<string, CacheEntry>();
 const modelCooldownUntil = new Map<string, number>();
-const warmedVoices = new Set<GuruVoiceName>();
+const warmedVoices = new Set<string>();
+
+const EDGE_VOICE_MAP: Record<GuruVoiceName, Record<GuruTtsLang, { voice: string; rate: string }>> = {
+    Aoede: {
+        'en-IN': { voice: 'en-IN-NeerjaExpressiveNeural', rate: '+0%' },
+        'hi-IN': { voice: 'hi-IN-SwaraNeural', rate: '+2%' },
+        'te-IN': { voice: 'te-IN-ShrutiNeural', rate: '+2%' },
+    },
+    Kore: {
+        'en-IN': { voice: 'en-IN-NeerjaNeural', rate: '-6%' },
+        'hi-IN': { voice: 'hi-IN-SwaraNeural', rate: '-6%' },
+        'te-IN': { voice: 'te-IN-ShrutiNeural', rate: '-6%' },
+    },
+    Charon: {
+        'en-IN': { voice: 'en-IN-PrabhatNeural', rate: '-2%' },
+        'hi-IN': { voice: 'hi-IN-MadhurNeural', rate: '+0%' },
+        'te-IN': { voice: 'te-IN-MohanNeural', rate: '+0%' },
+    },
+    Leda: {
+        'en-IN': { voice: 'en-IN-NeerjaExpressiveNeural', rate: '+4%' },
+        'hi-IN': { voice: 'hi-IN-SwaraNeural', rate: '+4%' },
+        'te-IN': { voice: 'te-IN-ShrutiNeural', rate: '+4%' },
+    },
+    Puck: {
+        'en-IN': { voice: 'en-IN-PrabhatNeural', rate: '+4%' },
+        'hi-IN': { voice: 'hi-IN-MadhurNeural', rate: '+4%' },
+        'te-IN': { voice: 'te-IN-MohanNeural', rate: '+4%' },
+    },
+    Zephyr: {
+        'en-IN': { voice: 'en-IN-NeerjaNeural', rate: '+0%' },
+        'hi-IN': { voice: 'hi-IN-SwaraNeural', rate: '+0%' },
+        'te-IN': { voice: 'te-IN-ShrutiNeural', rate: '+0%' },
+    },
+};
+
+function sanitizeTtsLang(raw?: unknown): GuruTtsLang {
+    if (raw === 'hi-IN' || raw === 'te-IN' || raw === 'en-IN') return raw;
+    return 'en-IN';
+}
+
+function escapeXml(str: string): string {
+    return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+}
 
 /**
  * Wraps raw 16-bit signed little-endian mono PCM into a standard RIFF/WAVE Buffer
@@ -54,45 +105,121 @@ export function sanitizeVoiceName(raw?: unknown): GuruVoiceName {
         : 'Aoede';
 }
 
-function getCachedWav(cacheKey: string): Buffer | null {
+function getCachedAudio(cacheKey: string): CacheEntry | null {
     const entry = ttsCache.get(cacheKey);
     if (!entry) return null;
     if (Date.now() - entry.createdAt > CACHE_TTL_MS) {
         ttsCache.delete(cacheKey);
         return null;
     }
-    return entry.wav;
+    return entry;
 }
 
-function setCachedWav(cacheKey: string, wav: Buffer): void {
+function setCachedAudio(cacheKey: string, audio: Buffer, mimeType: 'audio/mpeg' | 'audio/wav', engine: 'edge-neural' | 'gemini-tts'): void {
     if (ttsCache.size >= MAX_CACHE_ENTRIES) {
         const oldestKey = ttsCache.keys().next().value;
         if (oldestKey) ttsCache.delete(oldestKey);
     }
-    ttsCache.set(cacheKey, { wav, createdAt: Date.now() });
+    ttsCache.set(cacheKey, { audio, mimeType, engine, createdAt: Date.now() });
 }
 
 /**
- * Synthesizes natural, warm human speech for AI Guru using Gemini Native TTS
- * (`gemini-2.5-flash-preview-tts`), reusing the existing GEMINI_API_KEY.
+ * Free, unlimited, natural Indian neural TTS via Microsoft Edge Read-Aloud (`msedge-tts`).
+ * Pure Node.js WebSocket — works in Cloud Run/Docker with zero Python or API key requirements.
+ */
+async function synthesizeWithEdgeTts(
+    text: string,
+    voice: GuruVoiceName,
+    lang: GuruTtsLang
+): Promise<Buffer | null> {
+    const cfg = EDGE_VOICE_MAP[voice]?.[lang] || EDGE_VOICE_MAP.Aoede['en-IN'];
+    const tts = new MsEdgeTTS({ connectionTimeoutMs: 6000, synthesisTimeoutMs: 8000 });
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    try {
+        await tts.setMetadata(cfg.voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, {
+            voiceLocale: lang,
+        });
+        const { audioStream } = tts.toStream(escapeXml(text), { rate: cfg.rate });
+
+        const audio = await new Promise<Buffer>((resolve, reject) => {
+            const chunks: Buffer[] = [];
+            timer = setTimeout(() => reject(new Error('EdgeTTS timeout')), 8500);
+            audioStream.on('data', (chunk: Buffer | Uint8Array) => {
+                chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+            });
+            audioStream.on('end', () => resolve(Buffer.concat(chunks)));
+            audioStream.on('error', (err: any) => reject(err));
+        });
+
+        return audio.length >= 400 ? audio : null;
+    } catch (err: any) {
+        console.warn(`[GuruTTS:edge-neural:${cfg.voice}] error:`, err?.message || err);
+        return null;
+    } finally {
+        if (timer) clearTimeout(timer);
+        try {
+            tts.close();
+        } catch {}
+    }
+}
+
+export interface GuruSpeechResult {
+    audio: Buffer;
+    wav: Buffer;
+    mimeType: 'audio/mpeg' | 'audio/wav';
+    cached: boolean;
+    voice: GuruVoiceName;
+    engine: 'edge-neural' | 'gemini-tts';
+}
+
+/**
+ * Synthesizes natural, warm human speech for AI Guru:
+ *  1. 0ms in-memory LRU cache
+ *  2. Free, unlimited Microsoft Edge Indian Neural TTS (audio/mpeg, zero API quota)
+ *  3. Optional Gemini Native TTS fallback (audio/wav) if Edge TTS is unreachable
  */
 export async function synthesizeGuruSpeech(
     rawText: string,
-    voiceInput?: unknown
-): Promise<{ wav: Buffer; cached: boolean; voice: GuruVoiceName } | null> {
-    if (!isGeminiConfigured()) return null;
+    voiceInput?: unknown,
+    langInput?: unknown
+): Promise<GuruSpeechResult | null> {
     const text = String(rawText || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 420);
     if (!text) return null;
 
     const voice = sanitizeVoiceName(voiceInput);
-    const cacheKey = `${voice}::${text.toLowerCase()}`;
-    const cached = getCachedWav(cacheKey);
+    const lang = sanitizeTtsLang(langInput);
+    const cacheKey = `${voice}::${lang}::${text.toLowerCase()}`;
+    const cached = getCachedAudio(cacheKey);
     if (cached) {
-        return { wav: cached, cached: true, voice };
+        return {
+            audio: cached.audio,
+            wav: cached.audio,
+            mimeType: cached.mimeType,
+            cached: true,
+            voice,
+            engine: cached.engine,
+        };
     }
 
+    // 1. Primary: Free, unlimited, fast Indian neural MP3 via msedge-tts
+    const edgeMp3 = await synthesizeWithEdgeTts(text, voice, lang);
+    if (edgeMp3) {
+        setCachedAudio(cacheKey, edgeMp3, 'audio/mpeg', 'edge-neural');
+        return {
+            audio: edgeMp3,
+            wav: edgeMp3,
+            mimeType: 'audio/mpeg',
+            cached: false,
+            voice,
+            engine: 'edge-neural',
+        };
+    }
+
+    // 2. Fallback: Gemini Native TTS (only if configured)
+    if (!isGeminiConfigured()) return null;
+
     const apiKey = process.env.GEMINI_API_KEY!;
-    const primaryModel = process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
+    const primaryModel = process.env.GEMINI_TTS_MODEL || 'gemini-2.5-flash-preview-tts';
     const candidateModels = Array.from(new Set([primaryModel, 'gemini-2.5-flash-preview-tts']));
 
     for (const model of candidateModels) {
@@ -130,7 +257,7 @@ export async function synthesizeGuruSpeech(
             );
 
             if (!resp.ok) {
-                if (resp.status === 429) {
+                if (resp.status === 429 || resp.status === 404) {
                     modelCooldownUntil.set(model, Date.now() + 60_000);
                 }
                 const errBody = await resp.text().catch(() => '');
@@ -148,8 +275,8 @@ export async function synthesizeGuruSpeech(
             const mime = String(inline.mimeType || '');
             const wav = /wav/i.test(mime) ? rawBytes : pcm16ToWav(rawBytes, parseSampleRate(mime));
 
-            setCachedWav(cacheKey, wav);
-            return { wav, cached: false, voice };
+            setCachedAudio(cacheKey, wav, 'audio/wav', 'gemini-tts');
+            return { audio: wav, wav, mimeType: 'audio/wav', cached: false, voice, engine: 'gemini-tts' };
         } catch (err: any) {
             console.warn(`[GuruTTS:${model}] error:`, err?.message || err);
         }
@@ -160,18 +287,18 @@ export async function synthesizeGuruSpeech(
 
 /**
  * Lazily pre-warms TTS cache for standard interview questions so users get instant <50ms audio.
- * Runs sequentially with low concurrency to avoid bursting Gemini rate limits.
  */
-export function warmGuruQuestionCache(voiceInput: unknown, phrases: string[]): void {
-    if (!isGeminiConfigured()) return;
+export function warmGuruQuestionCache(voiceInput: unknown, phrases: string[], langInput: unknown = 'en-IN'): void {
     const voice = sanitizeVoiceName(voiceInput);
-    if (warmedVoices.has(voice)) return;
-    warmedVoices.add(voice);
+    const lang = sanitizeTtsLang(langInput);
+    const warmKey = `${voice}::${lang}`;
+    if (warmedVoices.has(warmKey)) return;
+    warmedVoices.add(warmKey);
 
     (async () => {
         for (const phrase of phrases.slice(0, 8)) {
             try {
-                await synthesizeGuruSpeech(phrase, voice);
+                await synthesizeGuruSpeech(phrase, voice, lang);
             } catch {
                 // Best-effort warmup; ignore errors
             }
@@ -231,7 +358,7 @@ Reply with ONE short, warm sentence (max 16 words) that genuinely reflects what 
             temperature: 0.7,
             maxOutputTokens: 60,
             thinkingBudget: 0,
-            timeoutMs: 4500,
+            timeoutMs: 3000,
             models: ['gemini-2.5-flash'],
         });
         const text = (res.text || '').replace(/^["']|["']$/g, '').replace(/\s+/g, ' ').trim();

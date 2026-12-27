@@ -1245,7 +1245,8 @@ export const api = {
                 }
                 const buf = await resp.arrayBuffer();
                 if (buf.byteLength < 200) return null;
-                return new Blob([buf], { type: 'audio/wav' });
+                const mimeType = ct.split(';')[0].trim() || 'audio/mpeg';
+                return new Blob([buf], { type: mimeType });
             } catch (err: any) {
                 console.warn('[GuruTTS] Fetch failed:', err?.message || err);
                 return null;

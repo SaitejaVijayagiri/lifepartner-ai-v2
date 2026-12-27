@@ -36,6 +36,18 @@ const aiChatLimiter = rateLimit({
     message: { error: 'Too many AI requests. Please wait a minute and try again.' },
 });
 
+const guruTtsLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 120,
+    keyGenerator: (req: any) => req.user?.userId || req.ip || 'anon',
+    store: createRedisRateLimitStore('lp:rl:guru-tts:'),
+    passOnStoreError: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    validate: false,
+    message: { error: 'Voice requests briefly throttled. Please try again in a few seconds.' },
+});
+
 // Curated Icebreaker Library (Simulating AI for Reliability/Speed)
 const ICEBREAKERS = {
     travel: [
@@ -653,19 +665,23 @@ router.post('/guru-interview/reply', authenticateToken, aiChatLimiter, async (re
         const ack = await generateWarmGuruAck(question, answer, lang);
 
         let audioBase64: string | null = null;
+        let audioMimeType: string = 'audio/mpeg';
         let usedVoice: string | null = null;
+        let usedEngine: string | null = null;
         if (includeAudio && ack) {
-            const synth = await synthesizeGuruSpeech(ack, voice).catch(() => null);
-            if (synth?.wav) {
-                audioBase64 = synth.wav.toString('base64');
+            const synth = await synthesizeGuruSpeech(ack, voice, lang).catch(() => null);
+            if (synth?.audio) {
+                audioBase64 = synth.audio.toString('base64');
+                audioMimeType = synth.mimeType;
                 usedVoice = synth.voice;
+                usedEngine = synth.engine;
             }
         }
 
         res.json({
             ack,
             lang,
-            ...(audioBase64 ? { audioBase64, mimeType: 'audio/wav', voice: usedVoice } : {}),
+            ...(audioBase64 ? { audioBase64, mimeType: audioMimeType, voice: usedVoice, engine: usedEngine } : {}),
         });
     } catch (error: any) {
         console.error('AI Guru Ack Error:', error);
@@ -673,8 +689,8 @@ router.post('/guru-interview/reply', authenticateToken, aiChatLimiter, async (re
     }
 });
 
-// POST /ai/guru-tts — natural human voice synthesis (audio/wav) via Gemini TTS
-router.post('/guru-tts', authenticateToken, aiChatLimiter, async (req: any, res) => {
+// POST /ai/guru-tts — free, unlimited Indian neural voice synthesis (audio/mpeg via Edge Neural, Gemini fallback)
+router.post('/guru-tts', authenticateToken, guruTtsLimiter, async (req: any, res) => {
     try {
         const text = typeof req.body?.text === 'string' ? req.body.text : '';
         const voice = req.body?.voice;
@@ -683,15 +699,16 @@ router.post('/guru-tts', authenticateToken, aiChatLimiter, async (req: any, res)
             return res.status(400).json({ error: 'Text is required for speech synthesis.' });
         }
 
-        const synth = await synthesizeGuruSpeech(text, voice);
+        const synth = await synthesizeGuruSpeech(text, voice, lang);
         if (!synth) {
             return res.status(503).json({ error: 'Voice synthesis unavailable.' });
         }
-        res.set('Content-Type', 'audio/wav');
-        res.set('Cache-Control', 'private, max-age=3600');
+        res.set('Content-Type', synth.mimeType);
+        res.set('Cache-Control', 'private, max-age=86400');
         res.set('X-Guru-Voice', synth.voice);
+        res.set('X-Guru-Engine', synth.engine);
         res.set('X-Guru-TTS-Cache', synth.cached ? 'HIT' : 'MISS');
-        res.send(synth.wav);
+        res.send(synth.audio);
     } catch (error: any) {
         console.error('AI Guru TTS Error:', error);
         res.status(503).json({ error: 'Voice synthesis failed.' });

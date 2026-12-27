@@ -94,7 +94,13 @@ export const NotificationBell = () => {
         window.addEventListener('lp_native_reply_sent', handleChatEvent);
 
         const handleNewNotification = (data: any) => {
-            setNotifications((prev: any[]) => [data, ...(Array.isArray(prev) ? prev : [])]);
+            setNotifications((prev: any[]) => {
+                const list = Array.isArray(prev) ? prev : [];
+                if (data?.id && list.some(n => String(n?.id) === String(data.id))) {
+                    return list;
+                }
+                return [data, ...list];
+            });
             setUnreadCount((prev: number) => prev + 1);
         };
 
@@ -115,6 +121,8 @@ export const NotificationBell = () => {
     }, [socket]);
 
     const markRead = (id: string) => {
+        const target = notifications.find((n: any) => n.id === id);
+        if (!target || target.is_read) return;
         // Instant 0ms optimistic update
         setNotifications((prev: any[]) => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
         setUnreadCount((prev: number) => Math.max(0, prev - 1));

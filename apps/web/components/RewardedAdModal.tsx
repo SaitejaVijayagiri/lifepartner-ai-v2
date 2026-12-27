@@ -38,8 +38,11 @@ export default function RewardedAdModal({
     const toast = useToast();
     const isNativeApp = typeof window !== 'undefined' && isNativePlatform();
 
+    const completedRef = useRef(false);
+
     useEffect(() => {
         if (!isOpen) {
+            completedRef.current = false;
             setIsPlayingAd(false);
             setSecondsLeft(12);
             setVideoFailed(false);
@@ -47,14 +50,13 @@ export default function RewardedAdModal({
     }, [isOpen]);
 
     const completeReward = React.useCallback(() => {
+        if (completedRef.current) return;
+        completedRef.current = true;
         if (rewardType === 'media_pass') {
             grantMediaUnlockReward(45);
             toast.success('🎉 Full Video & Music Unlocked for 45 Minutes!');
-        } else if (rewardType === 'coins') {
-            toast.success('🪙 Ad completed! Claiming your +15 Free Coins...');
-        } else if (rewardType === 'direct_message') {
-            toast.success('💬 Ad completed! +1 Free Direct Message unlocked!');
         }
+        // For coins & direct_message, onUnlocked() calls the API and displays the single authoritative toast
         setIsPlayingAd(false);
         onUnlocked();
         onClose();

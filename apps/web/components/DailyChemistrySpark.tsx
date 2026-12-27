@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Sparkles, Flame, Users, CheckCircle2, MessageCircle, ArrowRight, Zap, Trophy } from 'lucide-react';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
@@ -105,7 +105,10 @@ export default function DailyChemistrySpark({
     }, []);
 
     const currentQuestion = SPARK_QUESTIONS[todayIndex];
-    const storageKey = `lp_spark_choice_${currentQuestion.id}`;
+    const utcDayKey = new Date().toISOString().slice(0, 10);
+    const sparkUserId = currentUser?.id || currentUser?.userId || 'anon';
+    const storageKey = `lp_spark_choice_${sparkUserId}_${utcDayKey}_${currentQuestion.id}`;
+    const votingRef = useRef(false);
 
     const [selectedOption, setSelectedOption] = useState<'A' | 'B' | null>(null);
     const [hasVoted, setHasVoted] = useState(false);
@@ -127,39 +130,32 @@ export default function DailyChemistrySpark({
     }, [storageKey]);
 
     const handleVote = async (option: 'A' | 'B') => {
-        if (hasVoted) return;
-
-        setSelectedOption(option);
-        setHasVoted(true);
-        setCoinsEarned(true);
+        if (hasVoted || votingRef.current) return;
+        votingRef.current = true;
 
         try {
+            const res: any = await api.wallet.claimSparkReward();
+            setSelectedOption(option);
+            setHasVoted(true);
             localStorage.setItem(storageKey, option);
             const newStreak = streakDays + 1;
             setStreakDays(newStreak);
             localStorage.setItem('lp_spark_streak', newStreak.toString());
 
-            // Optimistically give user +15 coins in context
-            if (setCurrentUser) {
-                setCurrentUser((prev: any) => {
-                    if (!prev) return prev;
-                    return {
-                        ...prev,
-                        coins: (prev.coins || 0) + 15
-                    };
-                });
+            if (res?.newBalance !== undefined && setCurrentUser) {
+                setCurrentUser((prev: any) => prev ? { ...prev, coins: res.newBalance } : prev);
             }
-
-            // Persist to backend wallet and sync balance
-            api.wallet.claimSparkReward().then((res: any) => {
-                if (res?.newBalance !== undefined && setCurrentUser) {
-                    setCurrentUser((prev: any) => prev ? { ...prev, coins: res.newBalance } : prev);
-                }
-            }).catch(() => {});
-
-            toast.success("🎉 +15 Daily Spark Coins awarded! Vibe Tribe unlocked!");
-        } catch (e) {
+            if (res?.alreadyClaimed) {
+                toast.info("You already claimed today's Daily Spark reward! Vibe Tribe unlocked.");
+            } else {
+                setCoinsEarned(true);
+                toast.success("🎉 +15 Daily Spark Coins awarded! Vibe Tribe unlocked!");
+            }
+        } catch (e: any) {
             console.error("Failed to persist spark vote", e);
+            toast.error(e?.message || "Could not record your Spark vote. Please try again.");
+        } finally {
+            votingRef.current = false;
         }
     };
 

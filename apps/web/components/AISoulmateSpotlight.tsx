@@ -1,7 +1,7 @@
 'use client';
 import { getBackendApiUrl } from '@/lib/config';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sparkles, Heart, Compass, CheckCircle2, MessageCircle, ArrowRight, Star, ShieldCheck, Flame } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -23,6 +23,7 @@ export default function AISoulmateSpotlight({
     onOpenCompatibility
 }: AISoulmateSpotlightProps) {
     const [soulmate, setSoulmate] = useState<any | null>(null);
+    const connectingRef = useRef(false);
     const [loading, setLoading] = useState(true);
     const [isConnecting, setIsConnecting] = useState(false);
     const [isConnected, setIsConnected] = useState(false);
@@ -51,6 +52,7 @@ export default function AISoulmateSpotlight({
 
         if (hasFreshTodayCache) return;
 
+        const controller = new AbortController();
         const fetchSoulmate = async () => {
             try {
                 const apiBase = getBackendApiUrl();
@@ -58,7 +60,9 @@ export default function AISoulmateSpotlight({
                 if (!token) return;
 
                 const res = await fetch(`${apiBase}/matches/ai-perfect-match`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
+                    headers: { 'Authorization': `Bearer ${token}` },
+                    credentials: 'include',
+                    signal: controller.signal
                 });
 
                 if (res.ok) {
@@ -70,43 +74,52 @@ export default function AISoulmateSpotlight({
                         } catch (_) {}
                     }
                 }
-            } catch (err) {
-                console.error("[AISoulmateSpotlight] Error:", err);
+            } catch (err: any) {
+                if (err?.name !== 'AbortError') {
+                    console.error("[AISoulmateSpotlight] Error:", err);
+                }
             } finally {
                 setLoading(false);
             }
         };
 
         fetchSoulmate();
+        return () => controller.abort();
     }, [currentUser?.id]);
 
     const handleConnect = async (e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!soulmate || isConnected || isConnecting) return;
+        if (!soulmate || isConnected || isConnecting || connectingRef.current) return;
 
+        connectingRef.current = true;
         setIsConnecting(true);
         try {
-            await api.interactions.sendInterest(soulmate.id);
-            setIsConnected(true);
-            toast.success(`🎉 Connection request sent to ${soulmate.name}!`);
-
-            if (onOpenChat) {
-                onOpenChat({
-                    interactionId: soulmate.id,
-                    initialMessage: soulmate.icebreaker,
-                    partner: {
-                        id: soulmate.id,
-                        name: soulmate.name,
-                        photoUrl: soulmate.photoUrl,
-                        location: soulmate.location
-                    }
-                });
+            const res: any = await api.interactions.sendInterest(soulmate.id);
+            const nowConnected = Boolean(res?.connected || res?.status === 'connected');
+            if (nowConnected) {
+                setIsConnected(true);
+                toast.success(`🎉 It's a match with ${soulmate.name}! Opening chat...`);
+                if (onOpenChat) {
+                    onOpenChat({
+                        interactionId: res?.interactionId || soulmate.id,
+                        initialMessage: soulmate.icebreaker,
+                        partner: {
+                            id: soulmate.id,
+                            name: soulmate.name,
+                            photoUrl: soulmate.photoUrl,
+                            location: soulmate.location
+                        }
+                    });
+                }
+            } else {
+                toast.success(`💌 Connection request sent to ${soulmate.name}!`);
             }
         } catch (err: any) {
             if (!notifyIfPhotoRequired(err, toast, () => router.push('/dashboard?tab=profile'))) {
                 toast.error(err?.message || "Failed to connect. Please try again.");
             }
         } finally {
+            connectingRef.current = false;
             setIsConnecting(false);
         }
     };

@@ -257,27 +257,33 @@ async function creditSuccessfulOrder(params: {
                 data: { coins: { increment: coins } },
             });
         } else if (type === 'SUBSCRIPTION') {
-            const oneYearFromNow = new Date();
-            oneYearFromNow.setFullYear(oneYearFromNow.getFullYear() + 1);
+            const existingSub = await tx.users.findUnique({ where: { id: userId }, select: { premium_expiry: true } });
+            const baseDate = existingSub?.premium_expiry && new Date(existingSub.premium_expiry).getTime() > Date.now()
+                ? new Date(existingSub.premium_expiry)
+                : new Date();
+            baseDate.setFullYear(baseDate.getFullYear() + 1);
 
             await tx.users.update({
                 where: { id: userId },
                 data: {
                     is_premium: true,
-                    premium_expiry: oneYearFromNow,
+                    premium_expiry: baseDate,
                     razorpay_customer_id: String(paymentId), // Stores latest payment reference
                 },
             });
         } else if (type === 'BOOST') {
-            const thirtyMinutesFromNow = new Date(Date.now() + 30 * 60000);
+            const existingBoost = await tx.users.findUnique({ where: { id: userId }, select: { boost_expires_at: true } });
+            const baseMs = Math.max(Date.now(), existingBoost?.boost_expires_at ? new Date(existingBoost.boost_expires_at).getTime() : 0);
+            const thirtyMinutesFromBase = new Date(baseMs + 30 * 60000);
 
             await tx.users.update({
                 where: { id: userId },
                 data: {
                     is_boosted: true,
-                    boost_expires_at: thirtyMinutesFromNow,
+                    boost_expires_at: thirtyMinutesFromBase,
                 },
             });
+            try { require('./matches').matchCache.clear(); } catch (_) {}
         }
 
         const txRecord = await tx.transactions.create({
@@ -567,6 +573,10 @@ const verifyCashfreeOrderInternal = async (orderId: string, expectedUserId?: str
     if (!successfulPayment) {
         return { success: false, message: 'Payment not successful yet' };
     }
+    const paymentCurrency = String(successfulPayment.payment_currency || 'INR').toUpperCase();
+    if (paymentCurrency !== 'INR') {
+        return { success: false, message: `Unsupported payment currency: ${paymentCurrency}` };
+    }
 
     return await creditSuccessfulOrder({
         provider: 'cashfree',
@@ -574,7 +584,7 @@ const verifyCashfreeOrderInternal = async (orderId: string, expectedUserId?: str
         paymentId: String(successfulPayment.cf_payment_id),
         userId: orderCustomerId,
         amountInr: parseFloat(successfulPayment.payment_amount),
-        currency: successfulPayment.payment_currency || 'INR',
+        currency: paymentCurrency,
     });
 };
 
@@ -615,10 +625,12 @@ const verifyRazorpayOrderInternal = async (params: {
         fetch(`${rzp.baseUrl}/orders/${encodeURIComponent(orderId)}`, {
             method: 'GET',
             headers: rzp.headers,
+            signal: AbortSignal.timeout(10000),
         }),
         fetch(`${rzp.baseUrl}/payments/${encodeURIComponent(paymentId)}`, {
             method: 'GET',
             headers: rzp.headers,
+            signal: AbortSignal.timeout(10000),
         }),
     ]);
 
@@ -705,18 +717,36 @@ const verifyPayPalOrderInternal = async (orderId: string, expectedUserId?: strin
         return { success: false, message: 'Order does not belong to authenticated user' };
     }
 
-    // 2. Capture if approved but not yet captured
+    // 2. Capture if approved but not yet captured (idempotent via PayPal-Request-Id)
     if (orderData.status === 'APPROVED') {
         const capResp = await fetch(`${pp.baseUrl}/v2/checkout/orders/${encodeURIComponent(normalizedOrderId)}/capture`, {
-        signal: AbortSignal.timeout(10000),
+            signal: AbortSignal.timeout(10000),
             method: 'POST',
-            headers: authHeaders,
+            headers: {
+                ...authHeaders,
+                'PayPal-Request-Id': normalizedOrderId,
+            },
         });
         const capData = await capResp.json();
         if (!capResp.ok) {
-            throw new Error(capData?.message || 'Failed to capture PayPal payment');
+            const issue = capData?.details?.[0]?.issue;
+            if (issue === 'ORDER_ALREADY_CAPTURED') {
+                const refetchResp = await fetch(`${pp.baseUrl}/v2/checkout/orders/${encodeURIComponent(normalizedOrderId)}`, {
+                    signal: AbortSignal.timeout(10000),
+                    method: 'GET',
+                    headers: authHeaders,
+                });
+                const refetchData = await refetchResp.json();
+                if (!refetchResp.ok) {
+                    throw new Error(refetchData?.message || 'Failed to fetch captured PayPal order');
+                }
+                orderData = refetchData;
+            } else {
+                throw new Error(capData?.message || 'Failed to capture PayPal payment');
+            }
+        } else {
+            orderData = capData;
         }
-        orderData = capData;
     }
 
     if (orderData.status !== 'COMPLETED') {

@@ -110,6 +110,7 @@ function DashboardContent() {
     const [loadingMore, setLoadingMore] = useState(false);
     const isFetchingMatchesMoreRef = useRef(false);
     const matchesFetchSeqRef = useRef(0);
+    const verifiedOrdersRef = useRef<Set<string>>(new Set());
 
     const dedupeMatchesById = (items: any[]) => {
         if (!Array.isArray(items)) return [];
@@ -1039,7 +1040,8 @@ function DashboardContent() {
         const paymentProvider = searchParams.get('provider');
         const paypalToken = paymentProvider === 'paypal' ? searchParams.get('token') : null;
         const effectiveOrderId = paypalToken || orderId;
-        if (effectiveOrderId) {
+        if (effectiveOrderId && !verifiedOrdersRef.current.has(effectiveOrderId)) {
+            verifiedOrdersRef.current.add(effectiveOrderId);
             // Verify Payment (supports Cashfree redirect & PayPal return_url capture)
             api.payments.verifyPayment(
                 paypalToken
@@ -1047,16 +1049,17 @@ function DashboardContent() {
                     : { orderId: effectiveOrderId }
             )
                 .then((res: any) => {
+                    window.history.replaceState({}, '', '/dashboard');
                     if (res.success) {
                         toast.success("Payment Successful! Balance Updated.");
-                        // Clear URL
-                        window.history.replaceState({}, '', '/dashboard');
-                        // Refresh User
-                        api.profile.getMe().then(setCurrentUser);
+                        api.profile.getMe().then(setCurrentUser).catch(() => {});
+                    } else {
+                        toast.error(res?.error || "Payment verification failed. Please contact support if charged.");
                     }
                 })
                 .catch((err: any) => {
                     console.error(err);
+                    toast.error(err?.message || "Payment verification failed. Please refresh or contact support.");
                 });
         }
     }, [searchParams]);

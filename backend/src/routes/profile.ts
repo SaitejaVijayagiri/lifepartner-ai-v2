@@ -578,29 +578,37 @@ router.post('/mute/:id', authenticateToken, async (req: any, res) => {
             return res.status(400).json({ error: "Cannot mute yourself" });
         }
 
-        const profile = await prisma.profiles.findUnique({ where: { user_id: userId } });
-        if (!profile) return res.status(404).json({ error: "Profile not found" });
+        const muteOutcome = await prisma.$transaction(async (tx) => {
+            if (typeof (tx as any).$queryRaw === 'function') {
+                await tx.$queryRaw`SELECT user_id FROM profiles WHERE user_id = ${userId}::uuid FOR UPDATE`;
+            }
+            const profile = await tx.profiles.findUnique({ where: { user_id: userId } });
+            if (!profile) return { found: false as const };
 
-        const meta = (profile.metadata as any) || {};
-        let mutedUsers = meta.muted_users || [];
-        
-        let isMuted = false;
-        if (mutedUsers.includes(targetId)) {
-            mutedUsers = mutedUsers.filter((id: string) => id !== targetId);
-            isMuted = false;
-        } else {
-            mutedUsers.push(targetId);
-            isMuted = true;
-        }
+            const meta = (profile.metadata as any) || {};
+            const currentMuted: string[] = Array.isArray(meta.muted_users) ? meta.muted_users.map(String) : [];
+            const targetKey = String(targetId);
 
-        const newMeta = { ...meta, muted_users: mutedUsers };
+            let isMuted = false;
+            let nextMuted: string[];
+            if (currentMuted.includes(targetKey)) {
+                nextMuted = currentMuted.filter((id: string) => id !== targetKey);
+                isMuted = false;
+            } else {
+                nextMuted = Array.from(new Set([...currentMuted, targetKey]));
+                isMuted = true;
+            }
 
-        await prisma.profiles.update({
-            where: { user_id: userId },
-            data: { metadata: newMeta }
+            await tx.profiles.update({
+                where: { user_id: userId },
+                data: { metadata: { ...meta, muted_users: nextMuted } }
+            });
+            return { found: true as const, isMuted };
         });
 
-        res.json({ success: true, isMuted });
+        if (!muteOutcome.found) return res.status(404).json({ error: "Profile not found" });
+
+        res.json({ success: true, isMuted: muteOutcome.isMuted });
     } catch (e) {
         console.error("Mute User Error", e);
         res.status(500).json({ error: "Failed to toggle mute" });

@@ -58,7 +58,11 @@ export default function RequestVerificationButton({ className = '' }: RequestVer
         checkStatus();
     }, []);
 
+    const cameraSessionRef = useRef(0);
+    const submittingRef = useRef(false);
+
     const stopCamera = useCallback(() => {
+        cameraSessionRef.current += 1;
         if (streamRef.current) {
             streamRef.current.getTracks().forEach(t => {
                 try { t.stop(); } catch {}
@@ -79,6 +83,7 @@ export default function RequestVerificationButton({ className = '' }: RequestVer
             return;
         }
         stopCamera();
+        const sessionId = cameraSessionRef.current;
         setCameraStarting(true);
         setCameraError(null);
         try {
@@ -86,6 +91,10 @@ export default function RequestVerificationButton({ className = '' }: RequestVer
                 video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 960 } },
                 audio: false
             });
+            if (cameraSessionRef.current !== sessionId) {
+                stream.getTracks().forEach(t => t.stop());
+                return;
+            }
             streamRef.current = stream;
             setCameraActive(true);
             requestAnimationFrame(() => {
@@ -190,10 +199,12 @@ export default function RequestVerificationButton({ className = '' }: RequestVer
     };
 
     const handleSubmit = async () => {
+        if (submittingRef.current) return;
         if (!previewDataUrl) {
             toast.error('Please take a clear live selfie first.');
             return;
         }
+        submittingRef.current = true;
         setSubmitting(true);
         try {
             const res = await api.verification.request(previewDataUrl);
@@ -210,6 +221,7 @@ export default function RequestVerificationButton({ className = '' }: RequestVer
         } catch (e: any) {
             toast.error(e?.message || 'Selfie verification submission failed');
         } finally {
+            submittingRef.current = false;
             setSubmitting(false);
         }
     };

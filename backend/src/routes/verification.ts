@@ -181,8 +181,11 @@ router.post('/request', authenticateToken, async (req: any, res) => {
 
             if (isR2Configured()) {
                 try {
-                    // Store verification selfies as private objects (never public)
-                    const r2Url = await uploadBase64ToR2(cleanDoc, `verifications/${userId}/doc_${Date.now()}.jpg`, false);
+                    // Store verification selfies as private objects (never public) with accurate extension
+                    const mimeMatch = cleanDoc.match(/^data:image\/([a-zA-Z0-9+]+);/);
+                    const rawSub = (mimeMatch?.[1] || 'jpeg').toLowerCase();
+                    const ext = rawSub === 'png' ? '.png' : rawSub === 'webp' ? '.webp' : '.jpg';
+                    const r2Url = await uploadBase64ToR2(cleanDoc, `verifications/${userId}/doc_${Date.now()}${ext}`, false);
                     if (r2Url) storedDocUrl = r2Url;
                 } catch (uploadErr: any) {
                     console.warn('[verification] R2 upload warning:', uploadErr?.message || uploadErr);
@@ -190,8 +193,21 @@ router.post('/request', authenticateToken, async (req: any, res) => {
             }
         }
 
-        if (aiAutoApproved) {
-            await prisma.$transaction(async (tx) => {
+        const createOutcome = await prisma.$transaction(async (tx) => {
+            if (typeof (tx as any).$queryRaw === 'function') {
+                await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+            }
+            const dup = await tx.verification_requests.findFirst({
+                where: { user_id: userId, status: { in: ['PENDING', 'APPROVED'] } }
+            });
+            if (dup?.status === 'APPROVED') {
+                return { conflict: 'Your identity is already verified.' as const };
+            }
+            if (dup) {
+                return { conflict: 'Verification request already pending.' as const };
+            }
+
+            if (aiAutoApproved) {
                 await tx.verification_requests.create({
                     data: {
                         user_id: userId,
@@ -201,16 +217,21 @@ router.post('/request', authenticateToken, async (req: any, res) => {
                     }
                 });
                 await syncIdVerificationStatus(tx, userId, true);
-            });
-        } else {
-            await prisma.verification_requests.create({
-                data: {
-                    user_id: userId,
-                    document_url: storedDocUrl,
-                    status: 'PENDING',
-                    ...(aiPrecheckNote ? { admin_notes: aiPrecheckNote } : {})
-                }
-            });
+            } else {
+                await tx.verification_requests.create({
+                    data: {
+                        user_id: userId,
+                        document_url: storedDocUrl,
+                        status: 'PENDING',
+                        ...(aiPrecheckNote ? { admin_notes: aiPrecheckNote } : {})
+                    }
+                });
+            }
+            return { conflict: null };
+        });
+
+        if (createOutcome.conflict) {
+            return res.status(400).json({ error: createOutcome.conflict });
         }
 
         trackFeatureActivity('selfie_verification', {

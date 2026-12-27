@@ -962,12 +962,12 @@ router.post('/interest', authenticateToken, async (req: any, res) => {
             }
         }
 
-        trackFeatureActivity('match_request', { userId, req, action: 'send_interest', throttleMs: 10_000 }).catch(() => {});
-        res.json({ success: true });
-
-        // Bust the match cache for BOTH users so next fetch returns updated status
+        // Bust the match cache for BOTH users before responding so immediate refetches see fresh status
         invalidateUserMatchCache(userId);
         invalidateUserMatchCache(toUserId);
+
+        trackFeatureActivity('match_request', { userId, req, action: 'send_interest', throttleMs: 10_000 }).catch(() => {});
+        res.json({ success: true });
 
         } finally {
             // Release rejected attempts immediately so users can retry right after resolving; keep 2s lock on successful sends

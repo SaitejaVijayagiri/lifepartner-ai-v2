@@ -22,10 +22,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         '/matrimony',
         '/dating',
         '/download',
-        '/japan',
         '/korea',
         '/singapore',
-        '/thailand',
         '/malaysia',
         '/indonesia',
         '/russia',
@@ -88,6 +86,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     const isSubstantialPost = (slug: string, content?: string) => {
         if (slug === 'why-korean-men-love-international-dating-meet-korean-boys') return false;
+        // Exclude duplicate city-swapped template posts (keep only Hyderabad hub) to protect AdSense/SEO quality
+        if (slug.startsWith('safe-privacy-first-matrimony-for-working-women-in-') && !slug.endsWith('-in-hyderabad')) {
+            return false;
+        }
         const plain = String(content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
         if (
             plain.includes('Choosing a life partner is one of the most meaningful decisions you will ever make, yet traditional platforms often force') ||

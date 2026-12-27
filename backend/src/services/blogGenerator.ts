@@ -263,20 +263,9 @@ export function buildSlug(text: string): string {
         .slice(0, 120);
 }
 
-export function generateDynamicWomenSeoTopic(existingSlugs: Set<string>): SeoTopicItem | null {
-    for (const angle of EVERGREEN_ANGLES) {
-        for (const loc of EVERGREEN_LOCATIONS) {
-            const topic = angle.titleTemplate(loc);
-            const slug = buildSlug(topic);
-            if (!existingSlugs.has(slug)) {
-                return {
-                    topic,
-                    category: angle.category,
-                    keywords: angle.keywords(loc)
-                };
-            }
-        }
-    }
+// Disabled bulk city-swapping (causes AdSense "Scaled Content / Low Value Content" rejections).
+// Returns null once unique curated HIGH_VALUE_SEO_TOPICS are published so the blog only hosts distinct, high-quality guides.
+export function generateDynamicWomenSeoTopic(_existingSlugs: Set<string>): SeoTopicItem | null {
     return null;
 }
 

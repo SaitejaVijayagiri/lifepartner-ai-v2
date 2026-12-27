@@ -115,6 +115,21 @@ export default function AboutPage() {
                         </div>
                     </div>
 
+                    {/* Editorial Standards & Author Review Note */}
+                    <div className="bg-indigo-50/50 dark:bg-indigo-950/20 rounded-3xl p-8 border border-indigo-100 dark:border-indigo-900/40 mb-12">
+                        <h2 className="text-xl md:text-2xl font-bold mb-3 text-gray-900 dark:text-white flex items-center gap-2">
+                            <ShieldCheck className="text-indigo-600 dark:text-indigo-400" size={22} />
+                            Editorial Standards &amp; Content Review
+                        </h2>
+                        <p className="text-sm md:text-base text-gray-700 dark:text-gray-300 leading-relaxed mb-3">
+                            Every guide published in the LifePartner AI Blog is researched, edited, and reviewed for accuracy, safety, and cultural relevance by <b>Saiteja Vijayagiri (Founder &amp; Editorial Lead)</b> and our product safety team before appearing in our public library.
+                        </p>
+                        <p className="text-sm md:text-base text-gray-700 dark:text-gray-300 leading-relaxed">
+                            Our articles cover online matchmaking safety, privacy protection, family communication, and compatibility education — never fabricated testimonials or medical/legal advice. Found an error or want to suggest a topic? Reach us via our{' '}
+                            <Link href="/contact" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">Contact page</Link>.
+                        </p>
+                    </div>
+
                     {/* Join Community CTA */}
                     <div className="bg-gray-50 dark:bg-gray-800/40 rounded-3xl p-8 md:p-14 text-center border border-gray-100 dark:border-gray-800 shadow-sm mb-16">
                         <h2 className="text-2xl md:text-3xl font-bold mb-4 text-gray-900 dark:text-white">Join Our Growing Community</h2>

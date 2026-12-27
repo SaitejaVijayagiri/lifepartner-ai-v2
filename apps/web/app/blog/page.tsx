@@ -116,6 +116,12 @@ export default async function BlogIndexPage() {
                     <p className="mt-4 text-xl text-gray-600 dark:text-gray-300 max-w-3xl mx-auto">
                         Practical advice on safe matrimony for women, spotting red flags, privacy protection, and finding a values-aligned life partner.
                     </p>
+                    <p className="mt-2 text-xs font-medium text-gray-500 dark:text-gray-400">
+                        Reviewed &amp; edited by{' '}
+                        <Link href="/about" className="text-indigo-600 dark:text-indigo-400 hover:underline font-semibold">
+                            Saiteja Vijayagiri (Founder &amp; Editorial Lead)
+                        </Link>
+                    </p>
                     <div className="mt-6 flex flex-wrap justify-center gap-3">
                         <Link
                             href="/register?new=true&utm_source=blog&utm_medium=index"

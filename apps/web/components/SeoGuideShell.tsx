@@ -113,7 +113,7 @@ export default function SeoGuideShell({
 }: SeoGuideShellProps) {
   const cleanSlug = slug.replace(/^\/+/, '');
   const canonicalUrl = `https://www.lifepartnerai.in/${cleanSlug}`;
-  const defaultFemaleHref = `/register?new=true&gender=Female&utm_source=seo&utm_medium=${encodeURIComponent(cleanSlug)}`;
+  const defaultFemaleHref = `/register?new=true&utm_source=seo&utm_medium=${encodeURIComponent(cleanSlug)}`;
   const defaultGeneralHref = `/register?new=true&utm_source=seo&utm_medium=${encodeURIComponent(cleanSlug)}`;
 
   const primaryLd =

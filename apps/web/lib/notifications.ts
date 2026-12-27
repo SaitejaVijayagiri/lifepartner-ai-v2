@@ -69,8 +69,17 @@ export const startGoogleOAuthFlow = ({
     const utmMedium = search.get('utm_medium') || (() => {
         try { return localStorage.getItem('lp_utm_medium') || ''; } catch (_) { return ''; }
     })();
-    const referrer = (() => {
+    const rawReferrer = (() => {
         try { return document.referrer || localStorage.getItem('lp_referrer') || ''; } catch (_) { return ''; }
+    })();
+    const referrer = (() => {
+        if (!rawReferrer) return '';
+        try {
+            const parsed = new URL(rawReferrer);
+            return `${parsed.origin}${parsed.pathname}`.slice(0, 180);
+        } catch {
+            return rawReferrer.split('?')[0].slice(0, 180);
+        }
     })();
 
     const oauthState = encodeURIComponent(JSON.stringify({

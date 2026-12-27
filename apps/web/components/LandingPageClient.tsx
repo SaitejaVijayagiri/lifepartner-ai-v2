@@ -222,6 +222,7 @@ export default function LandingPageClient() {
     try {
       const res = await api.auth.register({
         ...signupForm,
+        looking_for: signupForm.gender === 'Female' ? 'Male' : 'Female',
         full_name: signupForm.full_name.trim(),
         age: ageNum,
         ...(storedReferral ? { referralCode: storedReferral.trim().toUpperCase() } : {}),
@@ -689,8 +690,7 @@ export default function LandingPageClient() {
                           }`}
                         >
                           <span>👩</span>
-                          <span>Woman</span>
-                          <span className="bg-amber-300 text-amber-950 text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase whitespace-nowrap">👑 Free VIP</span>
+                          <span>Woman (Female)</span>
                         </button>
                         <button
                           type="button"
@@ -708,7 +708,7 @@ export default function LandingPageClient() {
                           }`}
                         >
                           <span>👨</span>
-                          <span>Man</span>
+                          <span>Man (Male)</span>
                         </button>
                       </div>
                       {signupForm.gender === 'Female' && (
@@ -716,7 +716,7 @@ export default function LandingPageClient() {
                           <div className="flex items-start gap-2">
                             <Crown size={15} className="text-amber-500 fill-amber-500 shrink-0 mt-0.5" />
                             <span>
-                              <strong>Queen VIP Safety Active:</strong> Real-Photo Shield (photo-less men cannot message you first) • Zero Phone Leaks • Optional Blue Selfie Badge.
+                              <strong>Genuine Women Only:</strong> Free VIP unlimited direct chat unlocks with a real photo &amp; selfie check • Photo-less men cannot message you first • Zero Phone Leaks.
                             </span>
                           </div>
                           {featuredMenPreview.length > 0 && (
@@ -940,8 +940,8 @@ export default function LandingPageClient() {
                         onChange={(e) => setQuickLookingFor(e.target.value)}
                         className="w-full h-11 px-3 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-xs font-bold text-gray-800 dark:text-gray-200 focus:outline-none focus:border-indigo-500"
                       >
-                        <option value="Female">Female</option>
-                        <option value="Male">Male</option>
+                        <option value="Female">Woman (Female)</option>
+                        <option value="Male">Man (Male)</option>
                       </select>
                     </div>
                     <div>

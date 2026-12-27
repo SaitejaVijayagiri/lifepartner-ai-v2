@@ -69,17 +69,11 @@ function RegisterForm() {
             localStorage.setItem('pendingUserCountry', countryParam);
         }
 
-        const genderParam = searchParams.get('gender');
-        if (genderParam === 'Female' || genderParam === 'Male') {
-            setForm(prev => ({ ...prev, gender: genderParam }));
-            localStorage.setItem('pendingUserGender', genderParam);
-            if (genderParam === 'Male') localStorage.removeItem('pendingPhotoPrivacy');
-        } else {
-            // Do not carry stale gender selections from prior landing-page clicks into /register
-            localStorage.removeItem('pendingUserGender');
-            localStorage.removeItem('pendingPhotoPrivacy');
-            setForm(prev => ({ ...prev, gender: '' }));
-        }
+        // Never silently pre-select gender from URL query params (e.g. ?gender=Female on blog/SEO links)
+        // so visitors always explicitly choose the profile owner's own gender before registering.
+        localStorage.removeItem('pendingUserGender');
+        localStorage.removeItem('pendingPhotoPrivacy');
+        setForm(prev => ({ ...prev, gender: '' }));
     }, [referralCodeParam, searchParams, router]);
 
     const [showOtp, setShowOtp] = useState(false);
@@ -251,7 +245,7 @@ function RegisterForm() {
                 localStorage.setItem('userId', res.userId);
                 localStorage.setItem('token', res.token);
 
-                const savedGender = localStorage.getItem('pendingUserGender') || form.gender || '';
+                const savedGender = res.user?.gender || form.gender || localStorage.getItem('pendingUserGender') || '';
                 const savedAge = parseInt(localStorage.getItem('pendingUserAge') || form.age || '24', 10);
                 const savedName = localStorage.getItem('pendingUserName') || form.full_name || '';
 
@@ -532,24 +526,23 @@ function RegisterForm() {
                                     type="button"
                                     onClick={() => {
                                         growthTracker.trackRegistrationStarted('Female');
-                                        setForm({ ...form, gender: 'Female', looking_for: form.looking_for || 'Male' });
+                                        setForm({ ...form, gender: 'Female', looking_for: 'Male' });
                                         localStorage.setItem('pendingUserGender', 'Female');
                                     }}
-                                    className={`relative h-12 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1 border transition-all ${
+                                    className={`relative h-12 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 border transition-all ${
                                         form.gender === 'Female'
                                             ? 'bg-rose-600 text-white border-rose-600 shadow-md ring-2 ring-rose-300'
                                             : 'bg-pink-50/70 dark:bg-pink-950/30 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-800 hover:border-pink-400'
                                     }`}
                                 >
                                     <span>👩</span>
-                                    <span>Woman</span>
-                                    <span className="bg-amber-300 text-amber-950 text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase ml-0.5">VIP Free</span>
+                                    <span>Woman (Female)</span>
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => {
                                         growthTracker.trackRegistrationStarted('Male');
-                                        setForm({ ...form, gender: 'Male', looking_for: form.looking_for || 'Female' });
+                                        setForm({ ...form, gender: 'Male', looking_for: 'Female' });
                                         localStorage.setItem('pendingUserGender', 'Male');
                                         localStorage.removeItem('pendingPhotoPrivacy');
                                     }}
@@ -560,13 +553,18 @@ function RegisterForm() {
                                     }`}
                                 >
                                     <span>👨</span>
-                                    <span>Man</span>
+                                    <span>Man (Male)</span>
                                 </button>
                             </div>
+                            {searchParams.get('gender') === 'Female' && !form.gender && (
+                                <p className="text-[11px] text-pink-700 dark:text-pink-300 font-semibold bg-pink-50/80 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-900/50 rounded-lg px-2.5 py-1.5">
+                                    Please confirm the profile owner&apos;s gender below: tap <strong>Woman</strong> for women&apos;s VIP perks, or <strong>Man</strong> for a men&apos;s profile.
+                                </p>
+                            )}
                             {form.gender === 'Female' && (
                                 <div className="p-2.5 rounded-xl bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-900/40 text-[11px] text-pink-800 dark:text-pink-200 flex items-center gap-2 animate-in fade-in duration-200 mt-1.5">
                                     <Crown size={15} className="text-amber-500 fill-amber-500 shrink-0" />
-                                    <span><strong>Queen VIP Safety Active:</strong> 100% Free Lifetime VIP, blurred-photo lock until accepted, masked phone &amp; optional blue selfie badge.</span>
+                                    <span><strong>Genuine Women Only:</strong> Free Lifetime VIP direct chat unlocks with a real photo &amp; optional blue selfie badge + blurred-photo lock.</span>
                                 </div>
                             )}
                         </div>
@@ -699,7 +697,7 @@ function RegisterForm() {
                                     const selectedCountry = localStorage.getItem('pendingUserCountry') || '';
                                     startGoogleOAuthFlow({
                                         gender: chosen,
-                                        looking_for: form.looking_for || (chosen === 'Female' ? 'Male' : 'Female'),
+                                        looking_for: chosen === 'Female' ? 'Male' : 'Female',
                                         age: selectedAge,
                                         intent: intentParam,
                                         country: selectedCountry,

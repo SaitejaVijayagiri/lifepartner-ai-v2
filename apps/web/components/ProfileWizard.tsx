@@ -172,7 +172,6 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                 }
             }
 
-            const pendingGender = localStorage.getItem('pendingUserGender');
             const pendingAge = localStorage.getItem('pendingUserAge');
             const pendingName = localStorage.getItem('pendingUserName');
             const pendingCountryRaw = localStorage.getItem('pendingUserCountry');
@@ -190,7 +189,6 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                 try { u = JSON.parse(storedUser) || {}; } catch (_) {}
             }
 
-            const validPendingGender = (pendingGender === 'Female' || pendingGender === 'Male') ? pendingGender : '';
             const isLocalCompleted = Boolean(u.onboarding_completed === true || localStorage.getItem('onboarding_completed') === 'true');
             if (isLocalCompleted && (u.gender === 'Female' || u.gender === 'Male')) {
                 setIsGenderLocked(true);
@@ -199,12 +197,12 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
             setData((prev: any) => ({
                 ...prev,
                 name: prev.name || u.name || u.full_name || pendingName || '',
-                gender: u.gender || validPendingGender || savedGender || prev.gender || '',
+                gender: u.gender || savedGender || prev.gender || '',
                 age: prev.age || (u.age && u.age >= 18 ? String(u.age) : '') || pendingAge || '',
                 city: prev.city || detectedTzCity,
                 country: (prev.country && prev.country !== 'India') ? normalizeCountryName(prev.country) : resolvedCountry,
                 partnerLocation: prev.partnerLocation || (pendingPartnerCountry ? normalizeCountryName(pendingPartnerCountry) : ''),
-                photo_privacy: prev.photo_privacy || pendingPhotoPrivacy || (validPendingGender === 'Female' || u.gender === 'Female' ? 'blurred_until_accept' : '')
+                photo_privacy: prev.photo_privacy || pendingPhotoPrivacy || (u.gender === 'Female' ? 'blurred_until_accept' : '')
             }));
 
             // Silent IP-based live location auto-fill for new profiles (no intrusive OS permission popup)
@@ -232,7 +230,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                 setData((prev: any) => ({
                     ...prev,
                     name: prev.name || me.name || me.full_name || pendingName || '',
-                    gender: me.gender || u.gender || validPendingGender || prev.gender || '',
+                    gender: me.gender || u.gender || prev.gender || '',
                     age: prev.age || (me.age && me.age >= 18 ? String(me.age) : '') || pendingAge || '',
                     dob: prev.dob || (me.dob ? String(me.dob).slice(0, 10) : ''),
                     height: prev.height || me.height || '',
@@ -271,7 +269,7 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                     partnerHeightRange: prev.partnerHeightRange || me.partnerPreferences?.heightRange || '',
                     partnerIncome: prev.partnerIncome || me.partnerPreferences?.income || '',
                     partnerLocation: prev.partnerLocation || me.partnerPreferences?.location || '',
-                    photo_privacy: prev.photo_privacy || me.photo_privacy || ((me.gender || u.gender || validPendingGender) === 'Female' ? 'blurred_until_accept' : 'public'),
+                    photo_privacy: prev.photo_privacy || me.photo_privacy || ((me.gender || u.gender) === 'Female' ? 'blurred_until_accept' : 'public'),
                     photos: (prev.photos && prev.photos.length > 0)
                         ? prev.photos
                         : (me.photos && me.photos.length > 0 ? me.photos : (me.avatar_url && !String(me.avatar_url).includes('dicebear') ? [me.avatar_url] : []))
@@ -691,9 +689,26 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                                             </button>
                                         </div>
                                         {data.gender === 'Female' && (
-                                            <div className="p-2.5 rounded-xl bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-900/40 text-xs text-pink-800 dark:text-pink-200 flex items-center gap-2">
-                                                <span>👑</span>
-                                                <span><strong>Queen VIP Safety Active:</strong> Free Unlimited Direct Chat (with photo &amp; selfie check) + Blurred-Photo Lock + Masked Phone Number.</span>
+                                            <div className="p-2.5 rounded-xl bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-900/40 text-xs text-pink-800 dark:text-pink-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                                <div className="flex items-center gap-2">
+                                                    <span>👑</span>
+                                                    <span><strong>Genuine Women Only:</strong> Confirm this profile is for a <strong>Woman (Female)</strong>. Free VIP direct chat requires a real photo &amp; selfie check.</span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setData((prev: any) => ({
+                                                            ...prev,
+                                                            gender: 'Male',
+                                                            photo_privacy: prev.photo_privacy === 'blurred_until_accept' ? 'public' : (prev.photo_privacy || 'public')
+                                                        }));
+                                                        localStorage.setItem('pendingUserGender', 'Male');
+                                                        localStorage.removeItem('pendingPhotoPrivacy');
+                                                    }}
+                                                    className="self-start sm:self-auto shrink-0 px-2.5 py-1 rounded-lg bg-white dark:bg-gray-900 border border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] hover:bg-indigo-50 dark:hover:bg-indigo-950/50 cursor-pointer"
+                                                >
+                                                    Switch to Man
+                                                </button>
                                             </div>
                                         )}
                                     </div>

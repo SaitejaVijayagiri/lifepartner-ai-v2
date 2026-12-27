@@ -214,7 +214,7 @@ export default function SeriousRelationshipPlatformIndiaPage() {
             </p>
           </div>
           <Link
-            href="/register?new=true&gender=Female&intent=matrimony&utm_source=seo&utm_medium=serious-relationship-platform-india"
+            href="/register?new=true&intent=matrimony&utm_source=seo&utm_medium=serious-relationship-platform-india"
             className="shrink-0 px-6 py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors shadow-md"
           >
             Join as Indian Member →

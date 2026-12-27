@@ -64,6 +64,7 @@ apps/web/build_output.txt
 apps/web/nextbuild_out.txt
 apps/web/next.config.mjs.bak
 last_steps.jsonl
+backend/scripts/*.report.json
 play_store_assets/debug_*
 play_store_assets/test_*
 play_store_assets/sec*

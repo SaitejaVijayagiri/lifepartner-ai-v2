@@ -21,9 +21,6 @@ async function persistAuthenticatedSession(data: { token: string; userId?: strin
     localStorage.setItem('token', data.token);
     if (data.user) {
         localStorage.setItem('user', JSON.stringify(data.user));
-        if (data.user.gender) {
-            localStorage.setItem('pendingUserGender', data.user.gender);
-        }
     }
     await cacheSessionBackup({
         token: data.token,
@@ -109,7 +106,14 @@ function GoogleCallbackContent() {
                 const rawState = searchParams.get('state');
                 if (rawState) {
                     try {
-                        const parsedState = JSON.parse(decodeURIComponent(rawState));
+                        // URLSearchParams already decodes once; calling decodeURIComponent first throws URIError
+                        // if referrer/UTM values contain literal '%' sequences and silently drops stateGender.
+                        let parsedState: any = null;
+                        try {
+                            parsedState = JSON.parse(rawState);
+                        } catch {
+                            parsedState = JSON.parse(decodeURIComponent(rawState));
+                        }
                         if (parsedState?.gender && (parsedState.gender === 'Female' || parsedState.gender === 'Male')) {
                             stateGender = parsedState.gender;
                         }

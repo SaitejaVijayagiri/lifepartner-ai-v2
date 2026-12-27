@@ -273,6 +273,11 @@ router.post('/register', async (req, res) => {
             return res.status(400).json({ error: "User already exists. Please Sign In instead." });
         }
 
+        // Require explicit gender for all new registrations so accounts never enter with null/guessed gender
+        if (!cleanGender) {
+            return res.status(400).json({ error: "Please select your gender (Female or Male)." });
+        }
+
         // 3. Hash Password
         const salt = await bcrypt.genSalt(10);
         const passwordHash = await bcrypt.hash(password, salt);
@@ -873,36 +878,6 @@ router.get('/token', authenticateToken, (req: any, res) => {
 });
 
 // 7. Google Auth Code Exchange
-const FEMALE_FIRST_NAMES = new Set([
-    'anamika', 'aditi', 'priya', 'ananya', 'pooja', 'sneha', 'neha', 'ritu', 'divya', 'kavya', 'swati', 'swathi',
-    'shreya', 'deepa', 'meera', 'anjali', 'deepika', 'sunita', 'radhika', 'tanvi', 'sakshi', 'aishwarya', 'anita',
-    'geeta', 'seema', 'rekha', 'kavita', 'komal', 'monika', 'payal', 'shruti', 'simran', 'preeti', 'khushi', 'isha',
-    'riya', 'rhea', 'sonia', 'tanya', 'vani', 'shweta', 'pallavi', 'rashmi', 'richa', 'nandini', 'sanya', 'alisha',
-    'madhuri', 'bhavna', 'megha', 'vidya', 'jyoti', 'laxmi', 'lakshmi', 'arti', 'aarti', 'neetu', 'sunayana',
-    'harika', 'niharika', 'keerthana', 'amrita', 'amulya', 'chetna', 'archna', 'bhavi', 'suhani', 'ria', 'krithi',
-    'monalisha', 'sheriya', 'ankita', 'tanu', 'tanishka', 'lucy', 'sofia', 'sadaf', 'swetha', 'parul', 'ramya',
-    'soumya', 'shagun', 'aastha', 'sobika', 'rajnandini', 'saba', 'fatima', 'aisha', 'zoya', 'sarah', 'sara',
-    'chahat', 'prachi', 'kanika', 'shikha', 'garima', 'mansi', 'tannu', 'saloni', 'ishita', 'muskan', 'varsha',
-    'sanvi', 'saanvi', 'kiara', 'nisha', 'sana', 'bhavya', 'lasya', 'nitya', 'harshita', 'pragya',
-    'arpita', 'ritika', 'kajal', 'muskaan', 'roshni', 'vaishnavi', 'sravani', 'sowmya', 'navya', 'pravallika',
-    'supriya', 'meghana', 'keerthi', 'sirisha', 'lavanya', 'tejaswini', 'deepthi', 'saritha', 'padma', 'madhavi',
-    'rohini', 'anusha', 'mounika', 'sindhu', 'harini', 'nivedita', 'aparna', 'shilpa', 'devika',
-    'natalia', 'danielle', 'daniela', 'joyce', 'sophia', 'hannah', 'anna', 'maria', 'julia', 'laura',
-    'elena', 'olga', 'claire', 'alice', 'diana', 'emma', 'olivia', 'emily', 'isabella', 'gabriela',
-    'valentina', 'camila', 'mariana', 'fernanda', 'carolina', 'juliana', 'beatriz', 'bianca', 'larissa',
-    'bruna', 'vanessa', 'natasha', 'charlotte', 'amelia', 'sophie', 'chloe', 'clara', 'eva', 'mia',
-    'rachel', 'jessica', 'ashley', 'amanda', 'melissa', 'stephanie', 'nicole', 'megan', 'amy', 'grace',
-    'lily', 'zoe', 'nadia', 'amira', 'maryam', 'marta', 'karolina', 'magdalena', 'agnieszka', 'katarzyna',
-    'aleksandra', 'veronika', 'victoria', 'viktoria', 'anastasia', 'daria', 'irina', 'svetlana', 'tatiana'
-]);
-
-function isClearlyFemaleName(name?: string | null): boolean {
-    if (!name) return false;
-    const tokens = name.trim().toLowerCase().split(/\s+/).map(t => t.replace(/[^a-z]/g, ''));
-    const cleanTokens = tokens.filter(Boolean);
-    return cleanTokens.length > 0 && FEMALE_FIRST_NAMES.has(cleanTokens[0]);
-}
-
 router.post('/google', async (req, res) => {
     try {
         const {
@@ -1021,11 +996,10 @@ router.post('/google', async (req, res) => {
                 user.deactivated_until = null;
             }
 
-            // Name-based safety check to prevent female users from staying misclassified as Male
-            const nameIsFemale = isClearlyFemaleName(name) || isClearlyFemaleName(user.full_name);
-            // NEVER overwrite an existing user gender!
+            // NEVER overwrite an existing user gender, and never guess gender from name.
+            // Missing gender remains unset until explicitly selected during onboarding.
             const existingGender = user.gender;
-            const finalGender = existingGender || cleanGoogleGender || (nameIsFemale ? 'Female' : undefined);
+            const finalGender = existingGender || cleanGoogleGender || undefined;
             const isFemale = normalizeGender(finalGender) === 'Female';
 
             let existingProf: any = null;
@@ -1090,10 +1064,9 @@ router.post('/google', async (req, res) => {
                 console.warn("Google login profile upsert warning:", profErr);
             }
         } else {
-            // Create new
-            const nameIsFemale = isClearlyFemaleName(name);
-            // Explicit user choice from UI takes precedence over name guessing
-            const resolvedGender = cleanGoogleGender || (nameIsFemale ? 'Female' : null);
+            // Create new — only persist gender explicitly selected in the UI.
+            // If unset (e.g. Google login button on /login), leave null so onboarding requires explicit choice.
+            const resolvedGender = cleanGoogleGender || null;
             const isFemale = resolvedGender === 'Female';
 
             user = await prisma.$transaction(async (tx: any) => {

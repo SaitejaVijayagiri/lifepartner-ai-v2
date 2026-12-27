@@ -54,13 +54,13 @@ export default function GoogleGenderModal({ open, onClose, onSelectGender }: Goo
                             <span className="text-2xl leading-none mt-0.5">👩</span>
                             <div>
                                 <div className="font-extrabold text-sm text-gray-900 dark:text-white flex items-center gap-2 flex-wrap">
-                                    <span>Woman (Female / Bride)</span>
-                                    <span className="inline-flex items-center gap-1 bg-amber-300 text-amber-950 text-[10px] font-black px-2 py-0.5 rounded-full uppercase">
-                                        <Crown size={10} className="fill-amber-950" /> Free VIP
+                                    <span>Woman (Female)</span>
+                                    <span className="inline-flex items-center gap-1 bg-pink-100 dark:bg-pink-950/60 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800 text-[10px] font-black px-2 py-0.5 rounded-full uppercase">
+                                        <Crown size={10} className="text-amber-500 fill-amber-500" /> Women Only
                                     </span>
                                 </div>
                                 <p className="text-[11px] text-pink-800 dark:text-pink-200 mt-1">
-                                    Blurred-photo lock until accepted, masked phone &amp; unlimited free chat.
+                                    Blurred-photo lock until accepted, masked phone &amp; Free VIP chat with photo &amp; selfie check.
                                 </p>
                             </div>
                         </div>
@@ -75,7 +75,7 @@ export default function GoogleGenderModal({ open, onClose, onSelectGender }: Goo
                             <span className="text-2xl leading-none mt-0.5">👨</span>
                             <div>
                                 <div className="font-extrabold text-sm text-gray-900 dark:text-white">
-                                    Man (Male / Groom)
+                                    Man (Male)
                                 </div>
                                 <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
                                     AI &amp; 36-Guna Kundali matches, verified profiles &amp; mutual-match chat.

@@ -88,12 +88,12 @@ export default function WomenSafetyBanner() {
               Ready to meet verified gentlemen safely?
             </h4>
             <p className="text-xs sm:text-sm text-slate-300 font-light">
-              Create your account in 10 seconds. Select Female to automatically unlock Lifetime Queen VIP privileges.
+              Create your account in 10 seconds. Genuine women&apos;s profiles unlock Lifetime Queen VIP after adding a real photo &amp; selfie check.
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto shrink-0">
-            <Link href="/register?new=true&gender=Female" className="w-full sm:w-auto">
+            <Link href="/register?new=true" className="w-full sm:w-auto">
               <button className="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-gradient-to-r from-pink-500 via-rose-500 to-purple-600 text-white font-black text-sm hover:opacity-95 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-pink-500/25 flex items-center justify-center gap-2 cursor-pointer">
                 <span>Join Free as Female 👑</span>
                 <ArrowRight size={16} />

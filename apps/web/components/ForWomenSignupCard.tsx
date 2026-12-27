@@ -23,6 +23,7 @@ export default function ForWomenSignupCard() {
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [blurPhotos, setBlurPhotos] = useState(true);
+    const [selectedGender, setSelectedGender] = useState<'Female' | 'Male'>('Female');
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
@@ -52,17 +53,23 @@ export default function ForWomenSignupCard() {
     };
 
     const handleGoogle = () => {
-        growthTracker.trackRegistrationStarted('Female');
+        const isFemale = selectedGender === 'Female';
+        const lookingFor = isFemale ? 'Male' : 'Female';
+        growthTracker.trackRegistrationStarted(selectedGender);
         try {
-            localStorage.setItem('pendingUserGender', 'Female');
-            localStorage.setItem('pendingPhotoPrivacy', blurPhotos ? 'blurred_until_accept' : 'public');
+            localStorage.setItem('pendingUserGender', selectedGender);
+            if (isFemale) {
+                localStorage.setItem('pendingPhotoPrivacy', blurPhotos ? 'blurred_until_accept' : 'public');
+            } else {
+                localStorage.removeItem('pendingPhotoPrivacy');
+            }
             if (age) localStorage.setItem('pendingUserAge', age);
         } catch (_) {}
         const attr = getAttribution();
         if (attr.country) localStorage.setItem('pendingUserCountry', attr.country);
         startGoogleOAuthFlow({
-            gender: 'Female',
-            looking_for: 'Male',
+            gender: selectedGender,
+            looking_for: lookingFor,
             age: age || '',
             intent: 'matrimony',
             country: attr.country,
@@ -86,12 +93,18 @@ export default function ForWomenSignupCard() {
             return;
         }
 
+        const isFemale = selectedGender === 'Female';
+        const lookingFor = isFemale ? 'Male' : 'Female';
         setLoading(true);
-        growthTracker.trackRegistrationStarted('Female');
+        growthTracker.trackRegistrationStarted(selectedGender);
         try {
             const attr = getAttribution();
-            localStorage.setItem('pendingUserGender', 'Female');
-            localStorage.setItem('pendingPhotoPrivacy', blurPhotos ? 'blurred_until_accept' : 'public');
+            localStorage.setItem('pendingUserGender', selectedGender);
+            if (isFemale) {
+                localStorage.setItem('pendingPhotoPrivacy', blurPhotos ? 'blurred_until_accept' : 'public');
+            } else {
+                localStorage.removeItem('pendingPhotoPrivacy');
+            }
             localStorage.setItem('pendingUserAge', String(parsedAge));
             localStorage.setItem('pendingUserName', trimmedName);
             if (attr.country) localStorage.setItem('pendingUserCountry', attr.country);
@@ -99,8 +112,8 @@ export default function ForWomenSignupCard() {
             const res = await api.auth.register({
                 full_name: trimmedName,
                 age: parsedAge,
-                gender: 'Female',
-                looking_for: 'Male',
+                gender: selectedGender,
+                looking_for: lookingFor,
                 intent: 'matrimony',
                 email: email.trim().toLowerCase(),
                 password: password.trim(),
@@ -116,15 +129,18 @@ export default function ForWomenSignupCard() {
                 localStorage.removeItem('lifepartner_onboarding_data');
                 localStorage.removeItem('lifepartner_onboarding_step');
                 localStorage.removeItem('onboarding_completed');
-                growthTracker.trackRegistrationCompleted('Female', 'email_password');
-                toast.success('Welcome Queen! 👑 Your Free VIP & Blurred-Photo Lock are active!');
+                growthTracker.trackRegistrationCompleted(selectedGender, 'email_password');
+                toast.success(isFemale
+                    ? 'Welcome Queen! 👑 Your Free VIP & Blurred-Photo Lock are active!'
+                    : 'Account created! Let’s complete your profile 🎉'
+                );
                 await authLogin({
                     id: res.userId,
                     name: trimmedName,
                     email: email.trim().toLowerCase(),
-                    gender: 'Female',
+                    gender: selectedGender,
                     age: parsedAge,
-                    is_premium: true,
+                    is_premium: Boolean(res.user?.is_premium ?? isFemale),
                     onboarding_completed: false,
                 }, res.token, true);
             }
@@ -138,13 +154,57 @@ export default function ForWomenSignupCard() {
     return (
         <div className="max-w-md mx-auto mt-10 rounded-3xl bg-white dark:bg-gray-900 border border-pink-200 dark:border-pink-900/60 shadow-2xl p-6 text-left space-y-4">
             <div className="flex items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-pink-700 dark:text-pink-300">
-                    <Crown size={15} className="text-amber-500 fill-amber-500" />
-                    <span>Instant Women-First Account</span>
+                <div className={`inline-flex items-center gap-1.5 text-xs font-extrabold ${selectedGender === 'Female' ? 'text-pink-700 dark:text-pink-300' : 'text-indigo-700 dark:text-indigo-300'}`}>
+                    {selectedGender === 'Female' ? (
+                        <Crown size={15} className="text-amber-500 fill-amber-500" />
+                    ) : (
+                        <ShieldCheck size={15} className="text-indigo-500" />
+                    )}
+                    <span>{selectedGender === 'Female' ? 'Instant Women-First Account' : 'Create Free Men’s Account'}</span>
                 </div>
-                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-300 text-amber-950">
-                    100% Free VIP
-                </span>
+                {selectedGender === 'Female' && (
+                    <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-300 text-amber-950">
+                        Women Only VIP
+                    </span>
+                )}
+            </div>
+
+            <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                    <span>Your Gender (Profile Owner)</span>
+                    <span className="font-medium normal-case text-gray-400">Not partner gender</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setSelectedGender('Female')}
+                        className={`h-10 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                            selectedGender === 'Female'
+                                ? 'bg-rose-600 text-white border-rose-600 shadow-sm ring-2 ring-rose-300'
+                                : 'bg-pink-50/70 dark:bg-pink-950/30 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-800 hover:border-pink-400'
+                        }`}
+                    >
+                        <span>👩</span>
+                        <span>Woman (Female)</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setSelectedGender('Male')}
+                        className={`h-10 rounded-xl text-xs font-extrabold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                            selectedGender === 'Male'
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm ring-2 ring-indigo-300'
+                                : 'bg-gray-50 dark:bg-gray-950 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-800 hover:border-indigo-400'
+                        }`}
+                    >
+                        <span>👨</span>
+                        <span>Man (Male)</span>
+                    </button>
+                </div>
+                {selectedGender === 'Female' && (
+                    <p className="text-[10px] text-pink-700/90 dark:text-pink-300/90 font-medium">
+                        Genuine women&apos;s profiles only. Free VIP direct chat unlocks after adding a real photo &amp; selfie check.
+                    </p>
+                )}
             </div>
 
             <button
@@ -153,7 +213,7 @@ export default function ForWomenSignupCard() {
                 className="w-full h-12 rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-950 hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center justify-center gap-2.5 text-sm font-bold text-gray-800 dark:text-gray-100 shadow-sm transition-all cursor-pointer"
             >
                 <img src="/icons/google.svg" className="w-4 h-4" alt="Google" />
-                <span>Continue with Google (Free Queen VIP)</span>
+                <span>{selectedGender === 'Female' ? 'Continue with Google (Woman / Female)' : 'Continue with Google (Man / Male)'}</span>
             </button>
 
             <div className="relative flex items-center justify-center">
@@ -210,25 +270,35 @@ export default function ForWomenSignupCard() {
                     </button>
                 </div>
 
-                <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-pink-50 dark:bg-pink-950/30 border border-pink-200/80 dark:border-pink-900/50 text-[11px] font-bold text-pink-800 dark:text-pink-200 cursor-pointer">
-                    <span className="flex items-center gap-1.5">
-                        <Lock size={13} className="shrink-0" />
-                        Keep my photos blurred until I accept
-                    </span>
-                    <input
-                        type="checkbox"
-                        checked={blurPhotos}
-                        onChange={(e) => setBlurPhotos(e.target.checked)}
-                        className="w-4 h-4 rounded accent-rose-600 cursor-pointer"
-                    />
-                </label>
+                {selectedGender === 'Female' && (
+                    <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-pink-50 dark:bg-pink-950/30 border border-pink-200/80 dark:border-pink-900/50 text-[11px] font-bold text-pink-800 dark:text-pink-200 cursor-pointer">
+                        <span className="flex items-center gap-1.5">
+                            <Lock size={13} className="shrink-0" />
+                            Keep my photos blurred until I accept
+                        </span>
+                        <input
+                            type="checkbox"
+                            checked={blurPhotos}
+                            onChange={(e) => setBlurPhotos(e.target.checked)}
+                            className="w-4 h-4 rounded accent-rose-600 cursor-pointer"
+                        />
+                    </label>
+                )}
 
                 <button
                     type="submit"
                     disabled={loading}
-                    className="w-full h-12 rounded-2xl bg-gradient-to-r from-pink-600 via-rose-500 to-purple-600 text-white font-extrabold text-sm shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                    className={`w-full h-12 rounded-2xl text-white font-extrabold text-sm shadow-lg hover:opacity-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 ${
+                        selectedGender === 'Female'
+                            ? 'bg-gradient-to-r from-pink-600 via-rose-500 to-purple-600'
+                            : 'bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-700'
+                    }`}
                 >
-                    <span>{loading ? 'Creating Free VIP Account...' : 'Create Free Women VIP Account'}</span>
+                    <span>
+                        {loading
+                            ? (selectedGender === 'Female' ? 'Creating Free VIP Account...' : 'Creating Account...')
+                            : (selectedGender === 'Female' ? 'Create Free Women VIP Account' : 'Create Free Men’s Account')}
+                    </span>
                     <ArrowRight size={16} />
                 </button>
             </form>
@@ -238,12 +308,6 @@ export default function ForWomenSignupCard() {
                     <span className="flex items-center gap-1"><ShieldCheck size={12} className="text-emerald-500" /> Zero telemarketer calls</span>
                     <Link href="/login" className="font-bold text-pink-600 hover:underline">Already registered? Log in</Link>
                 </div>
-                <p className="text-center text-[11px] text-gray-500 dark:text-gray-400 pt-2 border-t border-pink-100 dark:border-pink-900/40">
-                    This quick signup is for <strong>Women&apos;s profiles only</strong>. Creating a Men&apos;s profile?{' '}
-                    <Link href="/register?new=true&gender=Male" className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
-                        Join here →
-                    </Link>
-                </p>
             </div>
         </div>
     );

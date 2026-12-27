@@ -101,7 +101,7 @@ export default async function FindCompatiblePartnerHyderabadPage() {
       schemaName="Find a Compatible Partner in Hyderabad - LifePartner AI"
       schemaDescription="Privacy-first AI matchmaking for verified singles and families across Hyderabad, Telangana—featuring blurred-photo privacy, masked phone contacts, and optional Kundali harmony."
       areaServed="Hyderabad, Telangana, India"
-      femaleCtaHref="/register?new=true&gender=Female&country=India&utm_source=seo&utm_medium=find-compatible-partner-hyderabad"
+      femaleCtaHref="/register?new=true&country=India&utm_source=seo&utm_medium=find-compatible-partner-hyderabad"
       secondaryCtaHref="/register?new=true&country=India&utm_source=seo&utm_medium=find-compatible-partner-hyderabad"
       faqs={FAQS}
       relatedLinks={[

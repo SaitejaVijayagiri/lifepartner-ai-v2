@@ -151,7 +151,7 @@ export default function ForWomenPage() {
               🛡️ Explore Women&apos;s Safety Kit
             </Link>
             <Link
-              href="/register?new=true&gender=Female"
+              href="/register?new=true"
               className="px-5 py-2.5 rounded-full bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-800 font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-gray-800 transition-all"
             >
               Full Registration Page →
@@ -398,7 +398,7 @@ export default function ForWomenPage() {
                 Take back control of your dating life. Sign up in 60 seconds and experience the safest, most respectful dating and matrimony community in the world.
               </p>
               <Link
-                href="/register?new=true&gender=Female"
+                href="/register?new=true"
                 className="inline-flex items-center gap-2 px-9 py-4 rounded-full bg-white text-pink-700 font-extrabold text-base shadow-xl hover:scale-105 hover:bg-pink-50 transition-all"
               >
                 <span>Claim Your Free Queen VIP Account</span>

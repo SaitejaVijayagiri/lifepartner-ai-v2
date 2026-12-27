@@ -210,7 +210,7 @@ export default function InternationalMatrimonyPlatformPage() {
             </p>
           </div>
           <Link
-            href="/register?new=true&gender=Female&intent=matrimony&utm_source=seo&utm_medium=international-matrimony-platform"
+            href="/register?new=true&intent=matrimony&utm_source=seo&utm_medium=international-matrimony-platform"
             className="shrink-0 px-6 py-3 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm transition-colors shadow-md"
           >
             Claim Women VIP Free →

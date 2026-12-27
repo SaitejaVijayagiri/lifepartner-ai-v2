@@ -180,6 +180,23 @@ describe('Auth Routes (Integration)', () => {
                 })
             }));
         });
+
+        it('rejects new registration when gender is missing or invalid', async () => {
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue(null);
+
+            const res = await request(app)
+                .post('/auth/register')
+                .send({
+                    email: 'nogender@example.com',
+                    password: 'password123',
+                    full_name: 'New User',
+                    age: 26
+                });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toContain('select your gender');
+            expect(prisma.users.create).not.toHaveBeenCalled();
+        });
     });
 
     describe('POST /auth/google', () => {
@@ -271,6 +288,119 @@ describe('Auth Routes (Integration)', () => {
             expect(res.body.isNewUser).toBe(true);
             expect(res.body.requiresOnboarding).toBe(true);
             expect(res.body.token).toBeTruthy();
+        });
+
+        it('does not guess Female gender or grant VIP perks from Google name when gender is omitted (new user)', async () => {
+            process.env.GOOGLE_CLIENT_ID = '326304538770-test.apps.googleusercontent.com';
+            process.env.GOOGLE_CLIENT_SECRET = 'secret-value';
+
+            global.fetch = jest.fn()
+                .mockResolvedValueOnce({
+                    json: async () => ({ access_token: 'google-access-token' })
+                })
+                .mockResolvedValueOnce({
+                    json: async () => ({
+                        id: 'google-uid-unisex',
+                        email: 'soumya.patel@gmail.com',
+                        name: 'Soumya Patel',
+                        picture: 'https://lh3.googleusercontent.com/avatar.jpg'
+                    })
+                }) as any;
+
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue(null);
+            (prisma.users.findUnique as jest.Mock).mockResolvedValue(null);
+            (prisma.users.create as jest.Mock).mockImplementation(async ({ data }: any) => ({
+                id: 'google-user-unisex',
+                full_name: data.full_name,
+                gender: data.gender,
+                age: data.age,
+                avatar_url: data.avatar_url,
+                is_premium: data.is_premium,
+                coins: data.coins
+            }));
+            (prisma.profiles as any).findUnique = jest.fn().mockResolvedValue({
+                metadata: { onboarding_completed: false },
+                photos: []
+            });
+
+            const res = await request(app)
+                .post('/auth/google')
+                .send({
+                    code: 'valid-code',
+                    redirect_uri: 'https://www.lifepartnerai.in/auth/callback/google'
+                });
+
+            expect(res.status).toBe(200);
+            expect(res.body.user.gender).toBeNull();
+            expect(res.body.user.is_premium).toBe(false);
+            expect(res.body.user.coins).toBe(0);
+            expect(res.body.requiresOnboarding).toBe(true);
+            expect(prisma.users.create).toHaveBeenCalledWith(expect.objectContaining({
+                data: expect.objectContaining({
+                    gender: null,
+                    is_premium: false,
+                    free_direct_messages: 3,
+                    coins: 0
+                })
+            }));
+        });
+
+        it('does not guess Female gender from name for an existing Google user with null gender', async () => {
+            process.env.GOOGLE_CLIENT_ID = '326304538770-test.apps.googleusercontent.com';
+            process.env.GOOGLE_CLIENT_SECRET = 'secret-value';
+
+            global.fetch = jest.fn()
+                .mockResolvedValueOnce({
+                    json: async () => ({ access_token: 'google-access-token' })
+                })
+                .mockResolvedValueOnce({
+                    json: async () => ({
+                        id: 'google-uid-existing',
+                        email: 'priya.family@gmail.com',
+                        name: 'Priya Family',
+                        picture: 'https://lh3.googleusercontent.com/avatar.jpg'
+                    })
+                }) as any;
+
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue({
+                id: 'existing-null-gender',
+                email: 'priya.family@gmail.com',
+                full_name: 'Priya Family',
+                gender: null,
+                age: 27,
+                is_banned: false,
+                is_deactivated: false,
+                is_premium: false,
+                coins: 0
+            });
+            (prisma.users.update as jest.Mock).mockResolvedValue({
+                id: 'existing-null-gender',
+                full_name: 'Priya Family',
+                gender: null,
+                age: 27,
+                is_premium: false,
+                coins: 0
+            });
+            (prisma.profiles as any).findUnique = jest.fn().mockResolvedValue({
+                metadata: { onboarding_completed: false },
+                photos: []
+            });
+            (prisma.profiles as any).upsert = jest.fn().mockResolvedValue({});
+
+            const res = await request(app)
+                .post('/auth/google')
+                .send({
+                    code: 'valid-code',
+                    redirect_uri: 'https://www.lifepartnerai.in/auth/callback/google'
+                });
+
+            expect(res.status).toBe(200);
+            expect(res.body.user.gender).toBeNull();
+            expect(res.body.user.is_premium).toBe(false);
+            expect(res.body.requiresOnboarding).toBe(true);
+            const updateArg = (prisma.users.update as jest.Mock).mock.calls[0][0].data;
+            expect(updateArg.gender).toBeUndefined();
+            expect(updateArg.is_premium).toBeUndefined();
         });
     });
 

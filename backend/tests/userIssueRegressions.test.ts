@@ -1,4 +1,4 @@
-import { normalizeCountryName, parseBigDataCloudLocation } from '../../apps/web/lib/locationAutofill';
+import { detectGpsOrIpLocation, normalizeCountryName, parseBigDataCloudLocation } from '../../apps/web/lib/locationAutofill';
 import {
     mergeIpAutoLocation,
     buildSerializableOnboardingDraft,
@@ -143,6 +143,72 @@ describe('User Onboarding, Country Sync & Photo Gate Regressions', () => {
             expect(toastCalls[0].action?.label).toBe('Upload Photo');
             toastCalls[0].action?.onClick();
             expect(navigated).toBe(true);
+        });
+    });
+
+    describe('GPS detection & reverse-geocode fallback', () => {
+        const origWindow = (global as any).window;
+        const origNavigator = (global as any).navigator;
+        const origFetch = global.fetch;
+
+        afterEach(() => {
+            (global as any).window = origWindow;
+            (global as any).navigator = origNavigator;
+            global.fetch = origFetch;
+        });
+
+        it('uses direct api-bdc.io endpoint and retries low-accuracy GPS on timeout', async () => {
+            const getCurrentPosition = jest.fn()
+                .mockImplementationOnce((_ok: any, err: any) => err({ code: 3 }))
+                .mockImplementationOnce((ok: any) => ok({ coords: { latitude: 17.385, longitude: 78.4867 } }));
+
+            (global as any).window = {};
+            (global as any).navigator = { geolocation: { getCurrentPosition } };
+            global.fetch = jest.fn().mockResolvedValue({
+                ok: true,
+                json: async () => ({
+                    city: 'Hyderabad',
+                    principalSubdivision: 'Telangana',
+                    countryName: 'India',
+                    countryCode: 'IN',
+                    localityInfo: { administrative: [{ name: 'Hyderabad district', adminLevel: 5 }] }
+                })
+            }) as any;
+
+            const result = await detectGpsOrIpLocation();
+            expect(getCurrentPosition).toHaveBeenCalledTimes(2);
+            expect(getCurrentPosition.mock.calls[0][2].enableHighAccuracy).toBe(true);
+            expect(getCurrentPosition.mock.calls[1][2].enableHighAccuracy).toBe(false);
+            expect((global.fetch as jest.Mock).mock.calls[0][0]).toContain('https://api-bdc.io/data/reverse-geocode-client');
+            expect(result.permissionDenied).toBe(false);
+            expect(result.location).toMatchObject({
+                city: 'Hyderabad',
+                state: 'Telangana',
+                country: 'India',
+                source: 'gps',
+                lat: 17.385,
+                lng: 78.4867
+            });
+        });
+
+        it('does not hardcode India when GPS returns coordinates but reverse-geocoding fails', async () => {
+            const getCurrentPosition = jest.fn()
+                .mockImplementationOnce((ok: any) => ok({ coords: { latitude: 51.5072, longitude: -0.1276 } }));
+
+            (global as any).window = {};
+            (global as any).navigator = { geolocation: { getCurrentPosition } };
+            global.fetch = jest.fn().mockRejectedValue(new Error('network error')) as any;
+
+            const result = await detectGpsOrIpLocation();
+            expect(result.permissionDenied).toBe(false);
+            expect(result.location).toMatchObject({
+                city: '',
+                state: '',
+                country: '',
+                source: 'gps',
+                lat: 51.5072,
+                lng: -0.1276
+            });
         });
     });
 });

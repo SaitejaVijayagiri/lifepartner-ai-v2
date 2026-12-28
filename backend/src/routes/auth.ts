@@ -111,7 +111,11 @@ router.post('/register', async (req, res) => {
     try {
         const rawEmail = req.body.email;
         const email = rawEmail ? String(rawEmail).trim().toLowerCase() : undefined;
-        const { phone, password, full_name, age, gender, location_name } = req.body;
+        const rawPhone = req.body.phone;
+        const phone = (typeof rawPhone === 'string' || typeof rawPhone === 'number')
+            ? (String(rawPhone).trim() || undefined)
+            : undefined;
+        const { password, full_name, age, gender, location_name } = req.body;
 
         // Clean & parse demographic values
         const parsedAge = age ? parseInt(String(age), 10) : undefined;
@@ -122,6 +126,9 @@ router.post('/register', async (req, res) => {
         // 1. Validation
         if ((!email && !phone) || !password) {
             return res.status(400).json({ error: "Email/Phone and Password required" });
+        }
+        if (typeof password !== 'string' || password.length < 6) {
+            return res.status(400).json({ error: "Password must be at least 6 characters long." });
         }
 
         // 1.5 Deterministic Email Validation (Regex + Disposable Domain Blocker)
@@ -394,6 +401,9 @@ router.post('/register', async (req, res) => {
         });
 
     } catch (error: any) {
+        if (error?.code === 'P2002') {
+            return res.status(400).json({ error: "User already exists. Please Sign In instead." });
+        }
         console.error("Registration Error:", error);
         res.status(500).json({ error: 'Registration failed', details: error.message });
     }
@@ -891,6 +901,9 @@ router.post('/google', async (req, res) => {
             utm_source: rawUtmSource,
             utm_medium: rawUtmMedium
         } = req.body;
+        if (typeof code !== 'string' || !code.trim()) {
+            return res.status(400).json({ error: 'Authorization code is required.' });
+        }
         const parsedGoogleAge = pendingAge ? parseInt(String(pendingAge), 10) : undefined;
         const validGoogleAge = (parsedGoogleAge && !isNaN(parsedGoogleAge) && parsedGoogleAge >= 18 && parsedGoogleAge <= 99) ? parsedGoogleAge : undefined;
         const cleanGoogleGender = normalizeGender(pendingGender);

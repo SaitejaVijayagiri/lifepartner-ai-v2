@@ -324,14 +324,18 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
                 setData((prev: any) => ({
                     ...prev,
                     city: location.city || prev.city || '',
-                    district: location.district || '',
+                    district: location.district || (location.city ? '' : prev.district) || '',
                     state: location.state || prev.state || '',
                     country: location.country || prev.country || 'India',
                     lat: location.lat !== undefined ? String(location.lat) : prev.lat,
                     lng: location.lng !== undefined ? String(location.lng) : prev.lng,
                 }));
                 if (location.source === 'gps') {
-                    toast.success('Location & GPS coordinates updated!');
+                    if (location.city || location.state) {
+                        toast.success(`Location detected: ${[location.city, location.state].filter(Boolean).join(', ')}`);
+                    } else {
+                        toast.info('GPS coordinates saved, but city name could not be resolved. Please enter your city.');
+                    }
                 } else if (permissionDenied) {
                     toast.info('GPS permission denied — auto-filled city from network.');
                 } else {

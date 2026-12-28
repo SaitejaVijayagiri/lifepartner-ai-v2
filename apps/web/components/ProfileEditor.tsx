@@ -887,16 +887,24 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
                                         const { location, permissionDenied } = await detectGpsOrIpLocation();
                                         if (location && (location.city || location.state || location.lat !== undefined)) {
                                             if (location.city) handleChange('location', 'city', location.city);
-                                            handleChange('location', 'district', location.district || '');
+                                            if (location.district || location.city) handleChange('location', 'district', location.district || '');
                                             if (location.state) handleChange('location', 'state', location.state);
                                             if (location.country) handleChange('location', 'country', location.country);
                                             if (location.lat !== undefined) handleChange('location', 'lat', location.lat);
                                             if (location.lng !== undefined) handleChange('location', 'lng', location.lng);
-                                            btn.innerText = "✅ Detected";
                                             if (location.source === 'gps') {
-                                                toast.success("Location & GPS coordinates updated!");
+                                                btn.innerText = (location.city || location.state) ? "✅ Detected" : "📍 Enter City";
+                                                if (location.city || location.state) {
+                                                    toast.success(`Location detected: ${[location.city, location.state].filter(Boolean).join(', ')}`);
+                                                } else {
+                                                    toast.info("GPS coordinates saved, but city name could not be resolved. Please enter your city.");
+                                                }
                                             } else if (permissionDenied) {
+                                                btn.innerText = "✅ Approx";
                                                 toast.info("GPS permission denied — auto-filled approximate city.");
+                                            } else {
+                                                btn.innerText = "✅ Approx";
+                                                toast.info("Approximate city auto-filled — you can refine it anytime.");
                                             }
                                             setTimeout(() => { btn.innerText = "📍 Use GPS"; }, 2000);
                                         } else {

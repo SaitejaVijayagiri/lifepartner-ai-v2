@@ -197,6 +197,73 @@ describe('Auth Routes (Integration)', () => {
             expect(res.body.error).toContain('select your gender');
             expect(prisma.users.create).not.toHaveBeenCalled();
         });
+
+        it('rejects registration when password is shorter than 6 characters', async () => {
+            const res = await request(app)
+                .post('/auth/register')
+                .send({
+                    email: 'shortpw@example.com',
+                    password: 'pw',
+                    full_name: 'Short PW',
+                    age: 25,
+                    gender: 'Male'
+                });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toContain('at least 6 characters');
+            expect(prisma.users.create).not.toHaveBeenCalled();
+        });
+
+        it('normalizes empty phone string to undefined on registration', async () => {
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue(null);
+            (prisma.users.create as jest.Mock).mockResolvedValue({
+                id: 'user-empty-phone',
+                full_name: 'Empty Phone User',
+                gender: 'Male',
+                age: 27,
+                is_premium: false,
+                coins: 0
+            });
+
+            const res = await request(app)
+                .post('/auth/register')
+                .send({
+                    email: 'emptyphone@example.com',
+                    phone: '   ',
+                    password: 'password123',
+                    full_name: 'Empty Phone User',
+                    age: 27,
+                    gender: 'Male'
+                });
+
+            expect(res.status).toBe(200);
+            expect(prisma.users.findFirst).toHaveBeenCalledWith({
+                where: {
+                    OR: [{ email: { equals: 'emptyphone@example.com', mode: 'insensitive' } }]
+                }
+            });
+            expect(prisma.users.create).toHaveBeenCalledWith(expect.objectContaining({
+                data: expect.objectContaining({ phone: undefined })
+            }));
+        });
+
+        it('returns 400 instead of 500 when concurrent registration triggers P2002', async () => {
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue(null);
+            (prisma.users.create as jest.Mock).mockRejectedValue({ code: 'P2002' });
+
+            const res = await request(app)
+                .post('/auth/register')
+                .send({
+                    email: 'race@example.com',
+                    password: 'password123',
+                    full_name: 'Race User',
+                    age: 28,
+                    gender: 'Male'
+                });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toContain('User already exists');
+        });
     });
 
     describe('POST /auth/google', () => {
@@ -210,6 +277,15 @@ describe('Auth Routes (Integration)', () => {
             if (origClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
             else process.env.GOOGLE_CLIENT_ID = origClientId;
             global.fetch = origFetch;
+        });
+
+        it('returns 400 when authorization code is missing', async () => {
+            const res = await request(app)
+                .post('/auth/google')
+                .send({});
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toContain('Authorization code is required');
         });
 
         it('returns 503 with clear message when GOOGLE_CLIENT_SECRET is missing', async () => {

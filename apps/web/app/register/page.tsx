@@ -9,8 +9,9 @@ import { Input } from '@/components/ui/input';
 import { api, getApiUrl, hasExplicitLogoutFlag } from '@/lib/api';
 
 import { Eye, EyeOff, Sparkles, ArrowLeft, Crown, ShieldCheck, Lock } from 'lucide-react';
-import { Notifications, startGoogleOAuthFlow, cacheSessionBackup } from '@/lib/notifications';
+import { startGoogleOAuthFlow } from '@/lib/notifications';
 import { growthTracker } from '@/lib/growthTracker';
+import { useAuth } from '@/context/AuthContext';
 import GoogleGenderModal from '@/components/GoogleGenderModal';
 
 const TESTIMONIALS = [
@@ -21,6 +22,7 @@ const TESTIMONIALS = [
 
 function RegisterForm() {
     const router = useRouter();
+    const { login: authLogin } = useAuth();
     const searchParams = useSearchParams();
     const referralCodeParam = searchParams.get('code') || searchParams.get('ref');
     const intentParam = searchParams.get('intent') || 'matrimony';
@@ -195,26 +197,18 @@ function RegisterForm() {
                     const registeredUser = {
                         id: res.userId,
                         name: trimmedName,
+                        email: cleanEmail,
                         gender: form.gender,
                         age: parsedAge,
                         is_premium: form.gender === 'Female',
                         onboarding_completed: false
                     };
-                    localStorage.setItem('user', JSON.stringify(registeredUser));
-                    await cacheSessionBackup({
-                        token: res.token,
-                        userId: res.userId,
-                        user: registeredUser,
-                        onboardingCompleted: false,
-                    });
                     growthTracker.trackRegistrationCompleted(form.gender, 'email_password');
                     toast.success(form.gender === 'Female'
                         ? 'Welcome Queen! 👑 Your Free VIP & Women-First Safety tools are active!'
                         : 'Account created! Let’s complete your profile 🎉'
                     );
-                    // Immediately initiate Push Token collection and notification readiness
-                    Notifications.init().catch(console.error);
-                    router.replace('/onboarding');
+                    await authLogin(registeredUser, res.token, true);
                 }
             } finally {
                 clearTimeout(slowTimer);
@@ -252,18 +246,12 @@ function RegisterForm() {
                 const verifiedUser = {
                     id: res.userId,
                     name: res.user?.name || savedName,
+                    email: form.email.trim().toLowerCase(),
                     gender: savedGender,
                     age: savedAge,
                     is_premium: Boolean(res.user?.is_premium ?? (savedGender === 'Female')),
                     onboarding_completed: false
                 };
-                localStorage.setItem('user', JSON.stringify(verifiedUser));
-                await cacheSessionBackup({
-                    token: res.token,
-                    userId: res.userId,
-                    user: verifiedUser,
-                    onboardingCompleted: false,
-                });
                 growthTracker.trackRegistrationCompleted(savedGender, 'email_otp');
 
                 try { localStorage.removeItem('onboarding_completed'); } catch (_) {}
@@ -286,9 +274,7 @@ function RegisterForm() {
                         if (typeof bridge.setAuthToken === 'function') bridge.setAuthToken(res.token);
                     }
                 }
-                // Immediately initiate Push Token collection and notification readiness
-                Notifications.init().catch(console.error);
-                router.replace('/onboarding');
+                await authLogin(verifiedUser, res.token, true);
             }
         } catch (err: any) {
             const msg = err?.message || '';

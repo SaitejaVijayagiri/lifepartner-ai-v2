@@ -6,10 +6,12 @@ import { api, restorePersistentAuthSession } from '@/lib/api';
 import ProfileWizard from '@/components/ProfileWizard';
 import { useToast } from '@/components/ui/Toast';
 import { Sparkles } from 'lucide-react';
-import { Notifications } from '@/lib/notifications';
+import { Notifications, cacheSessionBackup } from '@/lib/notifications';
+import { useAuth } from '@/context/AuthContext';
 
 export default function OnboardingPage() {
     const router = useRouter();
+    const { updateUser } = useAuth();
     const [loading, setLoading] = useState(false);
     const toast = useToast();
     const [authChecking, setAuthChecking] = useState(true);
@@ -143,6 +145,18 @@ export default function OnboardingPage() {
                 };
                 localStorage.setItem('user', JSON.stringify(updatedUser));
                 localStorage.setItem('onboarding_completed', 'true');
+                updateUser({
+                    name: data.name,
+                    gender: data.gender,
+                    age: parseInt(data.age),
+                    onboarding_completed: true
+                });
+                await cacheSessionBackup({
+                    token: localStorage.getItem('token'),
+                    userId: updatedUser.id,
+                    user: updatedUser,
+                    onboardingCompleted: true,
+                });
             } catch (_) {}
 
             // Clear saved onboarding & pending signup drafts from localStorage after successful save

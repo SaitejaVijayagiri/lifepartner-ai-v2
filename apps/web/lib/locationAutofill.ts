@@ -127,32 +127,84 @@ export function parseBigDataCloudLocation(
     };
 }
 
+const REVERSE_GEOCODE_ENDPOINTS = [
+    'https://api-bdc.io/data/reverse-geocode-client',
+    'https://api.bigdatacloud.net/data/reverse-geocode-client',
+];
+
+async function fetchReverseGeocodePayload(
+    params: { lat?: number; lng?: number },
+    timeoutMs = 5000
+): Promise<any | null> {
+    const query = new URLSearchParams({ localityLanguage: 'en' });
+    if (typeof params.lat === 'number' && Number.isFinite(params.lat) && typeof params.lng === 'number' && Number.isFinite(params.lng)) {
+        query.set('latitude', String(params.lat));
+        query.set('longitude', String(params.lng));
+    }
+
+    for (const baseUrl of REVERSE_GEOCODE_ENDPOINTS) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const res = await fetch(`${baseUrl}?${query.toString()}`, {
+                signal: controller.signal,
+            });
+            if (res.ok) {
+                return await res.json();
+            }
+        } catch {
+            // Try next endpoint
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+    return null;
+}
+
+function requestBrowserPosition(options: PositionOptions): Promise<{
+    position?: GeolocationPosition;
+    errorCode?: number;
+}> {
+    return new Promise((resolve) => {
+        let settled = false;
+        const finish = (result: { position?: GeolocationPosition; errorCode?: number }) => {
+            if (!settled) {
+                settled = true;
+                clearTimeout(guardTimer);
+                resolve(result);
+            }
+        };
+        const guardMs = (typeof options.timeout === 'number' ? options.timeout : 6000) + 2000;
+        const guardTimer = setTimeout(() => finish({ errorCode: 3 }), guardMs);
+
+        try {
+            navigator.geolocation.getCurrentPosition(
+                (position) => finish({ position }),
+                (err) => finish({ errorCode: err?.code }),
+                options
+            );
+        } catch {
+            finish({ errorCode: 2 });
+        }
+    });
+}
+
 /**
  * Silently resolves approximate city/state/country from the visitor IP without
  * triggering a browser/OS location permission prompt.
  */
 export async function fetchIpAutoLocation(timeoutMs = 4500): Promise<DetectedLocation | null> {
     if (typeof window === 'undefined') return null;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-        const res = await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?localityLanguage=en', {
-            signal: controller.signal,
-        });
-        if (!res.ok) return null;
-        const apiData = await res.json();
-        const parsed = parseBigDataCloudLocation(apiData, 'ip');
-        return (parsed.city || parsed.state || parsed.country) ? parsed : null;
-    } catch {
-        return null;
-    } finally {
-        clearTimeout(timer);
-    }
+    const apiData = await fetchReverseGeocodePayload({}, timeoutMs);
+    if (!apiData) return null;
+    const parsed = parseBigDataCloudLocation(apiData, 'ip');
+    return (parsed.city || parsed.state || parsed.country) ? parsed : null;
 }
 
 /**
- * Requests high-accuracy device GPS with a bounded timeout, falling back to
- * IP reverse-geocoding when GPS fails, times out, or permission is denied.
+ * Requests device GPS with a guarded timeout and a low-accuracy fallback
+ * (for laptops, indoors, and WebViews), then falls back to IP reverse-geocoding
+ * when GPS fails, times out, or permission is denied.
  */
 export async function detectGpsOrIpLocation(): Promise<{
     location: DetectedLocation | null;
@@ -163,45 +215,41 @@ export async function detectGpsOrIpLocation(): Promise<{
         return { location: ipLoc, permissionDenied: false };
     }
 
-    return new Promise((resolve) => {
-        navigator.geolocation.getCurrentPosition(
-            async (position) => {
-                const { latitude, longitude } = position.coords;
-                const controller = new AbortController();
-                const timer = setTimeout(() => controller.abort(), 5000);
-                try {
-                    const res = await fetch(
-                        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`,
-                        { signal: controller.signal }
-                    );
-                    if (res.ok) {
-                        const apiData = await res.json();
-                        resolve({
-                            location: parseBigDataCloudLocation(apiData, 'gps', { lat: latitude, lng: longitude }),
-                            permissionDenied: false,
-                        });
-                        return;
-                    }
-                } catch {
-                    // Fall through to coordinates-only/IP fallback
-                } finally {
-                    clearTimeout(timer);
-                }
-
-                const ipLoc = await fetchIpAutoLocation();
-                resolve({
-                    location: ipLoc
-                        ? { ...ipLoc, lat: latitude, lng: longitude, source: 'gps' }
-                        : { city: '', district: '', state: '', country: 'India', lat: latitude, lng: longitude, source: 'gps' },
-                    permissionDenied: false,
-                });
-            },
-            async (err) => {
-                const denied = err?.code === 1;
-                const ipLoc = await fetchIpAutoLocation();
-                resolve({ location: ipLoc, permissionDenied: denied });
-            },
-            { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-        );
+    let attempt = await requestBrowserPosition({
+        enableHighAccuracy: true,
+        timeout: 6000,
+        maximumAge: 60000,
     });
+
+    // Retry with coarse/network location if high-accuracy GPS timed out or was unavailable
+    if (!attempt.position && attempt.errorCode !== 1) {
+        attempt = await requestBrowserPosition({
+            enableHighAccuracy: false,
+            timeout: 6000,
+            maximumAge: 300000,
+        });
+    }
+
+    if (attempt.position) {
+        const { latitude, longitude } = attempt.position.coords;
+        const apiData = await fetchReverseGeocodePayload({ lat: latitude, lng: longitude }, 5000);
+        if (apiData) {
+            return {
+                location: parseBigDataCloudLocation(apiData, 'gps', { lat: latitude, lng: longitude }),
+                permissionDenied: false,
+            };
+        }
+
+        const ipLoc = await fetchIpAutoLocation(4000);
+        return {
+            location: ipLoc
+                ? { ...ipLoc, lat: latitude, lng: longitude, source: 'gps' }
+                : { city: '', district: '', state: '', country: '', lat: latitude, lng: longitude, source: 'gps' },
+            permissionDenied: false,
+        };
+    }
+
+    const denied = attempt.errorCode === 1;
+    const ipLoc = await fetchIpAutoLocation(4500);
+    return { location: ipLoc, permissionDenied: denied };
 }

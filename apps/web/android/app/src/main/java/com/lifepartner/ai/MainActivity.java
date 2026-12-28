@@ -1201,9 +1201,10 @@ public class MainActivity extends BridgeActivity {
                 webView.setHorizontalScrollBarEnabled(false);
                 webView.setBackgroundColor(0xFF0F172A);
 
-                // DOM storage and caching
+                // DOM storage, geolocation, and caching
                 settings.setDomStorageEnabled(true);
                 settings.setDatabaseEnabled(true);
+                settings.setGeolocationEnabled(true);
 
                 // Persist first-party and cross-origin cookies cleanly across app launches
                 try {
@@ -1605,7 +1606,6 @@ public class MainActivity extends BridgeActivity {
         if (requestCode == PERMISSION_REQUEST_CODE) {
             Log.d(TAG, "Runtime permissions processed successfully.");
             setupNativeBridge();
-            setupWebViewAndChromeClients();
         } else if (requestCode == WEB_PERMISSION_REQUEST_CODE) {
             PermissionRequest req = pendingWebPermissionRequest;
             pendingWebPermissionRequest = null;

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, Crown, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -15,6 +16,7 @@ import { detectVisitorGeo } from '@/lib/geoDetect';
  * so high-intent female visitors convert in 1 click without extra page hops.
  */
 export default function ForWomenSignupCard() {
+    const router = useRouter();
     const { login: authLogin } = useAuth();
     const toast = useToast();
     const [fullName, setFullName] = useState('');
@@ -109,13 +111,14 @@ export default function ForWomenSignupCard() {
             localStorage.setItem('pendingUserName', trimmedName);
             if (attr.country) localStorage.setItem('pendingUserCountry', attr.country);
 
+            const cleanEmail = email.trim().toLowerCase();
             const res = await api.auth.register({
                 full_name: trimmedName,
                 age: parsedAge,
                 gender: selectedGender,
                 looking_for: lookingFor,
                 intent: 'matrimony',
-                email: email.trim().toLowerCase(),
+                email: cleanEmail,
                 password: password.trim(),
                 ...(attr.country ? { location_name: attr.country } : {}),
                 ...(attr.referralCode ? { referralCode: attr.referralCode } : {}),
@@ -123,6 +126,14 @@ export default function ForWomenSignupCard() {
                 ...(attr.utm_medium ? { utm_medium: attr.utm_medium } : {}),
                 ...(attr.referrer ? { referrer: attr.referrer } : {}),
             });
+
+            if (res.requiresVerification) {
+                localStorage.setItem('pendingVerificationEmail', cleanEmail);
+                localStorage.setItem('pendingVerificationJustDispatched', 'true');
+                toast.success('We sent a 6-digit verification code to your email!');
+                router.push('/register?resume_otp=1');
+                return;
+            }
 
             if (res.token) {
                 localStorage.removeItem('matches_cache_v2');
@@ -137,7 +148,7 @@ export default function ForWomenSignupCard() {
                 await authLogin({
                     id: res.userId,
                     name: trimmedName,
-                    email: email.trim().toLowerCase(),
+                    email: cleanEmail,
                     gender: selectedGender,
                     age: parsedAge,
                     is_premium: Boolean(res.user?.is_premium ?? isFemale),

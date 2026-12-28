@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { prisma } from '../prisma';
 import { getIO } from '../socket';
 import { EmailTracker } from '../services/emailTracker';
+import { invalidateAuthCache } from '../middleware/auth';
 
 const router = express.Router();
 
@@ -93,17 +94,20 @@ router.post('/resend', async (req, res) => {
                 console.log(`[Webhook] Resend bounced/complained email detected: ${recipientEmail}`);
                 await tracker.recordBounce(recipientEmail, payload.type);
 
-                // Find the user associated with this email
-                const user = await prisma.users.findUnique({
-                    where: { email: recipientEmail }
+                // Find the user associated with this email (case-insensitive)
+                const user = await prisma.users.findFirst({
+                    where: { email: { equals: recipientEmail, mode: 'insensitive' } }
                 });
 
                 if (user) {
                     if (!user.is_verified && isSignatureVerified) {
                         console.log(`[Webhook] Deleting unverified user due to verified bounce: ${user.id}`);
+                        invalidateAuthCache(user.id);
                         await prisma.users.delete({
                             where: { id: user.id }
-                        }).catch(() => {});
+                        }).catch((delErr: any) => {
+                            console.error(`[Webhook] Failed to delete bounced unverified user ${user.id}:`, delErr?.message || delErr);
+                        });
                     } else if (!user.is_verified) {
                         console.warn(`[Webhook] Bounced email for unverified user ${user.id}, skipping deletion (RESEND_WEBHOOK_SECRET not configured).`);
                     } else {

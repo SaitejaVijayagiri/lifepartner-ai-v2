@@ -33,7 +33,7 @@ describe('Auth Routes (Integration)', () => {
     });
 
     describe('POST /auth/register', () => {
-        it('should register a new user successfully', async () => {
+        it('should register a new user as unverified with OTP and no session token', async () => {
             // Mock findFirst (users) -> null (user doesn't exist)
             (prisma.users.findFirst as jest.Mock).mockResolvedValue(null);
 
@@ -41,7 +41,11 @@ describe('Auth Routes (Integration)', () => {
             (prisma.users.create as jest.Mock).mockResolvedValue({
                 id: 'user-123',
                 full_name: 'Test User',
-                email: 'test@example.com'
+                email: 'test@example.com',
+                gender: 'Male',
+                age: 25,
+                is_premium: false,
+                coins: 0
             });
 
             const res = await request(app)
@@ -57,8 +61,19 @@ describe('Auth Routes (Integration)', () => {
 
             expect(res.status).toBe(200);
             expect(res.body).toHaveProperty('success', true);
+            expect(res.body).toHaveProperty('requiresVerification', true);
+            expect(res.body.token).toBeUndefined();
             expect(res.body.email).toBe('test@example.com');
-            expect(prisma.users.create).toHaveBeenCalled();
+            expect(prisma.users.create).toHaveBeenCalledWith(expect.objectContaining({
+                data: expect.objectContaining({
+                    is_verified: false,
+                    otp_code: expect.stringMatching(/^\d{6}$/),
+                    otp_expires_at: expect.any(Date),
+                    is_premium: false,
+                    coins: 0,
+                    free_direct_messages: 3
+                })
+            }));
         });
 
         it('should fail if user already exists', async () => {
@@ -74,6 +89,22 @@ describe('Auth Routes (Integration)', () => {
 
             expect(res.status).toBe(400);
             expect(res.body.error).toContain('User already exists');
+        });
+
+        it('should fail if email is in suppression / bounce list', async () => {
+            const res = await request(app)
+                .post('/auth/register')
+                .send({
+                    email: 'priyareddy14141@gmail.com',
+                    password: 'password123',
+                    full_name: 'Suppressed User',
+                    age: 25,
+                    gender: 'Male'
+                });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toContain('previously bounced');
+            expect(prisma.users.create).not.toHaveBeenCalled();
         });
 
         it('should fail if email domain is disposable', async () => {
@@ -148,7 +179,7 @@ describe('Auth Routes (Integration)', () => {
             }));
         });
 
-        it('normalizes female gender synonyms such as Woman to Female with Queen VIP status', async () => {
+        it('normalizes female gender synonyms such as Woman to Female and defers Queen VIP perks until OTP verification', async () => {
             (prisma.users.findFirst as jest.Mock).mockResolvedValue(null);
             (prisma.users.create as jest.Mock).mockImplementation(async ({ data }: any) => ({
                 id: 'user-woman-1',
@@ -170,13 +201,17 @@ describe('Auth Routes (Integration)', () => {
                 });
 
             expect(res.status).toBe(200);
+            expect(res.body.requiresVerification).toBe(true);
+            expect(res.body.token).toBeUndefined();
             expect(res.body.user.gender).toBe('Female');
-            expect(res.body.user.is_premium).toBe(true);
+            expect(res.body.user.is_premium).toBe(false);
             expect(prisma.users.create).toHaveBeenCalledWith(expect.objectContaining({
                 data: expect.objectContaining({
                     gender: 'Female',
-                    is_premium: true,
-                    free_direct_messages: 999999
+                    is_verified: false,
+                    is_premium: false,
+                    free_direct_messages: 3,
+                    coins: 0
                 })
             }));
         });
@@ -481,7 +516,7 @@ describe('Auth Routes (Integration)', () => {
     });
 
     describe('Security & Privilege-Escalation Guards', () => {
-        it('prevents idempotent /register retry from flipping Male account gender to Female VIP', async () => {
+        it('prevents unverified /register retry from auto-verifying or flipping Male account gender to Female VIP', async () => {
             const bcrypt = require('bcrypt');
             const existingHash = await bcrypt.hash('secret123', 4);
 
@@ -519,12 +554,172 @@ describe('Auth Routes (Integration)', () => {
                 });
 
             expect(res.status).toBe(200);
+            expect(res.body.requiresVerification).toBe(true);
+            expect(res.body.token).toBeUndefined();
             expect(res.body.user.gender).toBe('Male');
             expect(res.body.user.is_premium).toBe(false);
             const updateArg = (prisma.users.update as jest.Mock).mock.calls[0][0].data;
             expect(updateArg.gender).toBe('Male');
+            expect(updateArg.is_verified).toBe(false);
             expect(updateArg.free_direct_messages).toBeUndefined();
             expect(updateArg.is_premium).toBeUndefined();
+        });
+
+        it('rejects /register retry for already-verified existing user even with matching password', async () => {
+            const bcrypt = require('bcrypt');
+            const existingHash = await bcrypt.hash('secret123', 4);
+
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue({
+                id: 'verified-user-1',
+                email: 'verified@example.com',
+                password_hash: existingHash,
+                is_verified: true,
+                is_banned: false
+            });
+
+            const res = await request(app)
+                .post('/auth/register')
+                .send({
+                    email: 'verified@example.com',
+                    password: 'secret123',
+                    full_name: 'Verified User',
+                    gender: 'Male'
+                });
+
+            expect(res.status).toBe(400);
+            expect(res.body.error).toContain('User already exists');
+            expect(prisma.users.update).not.toHaveBeenCalled();
+        });
+
+        it('grants Female VIP perks and issues JWT only after valid OTP verification', async () => {
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue({
+                id: 'female-otp-1',
+                email: 'meera@example.com',
+                full_name: 'Meera Iyer',
+                gender: 'Female',
+                age: 25,
+                otp_code: '654321',
+                otp_expires_at: new Date(Date.now() + 60000),
+                is_verified: false,
+                is_banned: false,
+                is_premium: false,
+                coins: 0
+            });
+            (prisma.users.update as jest.Mock).mockResolvedValue({});
+
+            const res = await request(app)
+                .post('/auth/verify-otp')
+                .send({ email: 'meera@example.com', otp: '654321' });
+
+            expect(res.status).toBe(200);
+            expect(res.body.success).toBe(true);
+            expect(res.body.token).toBeTruthy();
+            expect(res.body.user.is_verified).toBe(true);
+            expect(res.body.user.is_premium).toBe(true);
+            expect(res.body.user.coins).toBe(100);
+            expect(prisma.users.update).toHaveBeenCalledWith(expect.objectContaining({
+                where: { id: 'female-otp-1' },
+                data: expect.objectContaining({
+                    is_verified: true,
+                    otp_code: null,
+                    otp_expires_at: null,
+                    is_premium: true,
+                    free_direct_messages: 999999,
+                    coins: 100
+                })
+            }));
+        });
+
+        it('blocks password login for unverified user and requires OTP instead of auto-verifying', async () => {
+            const bcrypt = require('bcrypt');
+            const existingHash = await bcrypt.hash('secret123', 4);
+
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue({
+                id: 'unverified-login-1',
+                email: 'pending@example.com',
+                full_name: 'Pending User',
+                password_hash: existingHash,
+                is_verified: false,
+                is_banned: false,
+                is_deactivated: false
+            });
+            (prisma.users.update as jest.Mock).mockResolvedValue({});
+
+            const res = await request(app)
+                .post('/auth/login')
+                .send({ email: 'pending@example.com', password: 'secret123' });
+
+            expect(res.status).toBe(403);
+            expect(res.body.requiresVerification).toBe(true);
+            expect(res.body.token).toBeUndefined();
+            expect(prisma.users.update).toHaveBeenCalledWith(expect.objectContaining({
+                where: { id: 'unverified-login-1' },
+                data: expect.objectContaining({
+                    otp_code: expect.stringMatching(/^\d{6}$/),
+                    otp_expires_at: expect.any(Date)
+                })
+            }));
+        });
+
+        it('returns 502 and no token when OTP verification email fails to send', async () => {
+            const { EmailService } = require('../src/services/email');
+            const spy = jest.spyOn(EmailService, 'sendVerificationOtpEmail').mockResolvedValueOnce({
+                sent: false,
+                error: 'Resend rejected recipient'
+            });
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue(null);
+            (prisma.users.create as jest.Mock).mockResolvedValue({
+                id: 'user-mail-fail',
+                email: 'bounce@example.com',
+                full_name: 'Bounce User',
+                gender: 'Male',
+                age: 26,
+                is_premium: false,
+                coins: 0
+            });
+
+            try {
+                const res = await request(app)
+                    .post('/auth/register')
+                    .send({
+                        email: 'bounce@example.com',
+                        password: 'password123',
+                        full_name: 'Bounce User',
+                        age: 26,
+                        gender: 'Male'
+                    });
+
+                expect(res.status).toBe(502);
+                expect(res.body.token).toBeUndefined();
+                expect(res.body.error).toContain("couldn't send a verification email");
+            } finally {
+                spy.mockRestore();
+            }
+        });
+
+        it('rejects Google OAuth login when verified_email is explicitly false', async () => {
+            process.env.GOOGLE_CLIENT_ID = '326304538770-test.apps.googleusercontent.com';
+            process.env.GOOGLE_CLIENT_SECRET = 'secret-value';
+            const origFetch = global.fetch;
+            global.fetch = jest.fn()
+                .mockResolvedValueOnce({ json: async () => ({ access_token: 'tok' }) })
+                .mockResolvedValueOnce({
+                    json: async () => ({
+                        id: 'g-unverified',
+                        email: 'unverified.google@example.com',
+                        verified_email: false
+                    })
+                }) as any;
+
+            try {
+                const res = await request(app)
+                    .post('/auth/google')
+                    .send({ code: 'valid-code' });
+                expect(res.status).toBe(400);
+                expect(res.body.error).toContain('verify your Google account email');
+            } finally {
+                global.fetch = origFetch;
+            }
         });
 
         it('rejects reset-password shorter than 6 characters', async () => {

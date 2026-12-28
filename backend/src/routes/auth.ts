@@ -6,10 +6,11 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma';
 import { Resend } from 'resend';
 import validateEmail from 'deep-email-validator';
-import { authenticateToken } from '../middleware/auth';
+import { authenticateToken, invalidateAuthCache } from '../middleware/auth';
 import { trackGrowthEvent, parseTrafficSource, detectRequestPlatform, recordDailyUserActive } from '../services/growthAnalytics';
 import { autoEnrollAndroidTester } from '../services/betaTesters';
 import { EmailService } from '../services/email';
+import { EmailTracker } from '../services/emailTracker';
 import { normalizeGender, isFemaleUser } from '../utils/gender';
 import { normalizeReferralCodeInput, resolveReferrerId } from '../utils/referral';
 
@@ -144,6 +145,11 @@ router.post('/register', async (req, res) => {
             if (isDisposableEmail(email)) {
                 return res.status(400).json({ error: "Please use a valid, non-disposable email address." });
             }
+
+            const isSuppressedEmail = await EmailTracker.getInstance().isSuppressed(email);
+            if (isSuppressedEmail) {
+                return res.status(400).json({ error: "This email address previously bounced and cannot receive verification emails. Please use a valid, active email address." });
+            }
         }
 
         const targetEmail = email;
@@ -172,18 +178,16 @@ router.post('/register', async (req, res) => {
                 } catch {}
             }
 
-            // Self-Healing / Idempotent Retry Logic:
-            // Only activate & log in an existing account when the submitted password matches the stored hash
-            // (prevents unauthorized password overwrite on unverified accounts).
-            if (isMatchingPassword && !existingUser.is_banned) {
-                console.log(`♻️ Self-Healing / Idempotent Registration for user: ${email || phone}`);
+            // Self-Healing / Idempotent Retry Logic (unverified accounts ONLY):
+            // Never auto-verify or issue a session token without email OTP verification.
+            if (!existingUser.is_verified && isMatchingPassword && !existingUser.is_banned) {
+                console.log(`♻️ Unverified registration retry (sending OTP) for user: ${email || phone}`);
 
                 const passwordHash = existingUser.password_hash;
                 // Preserve existing normalized gender so idempotent retries cannot escalate privileges or flip gender to Female VIP
                 const existingGenderNormalized = normalizeGender(existingUser.gender) || (existingUser.gender ? String(existingUser.gender).trim() : null);
                 const resolvedGender = existingGenderNormalized || cleanGender || null;
                 const resolvedAge = existingUser.age || validAge || null;
-                const isFemale = normalizeGender(resolvedGender) === 'Female';
 
                 let existingProf: any = null;
                 let prevMeta: any = {};
@@ -196,23 +200,29 @@ router.post('/register', async (req, res) => {
                     ? await resolveReferrerId(prisma, req.body.referralCode, existingUser.id)
                     : null;
 
+                const retryEmail = existingUser.email || email;
+                const shouldDispatchOtp = Boolean(retryEmail) && checkOtpDispatchCooldown(`resend:${retryEmail}`) === 0;
+                const otp = shouldDispatchOtp ? generateSecureOtp() : undefined;
+                const otpExpiresAt = shouldDispatchOtp ? new Date(Date.now() + 10 * 60 * 1000) : undefined;
+                if (retryEmail && shouldDispatchOtp) {
+                    clearOtpFailures(`verify:${retryEmail}`);
+                }
+
                 const updatedUser = await prisma.users.update({
                     where: { id: existingUser.id },
                     data: {
-                        email: existingUser.email || email,
+                        email: retryEmail,
                         phone: existingUser.phone || phone,
                         password_hash: passwordHash,
                         full_name: full_name || existingUser.full_name,
                         age: resolvedAge,
                         gender: resolvedGender,
                         location_name: location_name || existingUser.location_name || undefined,
-                        is_verified: true,
+                        is_verified: false,
                         is_deactivated: false,
                         deactivated_until: null,
-                        otp_code: null,
-                        otp_expires_at: null,
-                        ...(retryReferredById ? { referred_by: retryReferredById } : {}),
-                        ...(isFemale ? { free_direct_messages: 999999, is_premium: true, coins: Math.max(existingUser.coins || 0, 100) } : {})
+                        ...(otp ? { otp_code: otp, otp_expires_at: otpExpiresAt } : {}),
+                        ...(retryReferredById ? { referred_by: retryReferredById } : {})
                     },
                     select: { id: true, email: true, full_name: true, gender: true, age: true, is_premium: true, coins: true }
                 });
@@ -256,24 +266,37 @@ router.post('/register', async (req, res) => {
                     console.warn("Self-healing profile upsert warning:", profErr);
                 }
 
-                const token = generateToken(updatedUser.id);
-                setTokenCookie(res, token);
+                if (retryEmail && otp) {
+                    const emailResult = await EmailService.sendVerificationOtpEmail(
+                        retryEmail,
+                        updatedUser.full_name || full_name || 'there',
+                        otp,
+                        true
+                    );
+                    if (!emailResult.sent) {
+                        return res.status(502).json({
+                            error: "We couldn't send a verification email to that address. Please double-check your email and try again."
+                        });
+                    }
+                }
 
                 return res.json({
                     success: true,
-                    requiresVerification: false,
-                    token,
+                    requiresVerification: true,
                     userId: updatedUser.id,
                     user: {
                         id: updatedUser.id,
                         name: updatedUser.full_name,
                         gender: updatedUser.gender,
                         age: updatedUser.age,
-                        is_premium: updatedUser.is_premium,
-                        coins: updatedUser.coins
+                        is_premium: false,
+                        coins: updatedUser.coins || 0,
+                        is_verified: false
                     },
-                    email: email,
-                    message: "Account verified and logged in"
+                    email: retryEmail,
+                    message: shouldDispatchOtp
+                        ? "Verification code sent to your email. Please enter it to activate your account."
+                        : "Please enter the verification code sent to your email to activate your account."
                 });
             }
 
@@ -285,11 +308,13 @@ router.post('/register', async (req, res) => {
             return res.status(400).json({ error: "Please select your gender (Female or Male)." });
         }
 
-        // 3. Hash Password
+        // 3. Hash Password & Generate Email Verification OTP
         const salt = await bcrypt.genSalt(10);
         const passwordHash = await bcrypt.hash(password, salt);
+        const otp = generateSecureOtp();
+        const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
 
-        // 4. Transaction: Insert Verified User + Handle Referral
+        // 4. Transaction: Insert Unverified User + Profile (VIP perks granted only after OTP verification)
         const newUser = await prisma.$transaction(async (tx: any) => {
             // Referral Logic (supports bare code and LP- prefixed profile ID)
             const referredByUserId = await resolveReferrerId(tx, req.body.referralCode);
@@ -300,7 +325,6 @@ router.post('/register', async (req, res) => {
             // Generate Self Referral Code (collision-safe)
             const myReferralCode = await generateUniqueReferralCode(tx, full_name);
 
-            const isFemale = cleanGender === 'Female';
             const user = await tx.users.create({
                 data: {
                     email,
@@ -310,14 +334,14 @@ router.post('/register', async (req, res) => {
                     age: validAge || null,
                     gender: cleanGender || null,
                     location_name,
-                    otp_code: null,
-                    otp_expires_at: null,
-                    is_verified: true,
+                    otp_code: otp,
+                    otp_expires_at: otpExpiresAt,
+                    is_verified: false,
                     referral_code: myReferralCode,
                     referred_by: referredByUserId,
-                    free_direct_messages: isFemale ? 999999 : 3,
-                    coins: isFemale ? 100 : 0,
-                    is_premium: isFemale ? true : false
+                    free_direct_messages: 3,
+                    coins: 0,
+                    is_premium: false
                 },
                 select: { id: true, email: true, full_name: true, gender: true, age: true, is_premium: true, coins: true }
             });
@@ -328,6 +352,7 @@ router.post('/register', async (req, res) => {
                 : undefined;
             const cleanUtmSource = sanitizeUtmField(req.body?.utm_source);
             const cleanUtmMedium = sanitizeUtmField(req.body?.utm_medium);
+            const cleanTrafficSource = parseTrafficSource(req.body?.referrer, req.body?.utm_source, req.body?.utm_medium);
             await tx.profiles.create({
                 data: {
                     user_id: user.id,
@@ -337,6 +362,7 @@ router.post('/register', async (req, res) => {
                         ...(signupCountry ? { location: { country: signupCountry } } : {}),
                         ...(cleanUtmSource ? { utm_source: cleanUtmSource } : {}),
                         ...(cleanUtmMedium ? { utm_medium: cleanUtmMedium } : {}),
+                        ...(cleanTrafficSource ? { traffic_source: cleanTrafficSource } : {}),
                         intent: cleanIntent,
                         last_seen_at: new Date().toISOString(),
                         last_active_at: new Date().toISOString(),
@@ -349,55 +375,47 @@ router.post('/register', async (req, res) => {
             });
 
             if (referredByUserId) {
-                console.log(`🤝 Referral logged for User ${user.id} -> Referrer ${referredByUserId} (Pending Onboarding)`);
+                console.log(`🤝 Referral logged for User ${user.id} -> Referrer ${referredByUserId} (Pending Verification & Onboarding)`);
             }
 
             return user;
         });
 
-        // 5. Send Welcome Email in background (non-blocking)
+        // 5. Send Email Verification OTP before issuing any JWT token or activating perks
         if (targetEmail) {
-            EmailService.sendWelcomeEmail(targetEmail, full_name || 'User').catch(err =>
-                console.warn("Background welcome email warning:", err?.message || err)
+            checkOtpDispatchCooldown(`resend:${targetEmail}`);
+            clearOtpFailures(`verify:${targetEmail}`);
+            const emailResult = await EmailService.sendVerificationOtpEmail(
+                targetEmail,
+                full_name || 'there',
+                otp,
+                false
             );
+            if (!emailResult.sent) {
+                return res.status(502).json({
+                    error: "We couldn't send a verification email to that address. Please double-check your email and try again."
+                });
+            }
         }
 
-        // 6. Issue JWT Token immediately so user goes straight to Onboarding without OTP drop-off
-        
-        const registerPlatform = detectRequestPlatform(req, req.body?.platform);
-        // Ingest registration_completed growth event
-        trackGrowthEvent('registration_completed', {
-            userId: newUser.id,
-            gender: cleanGender || newUser.gender,
-            country: location_name || req.body?.country || null,
-            trafficSource: parseTrafficSource(req.body?.referrer, req.body?.utm_source, req.body?.utm_medium),
-            metadata: { method: 'email_password', platform: registerPlatform }
-        }).catch(() => {});
-        recordDailyUserActive(newUser.id, registerPlatform, 'register', cleanGender || newUser.gender).catch(() => {});
-        if (registerPlatform === 'android' && (newUser.email || targetEmail)) {
-            autoEnrollAndroidTester({ email: newUser.email || targetEmail, name: newUser.full_name }).catch(() => {});
-        }
-
-        const token = generateToken(newUser.id);
-        setTokenCookie(res, token);
-
+        // 6. Do NOT issue JWT/cookie until the user verifies their email via POST /auth/verify-otp
         res.json({
             success: true,
-            requiresVerification: false,
-            token,
+            requiresVerification: true,
             userId: newUser.id,
             user: {
                 id: newUser.id,
                 name: newUser.full_name,
                 gender: newUser.gender,
                 age: newUser.age,
-                is_premium: newUser.is_premium,
-                coins: newUser.coins
+                is_premium: false,
+                coins: 0,
+                is_verified: false
             },
             isNewUser: true,
             requiresOnboarding: true,
             email: targetEmail,
-            message: "Account created successfully"
+            message: "Verification code sent to your email. Please enter it to activate your account."
         });
 
     } catch (error: any) {
@@ -431,6 +449,8 @@ router.post('/verify-otp', async (req, res) => {
                 is_banned: true,
                 is_premium: true,
                 is_admin: true,
+                coins: true,
+                location_name: true,
                 avatar_url: true,
                 full_name: true,
                 gender: true,
@@ -461,27 +481,66 @@ router.post('/verify-otp', async (req, res) => {
         }
         clearOtpFailures(otpLockKey);
 
-        // Update User
+        // Update User & grant Female VIP perks ONLY after email ownership is proven via OTP
         const wasAlreadyVerified = Boolean(user.is_verified);
+        const isFemale = isFemaleUser(user);
+        const grantFemaleVip = !wasAlreadyVerified && isFemale;
+        const resolvedCoins = grantFemaleVip ? Math.max(user.coins || 0, 100) : (user.coins || 0);
+
         await prisma.users.update({
             where: { id: user.id },
-            data: { is_verified: true, otp_code: null, otp_expires_at: null, is_deactivated: false, deactivated_until: null }
+            data: {
+                is_verified: true,
+                otp_code: null,
+                otp_expires_at: null,
+                is_deactivated: false,
+                deactivated_until: null,
+                ...(grantFemaleVip ? { is_premium: true, free_direct_messages: 999999, coins: resolvedCoins } : {})
+            }
         });
+        invalidateAuthCache(user.id);
 
-        // Send Welcome Email on first verification
+        // Send Welcome Email & record verified registration analytics on first verification
+        const verifyPlatform = detectRequestPlatform(req, req.body?.platform);
+        let verifyMeta: any = {};
+        if (typeof (prisma as any)?.profiles?.findUnique === 'function') {
+            try {
+                const prof = await prisma.profiles.findUnique({ where: { user_id: user.id }, select: { metadata: true } });
+                verifyMeta = (prof?.metadata as any) || {};
+            } catch {}
+        }
+
         if (!wasAlreadyVerified) {
             EmailService.sendWelcomeEmail(user.email || normalizedEmail, user.full_name || 'User').catch(console.error);
+            trackGrowthEvent('registration_completed', {
+                userId: user.id,
+                gender: user.gender || verifyMeta.gender || null,
+                country: user.location_name || verifyMeta.location?.country || null,
+                trafficSource: verifyMeta.traffic_source || parseTrafficSource(undefined, verifyMeta.utm_source, verifyMeta.utm_medium),
+                metadata: { method: 'email_otp', platform: verifyPlatform }
+            }).catch(() => {});
+            recordDailyUserActive(user.id, verifyPlatform, 'register', user.gender || verifyMeta.gender || null).catch(() => {});
+            if (verifyPlatform === 'android' && (user.email || normalizedEmail)) {
+                autoEnrollAndroidTester({ email: user.email || normalizedEmail, name: user.full_name }).catch(() => {});
+            }
         }
         try { require('./profile').clearFeaturedCache(); } catch (_) {}
+
+        const hasAge = Boolean(user.age || verifyMeta.age || verifyMeta.dob);
+        const hasGender = Boolean(user.gender || verifyMeta.gender);
+        const isCompleted = Boolean(
+            verifyMeta.onboarding_completed === true ||
+            (verifyMeta.onboarding_completed !== false && (verifyMeta.bio || verifyMeta.aboutMe) && hasAge && hasGender)
+        );
 
         // Return Token
         const token = generateToken(user.id);
         setTokenCookie(res, token);
-        const isFemale = isFemaleUser(user);
         res.json({
             success: true,
             token,
             userId: user.id,
+            requiresOnboarding: !isCompleted,
             user: {
                 id: user.id,
                 name: user.full_name,
@@ -489,6 +548,7 @@ router.post('/verify-otp', async (req, res) => {
                 gender: user.gender,
                 age: user.age,
                 is_premium: isFemale ? true : Boolean(user.is_premium),
+                coins: resolvedCoins,
                 is_admin: Boolean(user.is_admin),
                 is_verified: true,
                 avatar_url: user.avatar_url || null
@@ -560,14 +620,38 @@ router.post('/login', async (req, res) => {
             user.deactivated_until = null;
         }
 
-        // Auto-verify legacy unverified accounts when they authenticate with a valid password
+        // Require email OTP verification before allowing password login
         if (!user.is_verified) {
-            console.log(`✅ Auto-verifying previously unverified user on valid password login: ${email}`);
-            await prisma.users.update({
-                where: { id: user.id },
-                data: { is_verified: true, otp_code: null, otp_expires_at: null }
+            const verifyEmailTarget = (user.email || emailNormalized).trim().toLowerCase();
+            const isSuppressedEmail = await EmailTracker.getInstance().isSuppressed(verifyEmailTarget);
+            if (isSuppressedEmail) {
+                return res.status(403).json({
+                    error: "This email address bounced and cannot be verified. Please register with a valid, active email address."
+                });
+            }
+
+            if (checkOtpDispatchCooldown(`resend:${verifyEmailTarget}`) === 0) {
+                const otp = generateSecureOtp();
+                const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+                clearOtpFailures(`verify:${verifyEmailTarget}`);
+                await prisma.users.update({
+                    where: { id: user.id },
+                    data: { otp_code: otp, otp_expires_at: otpExpiresAt }
+                });
+                await EmailService.sendVerificationOtpEmail(
+                    verifyEmailTarget,
+                    user.full_name || 'there',
+                    otp,
+                    true
+                );
+            }
+
+            console.log(`🔒 Blocked unverified login & requested OTP for: ${verifyEmailTarget}`);
+            return res.status(403).json({
+                error: "Please verify your email via OTP before signing in.",
+                requiresVerification: true,
+                email: verifyEmailTarget
             });
-            user.is_verified = true;
         }
 
         console.log(`✅ Login successful: ${email} (Admin: ${user.is_admin})`);
@@ -652,6 +736,13 @@ router.post('/resend-otp', async (req, res) => {
         if (!email) return res.status(400).json({ error: "Email required" });
         const emailNormalized = email.trim().toLowerCase();
 
+        const isSuppressedEmail = await EmailTracker.getInstance().isSuppressed(emailNormalized);
+        if (isSuppressedEmail) {
+            return res.status(400).json({
+                error: "This email address previously bounced and cannot receive emails. Please register with a different email address."
+            });
+        }
+
         const retryAfter = checkOtpDispatchCooldown(`resend:${emailNormalized}`);
         if (retryAfter > 0) {
             return res.status(429).json({ error: `Please wait ${retryAfter}s before requesting another OTP.` });
@@ -682,36 +773,15 @@ router.post('/resend-otp', async (req, res) => {
             console.log(`🔐 RESENT OTP dispatched for ${emailNormalized}`);
         }
 
-        if (process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes('mock')) {
-            await resend.emails.send({
-                from: process.env.EMAIL_FROM || 'LifePartner AI <no-reply@lifepartnerai.in>',
-                to: emailNormalized,
-                subject: 'Your Verification Code (Resend)',
-                text: `Your new verification code is: ${otp}\n\nThis code expires in 10 minutes.\n\nSent from LifePartner AI.`,
-                html: `
-                <div style="font-family: 'Helvetica Neue', Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
-                    <div style="background: linear-gradient(135deg, #E11D48 0%, #4F46E5 100%); padding: 30px; text-align: center;">
-                        <h1 style="color: white; margin: 0; font-size: 24px; font-weight: bold;">LifePartner AI</h1>
-                        <p style="color: rgba(255,255,255,0.9); margin-top: 5px; font-size: 14px;">Where Tradition Meets Technology</p>
-                    </div>
-                    <div style="padding: 40px 30px; text-align: center;">
-                        <h2 style="color: #1e293b; margin-bottom: 20px; font-size: 20px;">Verify Your Email Address</h2>
-                        <p style="color: #64748b; margin-bottom: 30px; line-height: 1.6;">
-                            Hello ${user.full_name || 'there'},<br />
-                            Please enter your new verification code below to complete your registration. This code is valid for 10 minutes.
-                        </p>
-                        <div style="background-color: #f1f5f9; padding: 20px; border-radius: 8px; font-size: 32px; font-weight: bold; color: #4F46E5; letter-spacing: 5px; margin-bottom: 30px; display: inline-block;">
-                            ${otp}
-                        </div>
-                        <p style="color: #94a3b8; font-size: 12px; margin-top: 20px;">
-                            If you didn't request this code, you can safely ignore this email.
-                        </p>
-                    </div>
-                    <div style="background-color: #f8fafc; padding: 20px; text-align: center; border-top: 1px solid #e2e8f0;">
-                        <p style="color: #94a3b8; font-size: 12px; margin: 0;">© ${new Date().getFullYear()} LifePartner AI. All rights reserved.</p>
-                    </div>
-                </div>
-                `
+        const emailResult = await EmailService.sendVerificationOtpEmail(
+            emailNormalized,
+            user.full_name || 'there',
+            otp,
+            true
+        );
+        if (!emailResult.sent) {
+            return res.status(502).json({
+                error: "We couldn't send a verification email to that address. Please check the email and try again."
             });
         }
 
@@ -970,6 +1040,9 @@ router.post('/google', async (req, res) => {
             headers: { Authorization: `Bearer ${tokens.access_token}` }
         });
         const profile = await profileRes.json();
+        if (profile.verified_email === false) {
+            return res.status(400).json({ error: 'Please verify your Google account email before signing in.' });
+        }
 
         // 3. Upsert User
         const email = profile.email ? String(profile.email).trim().toLowerCase() : undefined;

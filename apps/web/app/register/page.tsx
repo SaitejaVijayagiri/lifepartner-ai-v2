@@ -73,9 +73,12 @@ function RegisterForm() {
 
         // Never silently pre-select gender from URL query params (e.g. ?gender=Female on blog/SEO links)
         // so visitors always explicitly choose the profile owner's own gender before registering.
-        localStorage.removeItem('pendingUserGender');
-        localStorage.removeItem('pendingPhotoPrivacy');
-        setForm(prev => ({ ...prev, gender: '' }));
+        // Preserve pending choices when resuming OTP verification from /for-women or /login.
+        if (searchParams.get('resume_otp') !== '1') {
+            localStorage.removeItem('pendingUserGender');
+            localStorage.removeItem('pendingPhotoPrivacy');
+            setForm(prev => ({ ...prev, gender: '' }));
+        }
     }, [referralCodeParam, searchParams, router]);
 
     const [showOtp, setShowOtp] = useState(false);
@@ -186,7 +189,9 @@ function RegisterForm() {
                 });
                 if (res.requiresVerification) {
                     localStorage.setItem('pendingVerificationEmail', cleanEmail);
+                    setResendCooldown(60);
                     setShowOtp(true);
+                    toast.success('We sent a 6-digit verification code to your email!');
                 } else if (res.token) {
                     localStorage.removeItem('matches_cache_v2');
                     localStorage.removeItem('lifepartner_onboarding_data');
@@ -274,6 +279,10 @@ function RegisterForm() {
                         if (typeof bridge.setAuthToken === 'function') bridge.setAuthToken(res.token);
                     }
                 }
+                toast.success(savedGender === 'Female'
+                    ? 'Email verified! Welcome Queen! 👑 Your Free VIP & Women-First Safety tools are active!'
+                    : 'Email verified! Let’s complete your profile 🎉'
+                );
                 await authLogin(verifiedUser, res.token, true);
             }
         } catch (err: any) {

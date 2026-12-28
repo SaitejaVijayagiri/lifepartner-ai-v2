@@ -4,6 +4,78 @@ const resend = new Resend(process.env.RESEND_API_KEY || 're_123'); // Default fo
 
 export class EmailService {
 
+    static escapeHtml(value: string): string {
+        return String(value || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    static async sendVerificationOtpEmail(
+        email: string,
+        name: string,
+        otp: string,
+        isResend: boolean = false
+    ): Promise<{ sent: boolean; skipped?: boolean; id?: string; error?: string }> {
+        const apiKey = process.env.RESEND_API_KEY;
+        if (!apiKey || apiKey.toLowerCase().includes('mock')) {
+            if (process.env.NODE_ENV !== 'production') {
+                console.log(`[EmailService] Skipping OTP email (no/mock RESEND_API_KEY) for ${email}`);
+            }
+            return { sent: true, skipped: true };
+        }
+
+        const safeName = EmailService.escapeHtml(name || 'there');
+        const subject = isResend ? 'Your Verification Code (Resend)' : 'Verify Your LifePartner AI Email';
+        const introLine = isResend
+            ? 'Please enter your new verification code below to complete your registration. This code is valid for 10 minutes.'
+            : 'Please enter the 6-digit verification code below to verify your email and activate your account. This code is valid for 10 minutes.';
+
+        try {
+            const { data, error } = await resend.emails.send({
+                from: process.env.EMAIL_FROM || 'LifePartner AI <no-reply@lifepartnerai.in>',
+                to: email,
+                subject,
+                text: `Hello ${name || 'there'},\n\nYour LifePartner AI verification code is: ${otp}\n\nThis code expires in 10 minutes.\n\nIf you didn't request this code, you can safely ignore this email.`,
+                html: `
+                <div style="font-family: 'Helvetica Neue', Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+                    <div style="background: linear-gradient(135deg, #E11D48 0%, #4F46E5 100%); padding: 30px; text-align: center;">
+                        <h1 style="color: white; margin: 0; font-size: 24px; font-weight: bold;">LifePartner AI</h1>
+                        <p style="color: rgba(255,255,255,0.9); margin-top: 5px; font-size: 14px;">Where Tradition Meets Technology</p>
+                    </div>
+                    <div style="padding: 40px 30px; text-align: center;">
+                        <h2 style="color: #1e293b; margin-bottom: 20px; font-size: 20px;">Verify Your Email Address</h2>
+                        <p style="color: #64748b; margin-bottom: 30px; line-height: 1.6;">
+                            Hello ${safeName},<br />
+                            ${introLine}
+                        </p>
+                        <div style="background-color: #f1f5f9; padding: 20px; border-radius: 8px; font-size: 32px; font-weight: bold; color: #4F46E5; letter-spacing: 5px; margin-bottom: 30px; display: inline-block;">
+                            ${otp}
+                        </div>
+                        <p style="color: #94a3b8; font-size: 12px; margin-top: 20px;">
+                            If you didn't request this code, you can safely ignore this email.
+                        </p>
+                    </div>
+                    <div style="background-color: #f8fafc; padding: 20px; text-align: center; border-top: 1px solid #e2e8f0;">
+                        <p style="color: #94a3b8; font-size: 12px; margin: 0;">© ${new Date().getFullYear()} LifePartner AI. All rights reserved.</p>
+                    </div>
+                </div>
+                `
+            });
+
+            if (error) {
+                console.error(`[EmailService] OTP email error for ${email}:`, error);
+                return { sent: false, error: error.message || 'Failed to send verification email' };
+            }
+            return { sent: true, id: data?.id };
+        } catch (err: any) {
+            console.error(`[EmailService] OTP email exception for ${email}:`, err?.message || err);
+            return { sent: false, error: err?.message || 'Failed to send verification email' };
+        }
+    }
+
     static async sendWelcomeEmail(email: string, name: string) {
         if (!process.env.RESEND_API_KEY) {
             console.log("Skipping Email: No API Key");

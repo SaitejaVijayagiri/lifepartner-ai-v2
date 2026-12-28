@@ -44,7 +44,8 @@ jest.mock('../src/socket', () => {
     };
 });
 
-// Ensure JWT_SECRET exists in unit/integration test environments
+// Ensure JWT_SECRET exists and Resend never sends real emails in unit/integration test environments
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-for-jest';
+process.env.RESEND_API_KEY = 're_test_mock';
 
 // DB Mock Removed

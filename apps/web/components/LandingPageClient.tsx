@@ -280,21 +280,26 @@ export default function LandingPageClient() {
 
     setOtpLoading(true);
     try {
-      const res = await api.auth.verifyOtp({ email: signupForm.email, otp: signupOtp });
+      const cleanEmail = signupForm.email.trim().toLowerCase();
+      const res = await api.auth.verifyOtp({ email: cleanEmail, otp: signupOtp });
       if (res.token) {
         localStorage.removeItem('matches_cache_v2');
         localStorage.removeItem('lifepartner_onboarding_data');
         localStorage.removeItem('lifepartner_onboarding_step');
         localStorage.removeItem('onboarding_completed');
-        growthTracker.trackRegistrationCompleted(signupForm.gender, 'email_otp');
-        toast.success("Email verified! Welcome to LifePartner AI 🎉");
+        const resolvedGender = res.user?.gender || signupForm.gender;
+        growthTracker.trackRegistrationCompleted(resolvedGender, 'email_otp');
+        toast.success(resolvedGender === 'Female'
+          ? "Email verified! Welcome Queen! 👑 Your Free VIP & Women-First Safety tools are active!"
+          : "Email verified! Welcome to LifePartner AI 🎉"
+        );
         authLogin({
           id: res.userId,
-          name: signupForm.full_name.trim(),
-          email: signupForm.email.trim(),
-          gender: signupForm.gender,
-          age: parseInt(signupForm.age, 10) || 24,
-          is_premium: Boolean(res.user?.is_premium ?? signupForm.gender === 'Female'),
+          name: res.user?.name || signupForm.full_name.trim(),
+          email: cleanEmail,
+          gender: resolvedGender,
+          age: res.user?.age || parseInt(signupForm.age, 10) || 24,
+          is_premium: Boolean(res.user?.is_premium ?? resolvedGender === 'Female'),
           onboarding_completed: false
         }, res.token, true);
       }

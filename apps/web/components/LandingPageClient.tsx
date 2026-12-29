@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import NextImage from 'next/image';
 import dynamic from 'next/dynamic';
@@ -18,7 +18,8 @@ import GooglePlayTesterCard from '@/components/GooglePlayTesterCard';
 import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
-import { api, getApiUrl, restorePersistentAuthSession } from '@/lib/api';
+import { api, restorePersistentAuthSession } from '@/lib/api';
+import { suggestEmailFix, getInboxShortcut } from '@/lib/emailUtils';
 import { detectVisitorGeo, VisitorGeo } from '@/lib/geoDetect';
 import { normalizeCountryName } from '@/lib/locationAutofill';
 import { isNativePlatform, Notifications, startGoogleOAuthFlow } from '@/lib/notifications';
@@ -236,8 +237,11 @@ export default function LandingPageClient() {
 
       if (res.requiresVerification) {
         setSignupOtpStep(true);
-        setResendCooldown(60);
-        toast.success(`Verification code sent to ${signupForm.email}!`);
+        setResendCooldown(typeof res.retryAfter === 'number' && res.retryAfter > 0 ? res.retryAfter : 60);
+        toast.success(res.otpDispatched === false
+          ? 'Please enter the verification code already sent to your email.'
+          : `Verification code sent to ${signupForm.email.trim().toLowerCase()}!`
+        );
       } else if (res.token) {
         localStorage.removeItem('matches_cache_v2');
         localStorage.removeItem('lifepartner_onboarding_data');
@@ -271,17 +275,22 @@ export default function LandingPageClient() {
     }
   };
 
-  const handleInstantVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!signupOtp || signupOtp.length < 6) {
+  const verifyingHeroOtpRef = useRef(false);
+
+  const handleInstantVerifyOtp = async (e?: React.FormEvent, otpOverride?: string) => {
+    if (e) e.preventDefault();
+    const cleanOtp = (otpOverride ?? signupOtp).replace(/\D/g, '').slice(0, 6);
+    if (!cleanOtp || cleanOtp.length < 6) {
       toast.error("Please enter the 6-digit verification code.");
       return;
     }
+    if (verifyingHeroOtpRef.current) return;
+    verifyingHeroOtpRef.current = true;
 
     setOtpLoading(true);
     try {
       const cleanEmail = signupForm.email.trim().toLowerCase();
-      const res = await api.auth.verifyOtp({ email: cleanEmail, otp: signupOtp });
+      const res = await api.auth.verifyOtp({ email: cleanEmail, otp: cleanOtp });
       if (res.token) {
         localStorage.removeItem('matches_cache_v2');
         localStorage.removeItem('lifepartner_onboarding_data');
@@ -300,32 +309,27 @@ export default function LandingPageClient() {
           gender: resolvedGender,
           age: res.user?.age || parseInt(signupForm.age, 10) || 24,
           is_premium: Boolean(res.user?.is_premium ?? resolvedGender === 'Female'),
-          onboarding_completed: false
-        }, res.token, true);
+          onboarding_completed: res.requiresOnboarding === false
+        }, res.token, res.requiresOnboarding !== false);
       }
     } catch (err: any) {
       toast.error(err.message || "Invalid OTP code. Please check and try again.");
     } finally {
+      verifyingHeroOtpRef.current = false;
       setOtpLoading(false);
     }
   };
 
   const handleResendHeroOtp = async () => {
     try {
-      const res = await fetch(`${getApiUrl()}/auth/resend-otp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: signupForm.email.trim().toLowerCase() })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(data.error || 'Failed to resend code. Please try again.');
-        return;
+      const data = await api.auth.resendOtp(signupForm.email.trim().toLowerCase());
+      setResendCooldown(typeof data?.retryAfter === 'number' && data.retryAfter > 0 ? data.retryAfter : 60);
+      toast.success(data?.message || 'Verification code sent! Check your inbox.');
+    } catch (err: any) {
+      if (typeof err?.data?.retryAfter === 'number' && err.data.retryAfter > 0) {
+        setResendCooldown(err.data.retryAfter);
       }
-      setResendCooldown(60);
-      toast.success('A new 6-digit code has been sent!');
-    } catch (e) {
-      toast.error('Failed to resend code. Please try again.');
+      toast.error(err?.message || 'Failed to resend code. Please try again.');
     }
   };
 
@@ -564,25 +568,50 @@ export default function LandingPageClient() {
                 ) : signupOtpStep ? (
                   /* OTP Step inside Hero Widget */
                   <form onSubmit={handleInstantVerifyOtp} className="space-y-3.5 animate-in fade-in zoom-in-95 duration-200">
-                    <div className="text-center">
-                      <div className="inline-flex items-center gap-1 px-3 py-1 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 rounded-full text-[11px] font-bold mb-1">
+                    <div className="text-center space-y-2">
+                      <div className="inline-flex items-center gap-1 px-3 py-1 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 rounded-full text-[11px] font-bold">
                         <Sparkles size={12} /> Email Verification Sent
                       </div>
                       <p className="text-xs text-gray-500 dark:text-gray-400">
-                        Enter 6-digit code sent to <span className="font-bold text-gray-800 dark:text-gray-200">{signupForm.email}</span>
+                        Enter 6-digit code sent to <span className="font-bold text-gray-800 dark:text-gray-200 break-all">{signupForm.email}</span>
                       </p>
+                      {(() => {
+                        const inbox = getInboxShortcut(signupForm.email);
+                        if (!inbox) return null;
+                        return (
+                          <a
+                            href={inbox.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold hover:bg-indigo-100 transition-colors"
+                          >
+                            {inbox.label} ↗
+                          </a>
+                        );
+                      })()}
                     </div>
 
                     <input
                       type="text"
                       inputMode="numeric"
+                      autoComplete="one-time-code"
                       maxLength={6}
                       value={signupOtp}
-                      onChange={(e) => setSignupOtp(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => {
+                        const cleaned = e.target.value.replace(/\D/g, '').slice(0, 6);
+                        setSignupOtp(cleaned);
+                        if (cleaned.length === 6 && !otpLoading) {
+                          handleInstantVerifyOtp(undefined, cleaned);
+                        }
+                      }}
                       placeholder="0 0 0 0 0 0"
                       className="w-full text-center text-2xl font-mono tracking-[0.5em] h-[52px] px-4 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-white font-bold focus:outline-none focus:border-indigo-500 shadow-inner"
                       autoFocus
                     />
+
+                    <p className="text-[10px] text-center text-gray-500 dark:text-gray-400 leading-relaxed">
+                      Check <strong>Spam/Promotions</strong> if delayed. Code stays valid for 30 minutes.
+                    </p>
 
                     <button
                       type="submit"
@@ -794,11 +823,25 @@ export default function LandingPageClient() {
                         <input
                           type="email"
                           required
+                          autoComplete="email"
                           value={signupForm.email}
                           onChange={(e) => setSignupForm({ ...signupForm, email: e.target.value })}
                           placeholder="name@gmail.com"
                           className="w-full h-11 px-3.5 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:border-indigo-500"
                         />
+                        {(() => {
+                          const suggested = suggestEmailFix(signupForm.email);
+                          if (!suggested) return null;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setSignupForm(prev => ({ ...prev, email: suggested }))}
+                              className="mt-1 text-[10px] font-semibold text-amber-700 dark:text-amber-400 hover:underline text-left"
+                            >
+                              Did you mean <strong>{suggested}</strong>?
+                            </button>
+                          );
+                        })()}
                       </div>
                     </div>
 

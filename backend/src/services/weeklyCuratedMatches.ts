@@ -422,7 +422,7 @@ export async function runWeeklyCuratedMatchesCampaign(options?: {
 
             // 2. Dispatch Curated HTML Email if budget & cooldown permits
             if (remainingBudget > 0 && female.email && resend) {
-                const isSuppressed = await emailTracker.isSuppressed(female.email);
+                const isSuppressed = emailTracker.isMarketingExcluded(female.email) || await emailTracker.isSuppressed(female.email);
                 if (!isSuppressed) {
                     const emailData = generateWeeklyCuratedEmail(firstName, curatedMatches);
                     try {

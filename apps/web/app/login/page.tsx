@@ -110,10 +110,17 @@ export default function LoginPage() {
                 router.replace('/dashboard');
             }
         } catch (err: any) {
-            // If unverified — redirect to OTP verification screen on /register with fresh code waiting
+            // If unverified — redirect to OTP verification screen on /register with accurate dispatch state
             if (err.message?.toLowerCase().includes('verify your email')) {
                 localStorage.setItem('pendingVerificationEmail', form.email.trim().toLowerCase());
-                localStorage.setItem('pendingVerificationJustDispatched', 'true');
+                if (err.data?.otpDispatched !== false) {
+                    localStorage.setItem('pendingVerificationJustDispatched', 'true');
+                } else {
+                    localStorage.removeItem('pendingVerificationJustDispatched');
+                }
+                if (typeof err.data?.retryAfter === 'number' && err.data.retryAfter > 0) {
+                    localStorage.setItem('pendingVerificationRetryAfter', String(err.data.retryAfter));
+                }
                 router.push('/register?resume_otp=1');
                 return;
             }

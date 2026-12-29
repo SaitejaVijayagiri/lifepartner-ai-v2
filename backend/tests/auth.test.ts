@@ -722,6 +722,59 @@ describe('Auth Routes (Integration)', () => {
             }
         });
 
+        it('reuses a still-valid OTP on resend-otp so delayed emails remain usable', async () => {
+            const validExpiry = new Date(Date.now() + 20 * 60 * 1000);
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue({
+                id: 'reuse-otp-user',
+                full_name: 'Utkarsh',
+                is_verified: false,
+                otp_code: '482913',
+                otp_expires_at: validExpiry
+            });
+            (prisma.users.update as jest.Mock).mockResolvedValue({});
+
+            const res = await request(app)
+                .post('/auth/resend-otp')
+                .send({ email: 'reuse.otp@example.com' });
+
+            expect(res.status).toBe(200);
+            expect(res.body.success).toBe(true);
+            expect(res.body.retryAfter).toBe(60);
+            expect(prisma.users.update).toHaveBeenCalledWith(expect.objectContaining({
+                where: { id: 'reuse-otp-user' },
+                data: expect.objectContaining({
+                    otp_code: '482913'
+                })
+            }));
+        });
+
+        it('returns remainingAttempts when OTP is incorrect', async () => {
+            (prisma.users.findFirst as jest.Mock).mockResolvedValue({
+                id: 'attempts-user',
+                email: 'attempts@example.com',
+                otp_code: '112233',
+                otp_expires_at: new Date(Date.now() + 600000),
+                is_verified: false,
+                is_banned: false
+            });
+
+            const res = await request(app)
+                .post('/auth/verify-otp')
+                .send({ email: 'attempts@example.com', otp: '999999' });
+
+            expect(res.status).toBe(400);
+            expect(res.body.remainingAttempts).toBe(4);
+            expect(res.body.error).toContain('4 attempts remaining');
+        });
+
+        it('excludes internal @lifepartnerai.in and @example.com from marketing campaigns', () => {
+            const { EmailTracker } = require('../src/services/emailTracker');
+            const tracker = EmailTracker.getInstance();
+            expect(tracker.isMarketingExcluded('reviewer@lifepartnerai.in')).toBe(true);
+            expect(tracker.isMarketingExcluded('test@example.com')).toBe(true);
+            expect(tracker.isMarketingExcluded('real.user@gmail.com')).toBe(false);
+        });
+
         it('rejects reset-password shorter than 6 characters', async () => {
             const res = await request(app)
                 .post('/auth/reset-password')

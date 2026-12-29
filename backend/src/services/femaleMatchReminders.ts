@@ -516,7 +516,7 @@ export async function runFemaleMatchesReminderCampaign() {
                 pushSentCount++;
 
                 if (remainingEmailBudget > 0 && user.email && resend && user.is_verified) {
-                    const isSuppressed = await emailTracker.isSuppressed(user.email);
+                    const isSuppressed = emailTracker.isMarketingExcluded(user.email) || await emailTracker.isSuppressed(user.email);
                     if (isSuppressed) {
                         emailsSkippedSuppressed++;
                         continue;

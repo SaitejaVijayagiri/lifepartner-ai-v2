@@ -18,7 +18,28 @@ const DEFAULT_GOOGLE_CLIENT_ID = '326304538770-5tskm10njnb8e5kkh1gdp4as7sb7km9b.
 
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_LOCK_WINDOW_MS = 10 * 60 * 1000;
+const EMAIL_VERIFICATION_OTP_EXPIRY_MS = 30 * 60 * 1000; // 30 mins (tolerates temporary Gmail deferrals)
+const OTP_REUSE_MIN_REMAINING_MS = 5 * 60 * 1000; // Reuse still-valid OTP so delayed emails stay usable
 const otpFailureMap = new Map<string, { count: number; lockedUntil: number }>();
+
+function resolveReusableOtp(existingCode?: string | null, existingExpiresAt?: Date | string | null): {
+    otp: string;
+    otpExpiresAt: Date;
+    rotated: boolean;
+} {
+    const cleanExisting = typeof existingCode === 'string' ? existingCode.trim() : '';
+    if (/^\d{6}$/.test(cleanExisting) && existingExpiresAt) {
+        const expMs = new Date(existingExpiresAt).getTime();
+        if (Number.isFinite(expMs) && expMs - Date.now() >= OTP_REUSE_MIN_REMAINING_MS) {
+            return { otp: cleanExisting, otpExpiresAt: new Date(expMs), rotated: false };
+        }
+    }
+    return {
+        otp: generateSecureOtp(),
+        otpExpiresAt: new Date(Date.now() + EMAIL_VERIFICATION_OTP_EXPIRY_MS),
+        rotated: true
+    };
+}
 
 function generateSecureOtp(): string {
     return crypto.randomInt(100000, 1000000).toString();
@@ -39,7 +60,7 @@ function getOtpLockRemainingSec(key: string): number {
     return Math.ceil(remainingMs / 1000);
 }
 
-function recordOtpFailure(key: string): number {
+function recordOtpFailure(key: string): { lockedFor: number; remainingAttempts: number } {
     if (otpFailureMap.size > 5000) {
         const now = Date.now();
         for (const [k, v] of otpFailureMap.entries()) {
@@ -51,7 +72,10 @@ function recordOtpFailure(key: string): number {
     const nextCount = current.count + 1;
     const lockedUntil = nextCount >= OTP_MAX_ATTEMPTS ? Date.now() + OTP_LOCK_WINDOW_MS : 0;
     otpFailureMap.set(key, { count: nextCount, lockedUntil });
-    return lockedUntil > 0 ? Math.ceil(OTP_LOCK_WINDOW_MS / 1000) : 0;
+    return {
+        lockedFor: lockedUntil > 0 ? Math.ceil(OTP_LOCK_WINDOW_MS / 1000) : 0,
+        remainingAttempts: Math.max(0, OTP_MAX_ATTEMPTS - nextCount)
+    };
 }
 
 function clearOtpFailures(key: string): void {
@@ -201,11 +225,18 @@ router.post('/register', async (req, res) => {
                     : null;
 
                 const retryEmail = existingUser.email || email;
-                const shouldDispatchOtp = Boolean(retryEmail) && checkOtpDispatchCooldown(`resend:${retryEmail}`) === 0;
-                const otp = shouldDispatchOtp ? generateSecureOtp() : undefined;
-                const otpExpiresAt = shouldDispatchOtp ? new Date(Date.now() + 10 * 60 * 1000) : undefined;
+                const retryWaitSec = retryEmail ? getOtpDispatchRemainingSec(`resend:${retryEmail}`) : 0;
+                const shouldDispatchOtp = Boolean(retryEmail) && retryWaitSec === 0;
+                const reused = shouldDispatchOtp
+                    ? resolveReusableOtp(existingUser.otp_code, existingUser.otp_expires_at)
+                    : null;
+                const otp = reused?.otp;
+                const otpExpiresAt = reused?.otpExpiresAt;
                 if (retryEmail && shouldDispatchOtp) {
-                    clearOtpFailures(`verify:${retryEmail}`);
+                    markOtpDispatched(`resend:${retryEmail}`);
+                    if (reused?.rotated) {
+                        clearOtpFailures(`verify:${retryEmail}`);
+                    }
                 }
 
                 const updatedUser = await prisma.users.update({
@@ -274,6 +305,7 @@ router.post('/register', async (req, res) => {
                         true
                     );
                     if (!emailResult.sent) {
+                        clearOtpDispatchCooldown(`resend:${retryEmail}`);
                         return res.status(502).json({
                             error: "We couldn't send a verification email to that address. Please double-check your email and try again."
                         });
@@ -283,6 +315,8 @@ router.post('/register', async (req, res) => {
                 return res.json({
                     success: true,
                     requiresVerification: true,
+                    otpDispatched: shouldDispatchOtp,
+                    retryAfter: shouldDispatchOtp ? 60 : retryWaitSec,
                     userId: updatedUser.id,
                     user: {
                         id: updatedUser.id,
@@ -312,7 +346,7 @@ router.post('/register', async (req, res) => {
         const salt = await bcrypt.genSalt(10);
         const passwordHash = await bcrypt.hash(password, salt);
         const otp = generateSecureOtp();
-        const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
+        const otpExpiresAt = new Date(Date.now() + EMAIL_VERIFICATION_OTP_EXPIRY_MS); // 30 mins
 
         // 4. Transaction: Insert Unverified User + Profile (VIP perks granted only after OTP verification)
         const newUser = await prisma.$transaction(async (tx: any) => {
@@ -383,7 +417,7 @@ router.post('/register', async (req, res) => {
 
         // 5. Send Email Verification OTP before issuing any JWT token or activating perks
         if (targetEmail) {
-            checkOtpDispatchCooldown(`resend:${targetEmail}`);
+            markOtpDispatched(`resend:${targetEmail}`);
             clearOtpFailures(`verify:${targetEmail}`);
             const emailResult = await EmailService.sendVerificationOtpEmail(
                 targetEmail,
@@ -392,6 +426,7 @@ router.post('/register', async (req, res) => {
                 false
             );
             if (!emailResult.sent) {
+                clearOtpDispatchCooldown(`resend:${targetEmail}`);
                 return res.status(502).json({
                     error: "We couldn't send a verification email to that address. Please double-check your email and try again."
                 });
@@ -402,6 +437,8 @@ router.post('/register', async (req, res) => {
         res.json({
             success: true,
             requiresVerification: true,
+            otpDispatched: Boolean(targetEmail),
+            retryAfter: targetEmail ? 60 : 0,
             userId: newUser.id,
             user: {
                 id: newUser.id,
@@ -437,7 +474,7 @@ router.post('/verify-otp', async (req, res) => {
             return res.status(400).json({ error: "Email is required" });
         }
 
-        // Find user
+        // Find user + profile metadata in a single query
         const user = await prisma.users.findFirst({
             where: { email: { equals: normalizedEmail, mode: 'insensitive' } },
             select: {
@@ -454,7 +491,8 @@ router.post('/verify-otp', async (req, res) => {
                 avatar_url: true,
                 full_name: true,
                 gender: true,
-                age: true
+                age: true,
+                profiles: { select: { metadata: true } }
             }
         });
 
@@ -464,20 +502,25 @@ router.post('/verify-otp', async (req, res) => {
         const otpLockKey = `verify:${normalizedEmail}`;
         const lockRemaining = getOtpLockRemainingSec(otpLockKey);
         if (lockRemaining > 0) {
-            return res.status(429).json({ error: `Too many invalid OTP attempts. Please try again in ${lockRemaining}s.` });
+            return res.status(429).json({ error: `Too many invalid OTP attempts. Please try again in ${lockRemaining}s.`, retryAfter: lockRemaining });
         }
 
         // Validate OTP strictly (never bypass based on is_verified alone)
-        const submittedOtp = typeof otp === 'string' || typeof otp === 'number' ? String(otp).trim() : '';
+        const submittedOtp = typeof otp === 'string' || typeof otp === 'number' ? String(otp).replace(/\D/g, '').trim() : '';
         if (!submittedOtp || !user.otp_code || String(user.otp_code).trim() !== submittedOtp) {
-            const lockedFor = recordOtpFailure(otpLockKey);
+            const { lockedFor, remainingAttempts } = recordOtpFailure(otpLockKey);
             if (lockedFor > 0) {
-                return res.status(429).json({ error: `Too many invalid OTP attempts. Please try again in ${lockedFor}s.` });
+                return res.status(429).json({ error: `Too many invalid OTP attempts. Please try again in ${lockedFor}s.`, retryAfter: lockedFor });
             }
-            return res.status(400).json({ error: "Invalid OTP" });
+            return res.status(400).json({
+                error: remainingAttempts > 0
+                    ? `Invalid code. ${remainingAttempts} attempt${remainingAttempts === 1 ? '' : 's'} remaining.`
+                    : "Invalid OTP",
+                remainingAttempts
+            });
         }
         if (user.otp_expires_at && new Date().getTime() > new Date(user.otp_expires_at).getTime()) {
-            return res.status(400).json({ error: "OTP Expired" });
+            return res.status(400).json({ error: "OTP expired. Please tap Resend for a new code." });
         }
         clearOtpFailures(otpLockKey);
 
@@ -500,10 +543,10 @@ router.post('/verify-otp', async (req, res) => {
         });
         invalidateAuthCache(user.id);
 
-        // Send Welcome Email & record verified registration analytics on first verification
+        // Reuse profile metadata fetched with user (fallback only if missing on mock)
         const verifyPlatform = detectRequestPlatform(req, req.body?.platform);
-        let verifyMeta: any = {};
-        if (typeof (prisma as any)?.profiles?.findUnique === 'function') {
+        let verifyMeta: any = (user as any)?.profiles?.metadata || {};
+        if (!(user as any)?.profiles && typeof (prisma as any)?.profiles?.findUnique === 'function') {
             try {
                 const prof = await prisma.profiles.findUnique({ where: { user_id: user.id }, select: { metadata: true } });
                 verifyMeta = (prof?.metadata as any) || {};
@@ -630,26 +673,37 @@ router.post('/login', async (req, res) => {
                 });
             }
 
-            if (checkOtpDispatchCooldown(`resend:${verifyEmailTarget}`) === 0) {
-                const otp = generateSecureOtp();
-                const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
-                clearOtpFailures(`verify:${verifyEmailTarget}`);
+            const waitSec = getOtpDispatchRemainingSec(`resend:${verifyEmailTarget}`);
+            let otpDispatched = false;
+            if (waitSec === 0) {
+                const { otp, otpExpiresAt, rotated } = resolveReusableOtp(user.otp_code, user.otp_expires_at);
+                if (rotated) {
+                    clearOtpFailures(`verify:${verifyEmailTarget}`);
+                }
+                markOtpDispatched(`resend:${verifyEmailTarget}`);
                 await prisma.users.update({
                     where: { id: user.id },
                     data: { otp_code: otp, otp_expires_at: otpExpiresAt }
                 });
-                await EmailService.sendVerificationOtpEmail(
+                const sendRes = await EmailService.sendVerificationOtpEmail(
                     verifyEmailTarget,
                     user.full_name || 'there',
                     otp,
                     true
                 );
+                if (sendRes.sent) {
+                    otpDispatched = true;
+                } else {
+                    clearOtpDispatchCooldown(`resend:${verifyEmailTarget}`);
+                }
             }
 
-            console.log(`🔒 Blocked unverified login & requested OTP for: ${verifyEmailTarget}`);
+            console.log(`🔒 Blocked unverified login & requested OTP for: ${verifyEmailTarget} (dispatched: ${otpDispatched})`);
             return res.status(403).json({
                 error: "Please verify your email via OTP before signing in.",
                 requiresVerification: true,
+                otpDispatched,
+                retryAfter: otpDispatched ? 60 : waitSec,
                 email: verifyEmailTarget
             });
         }
@@ -714,18 +768,31 @@ router.post('/login', async (req, res) => {
 const OTP_DISPATCH_COOLDOWN_MS = 60 * 1000;
 const otpDispatchCooldownMap = new Map<string, number>();
 
-function checkOtpDispatchCooldown(key: string): number {
+function getOtpDispatchRemainingSec(key: string): number {
     const now = Date.now();
     const last = otpDispatchCooldownMap.get(key);
-    if (last && now - last < OTP_DISPATCH_COOLDOWN_MS) {
-        return Math.ceil((OTP_DISPATCH_COOLDOWN_MS - (now - last)) / 1000);
-    }
+    if (!last || now - last >= OTP_DISPATCH_COOLDOWN_MS) return 0;
+    return Math.ceil((OTP_DISPATCH_COOLDOWN_MS - (now - last)) / 1000);
+}
+
+function markOtpDispatched(key: string): void {
+    const now = Date.now();
     if (otpDispatchCooldownMap.size > 5000) {
         for (const [k, ts] of otpDispatchCooldownMap.entries()) {
             if (now - ts >= OTP_DISPATCH_COOLDOWN_MS) otpDispatchCooldownMap.delete(k);
         }
     }
     otpDispatchCooldownMap.set(key, now);
+}
+
+function clearOtpDispatchCooldown(key: string): void {
+    otpDispatchCooldownMap.delete(key);
+}
+
+function checkOtpDispatchCooldown(key: string): number {
+    const remaining = getOtpDispatchRemainingSec(key);
+    if (remaining > 0) return remaining;
+    markOtpDispatched(key);
     return 0;
 }
 
@@ -743,24 +810,26 @@ router.post('/resend-otp', async (req, res) => {
             });
         }
 
-        const retryAfter = checkOtpDispatchCooldown(`resend:${emailNormalized}`);
-        if (retryAfter > 0) {
-            return res.status(429).json({ error: `Please wait ${retryAfter}s before requesting another OTP.` });
-        }
-
-        // 1. Check User (case-insensitive)
+        // 1. Check User existence & status BEFORE consuming cooldown
         const user = await prisma.users.findFirst({
             where: { email: { equals: emailNormalized, mode: 'insensitive' as const } },
-            select: { id: true, full_name: true, is_verified: true }
+            select: { id: true, full_name: true, is_verified: true, otp_code: true, otp_expires_at: true }
         });
 
         if (!user) return res.status(404).json({ error: "User not found" });
-        if (user.is_verified) return res.json({ message: "User already verified" });
+        if (user.is_verified) return res.json({ success: true, alreadyVerified: true, message: "User already verified" });
 
-        // 2. Generate New OTP
-        const otp = generateSecureOtp();
-        const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 mins
-        clearOtpFailures(`verify:${emailNormalized}`);
+        const retryAfter = getOtpDispatchRemainingSec(`resend:${emailNormalized}`);
+        if (retryAfter > 0) {
+            return res.status(429).json({ error: `Please wait ${retryAfter}s before requesting another OTP.`, retryAfter });
+        }
+
+        // 2. Reuse still-valid OTP (>=5 min remaining) so delayed emails never break verification
+        const { otp, otpExpiresAt, rotated } = resolveReusableOtp(user.otp_code, user.otp_expires_at);
+        if (rotated) {
+            clearOtpFailures(`verify:${emailNormalized}`);
+        }
+        markOtpDispatched(`resend:${emailNormalized}`);
 
         // 3. Update DB
         await prisma.users.update({
@@ -770,7 +839,7 @@ router.post('/resend-otp', async (req, res) => {
 
         // 4. Send Email (never log plaintext OTPs in production)
         if (process.env.NODE_ENV !== 'production') {
-            console.log(`🔐 RESENT OTP dispatched for ${emailNormalized}`);
+            console.log(`🔐 RESENT OTP dispatched for ${emailNormalized} (rotated: ${rotated})`);
         }
 
         const emailResult = await EmailService.sendVerificationOtpEmail(
@@ -780,12 +849,17 @@ router.post('/resend-otp', async (req, res) => {
             true
         );
         if (!emailResult.sent) {
+            clearOtpDispatchCooldown(`resend:${emailNormalized}`);
             return res.status(502).json({
                 error: "We couldn't send a verification email to that address. Please check the email and try again."
             });
         }
 
-        res.json({ success: true, message: "OTP resent successfully" });
+        res.json({
+            success: true,
+            retryAfter: 60,
+            message: rotated ? "A new verification code has been sent." : "Your verification code has been resent."
+        });
 
     } catch (e) {
         console.error("Resend OTP Error", e);
@@ -912,11 +986,16 @@ router.post('/reset-password', async (req, res) => {
         if (!user) return res.status(400).json({ error: "Invalid request" });
 
         if (!user.otp_code || String(user.otp_code).trim() !== String(otp).trim()) {
-            const lockedFor = recordOtpFailure(resetLockKey);
+            const { lockedFor, remainingAttempts } = recordOtpFailure(resetLockKey);
             if (lockedFor > 0) {
-                return res.status(429).json({ error: `Too many invalid reset OTP attempts. Please try again in ${lockedFor}s.` });
+                return res.status(429).json({ error: `Too many invalid reset OTP attempts. Please try again in ${lockedFor}s.`, retryAfter: lockedFor });
             }
-            return res.status(400).json({ error: "Invalid OTP" });
+            return res.status(400).json({
+                error: remainingAttempts > 0
+                    ? `Invalid OTP. ${remainingAttempts} attempt${remainingAttempts === 1 ? '' : 's'} remaining.`
+                    : "Invalid OTP",
+                remainingAttempts
+            });
         }
         if (user.otp_expires_at && new Date().getTime() > user.otp_expires_at.getTime()) return res.status(400).json({ error: "OTP Expired" });
         clearOtpFailures(resetLockKey);

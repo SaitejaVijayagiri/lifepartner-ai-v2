@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Resend } from 'resend';
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_123'); // Default formatted key to prevent crash on init if missing
@@ -28,41 +29,32 @@ export class EmailService {
         }
 
         const safeName = EmailService.escapeHtml(name || 'there');
-        const subject = isResend ? 'Your Verification Code (Resend)' : 'Verify Your LifePartner AI Email';
+        const safeOtp = EmailService.escapeHtml(String(otp).trim());
+        const subject = `${safeOtp} is your LifePartner AI verification code`;
         const introLine = isResend
-            ? 'Please enter your new verification code below to complete your registration. This code is valid for 10 minutes.'
-            : 'Please enter the 6-digit verification code below to verify your email and activate your account. This code is valid for 10 minutes.';
+            ? 'Here is your verification code to activate your account. It stays valid for 30 minutes.'
+            : 'Enter this 6-digit code to verify your email and activate your account. It stays valid for 30 minutes.';
 
         try {
             const { data, error } = await resend.emails.send({
                 from: process.env.EMAIL_FROM || 'LifePartner AI <no-reply@lifepartnerai.in>',
                 to: email,
                 subject,
-                text: `Hello ${name || 'there'},\n\nYour LifePartner AI verification code is: ${otp}\n\nThis code expires in 10 minutes.\n\nIf you didn't request this code, you can safely ignore this email.`,
-                html: `
-                <div style="font-family: 'Helvetica Neue', Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
-                    <div style="background: linear-gradient(135deg, #E11D48 0%, #4F46E5 100%); padding: 30px; text-align: center;">
-                        <h1 style="color: white; margin: 0; font-size: 24px; font-weight: bold;">LifePartner AI</h1>
-                        <p style="color: rgba(255,255,255,0.9); margin-top: 5px; font-size: 14px;">Where Tradition Meets Technology</p>
-                    </div>
-                    <div style="padding: 40px 30px; text-align: center;">
-                        <h2 style="color: #1e293b; margin-bottom: 20px; font-size: 20px;">Verify Your Email Address</h2>
-                        <p style="color: #64748b; margin-bottom: 30px; line-height: 1.6;">
-                            Hello ${safeName},<br />
-                            ${introLine}
-                        </p>
-                        <div style="background-color: #f1f5f9; padding: 20px; border-radius: 8px; font-size: 32px; font-weight: bold; color: #4F46E5; letter-spacing: 5px; margin-bottom: 30px; display: inline-block;">
-                            ${otp}
-                        </div>
-                        <p style="color: #94a3b8; font-size: 12px; margin-top: 20px;">
-                            If you didn't request this code, you can safely ignore this email.
-                        </p>
-                    </div>
-                    <div style="background-color: #f8fafc; padding: 20px; text-align: center; border-top: 1px solid #e2e8f0;">
-                        <p style="color: #94a3b8; font-size: 12px; margin: 0;">© ${new Date().getFullYear()} LifePartner AI. All rights reserved.</p>
-                    </div>
-                </div>
-                `
+                headers: {
+                    'X-Entity-Ref-ID': crypto.randomUUID(),
+                    'Auto-Submitted': 'auto-generated',
+                },
+                tags: [
+                    { name: 'category', value: 'otp_verification' }
+                ],
+                text: `Hello ${name || 'there'},\n\nYour LifePartner AI verification code is: ${safeOtp}\n\nThis code is valid for 30 minutes.\n\nIf you didn't request this code, you can safely ignore this email.`,
+                html: `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:480px;margin:0 auto;padding:28px 24px;color:#111827;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;">
+  <p style="margin:0 0 16px;font-size:18px;font-weight:700;color:#4f46e5;">LifePartner AI</p>
+  <p style="margin:0 0 8px;font-size:15px;">Hi ${safeName},</p>
+  <p style="margin:0 0 20px;font-size:14px;line-height:1.5;color:#4b5563;">${introLine}</p>
+  <div style="margin:0 0 20px;padding:16px;background:#f3f4f6;border-radius:10px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#111827;">${safeOtp}</div>
+  <p style="margin:0;font-size:12px;line-height:1.5;color:#6b7280;">If you didn't request this code, you can safely ignore this email.</p>
+</div>`
             });
 
             if (error) {

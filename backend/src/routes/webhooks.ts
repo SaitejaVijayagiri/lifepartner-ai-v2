@@ -88,30 +88,48 @@ router.post('/resend', async (req, res) => {
                 await tracker.recordDelivery(recipientEmail, messageId);
             }
         }
+        // 3.5. Handle Delivery Delayed Events (track without suppressing)
+        else if (payload.type === 'email.delivery_delayed') {
+            if (recipientEmail) {
+                await tracker.recordDeliveryDelayed(recipientEmail, messageId, {
+                    subject: data.subject || undefined,
+                    reason: data.bounce?.message || data.reason || 'temporary_deferral'
+                });
+            }
+        }
         // 4. Handle Bounce & Suppression Events
         else if (payload.type === 'email.bounced' || payload.type === 'email.complained') {
             if (recipientEmail) {
-                console.log(`[Webhook] Resend bounced/complained email detected: ${recipientEmail}`);
-                await tracker.recordBounce(recipientEmail, payload.type);
-
-                // Find the user associated with this email (case-insensitive)
-                const user = await prisma.users.findFirst({
-                    where: { email: { equals: recipientEmail, mode: 'insensitive' } }
+                const bounceType = data.bounce?.type ? String(data.bounce.type) : null;
+                const isPermanent = payload.type === 'email.complained' || bounceType !== 'Transient';
+                console.log(`[Webhook] Resend ${payload.type} detected for ${recipientEmail} (type: ${bounceType || 'n/a'}, permanent: ${isPermanent})`);
+                await tracker.recordBounce(recipientEmail, payload.type, messageId, {
+                    bounceType,
+                    subType: data.bounce?.subType ? String(data.bounce.subType) : null,
+                    diagnosticCode: Array.isArray(data.bounce?.diagnosticCode) ? data.bounce.diagnosticCode : null,
+                    suppress: isPermanent
                 });
 
-                if (user) {
-                    if (!user.is_verified && isSignatureVerified) {
-                        console.log(`[Webhook] Deleting unverified user due to verified bounce: ${user.id}`);
-                        invalidateAuthCache(user.id);
-                        await prisma.users.delete({
-                            where: { id: user.id }
-                        }).catch((delErr: any) => {
-                            console.error(`[Webhook] Failed to delete bounced unverified user ${user.id}:`, delErr?.message || delErr);
-                        });
-                    } else if (!user.is_verified) {
-                        console.warn(`[Webhook] Bounced email for unverified user ${user.id}, skipping deletion (RESEND_WEBHOOK_SECRET not configured).`);
-                    } else {
-                        console.warn(`[Webhook] WARNING: Bounced email for a VERIFIED user: ${user.id}. Suppressed for future emails.`);
+                // Only delete unverified user on permanent bounces / complaints (not transient deferrals)
+                if (isPermanent) {
+                    const user = await prisma.users.findFirst({
+                        where: { email: { equals: recipientEmail, mode: 'insensitive' } }
+                    });
+
+                    if (user) {
+                        if (!user.is_verified && isSignatureVerified) {
+                            console.log(`[Webhook] Deleting unverified user due to verified bounce: ${user.id}`);
+                            invalidateAuthCache(user.id);
+                            await prisma.users.delete({
+                                where: { id: user.id }
+                            }).catch((delErr: any) => {
+                                console.error(`[Webhook] Failed to delete bounced unverified user ${user.id}:`, delErr?.message || delErr);
+                            });
+                        } else if (!user.is_verified) {
+                            console.warn(`[Webhook] Bounced email for unverified user ${user.id}, skipping deletion (RESEND_WEBHOOK_SECRET not configured).`);
+                        } else {
+                            console.warn(`[Webhook] WARNING: Bounced email for a VERIFIED user: ${user.id}. Suppressed for future emails.`);
+                        }
                     }
                 }
             }

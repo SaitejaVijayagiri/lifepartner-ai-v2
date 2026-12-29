@@ -1,14 +1,15 @@
 'use client';
 import { useToast } from '@/components/ui/Toast';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { api, getApiUrl, hasExplicitLogoutFlag } from '@/lib/api';
+import { api, hasExplicitLogoutFlag } from '@/lib/api';
+import { suggestEmailFix, getInboxShortcut } from '@/lib/emailUtils';
 
-import { Eye, EyeOff, Sparkles, ArrowLeft, Crown, ShieldCheck, Lock } from 'lucide-react';
+import { Eye, EyeOff, Sparkles, ArrowLeft, Crown, ShieldCheck, Lock, ExternalLink } from 'lucide-react';
 import { startGoogleOAuthFlow } from '@/lib/notifications';
 import { growthTracker } from '@/lib/growthTracker';
 import { useAuth } from '@/context/AuthContext';
@@ -86,6 +87,7 @@ function RegisterForm() {
     const [resendCooldown, setResendCooldown] = useState(0);
     const [resendLoading, setResendLoading] = useState(false);
     const [showGoogleGenderModal, setShowGoogleGenderModal] = useState(false);
+    const verifyingOtpRef = useRef(false);
 
     // Restore pending OTP state — but NOT if coming from a fresh "Create Account" CTA (?new=true)
     useEffect(() => {
@@ -94,16 +96,21 @@ function RegisterForm() {
             // Clear stale pending state so fresh register form is shown
             localStorage.removeItem('pendingVerificationEmail');
             localStorage.removeItem('pendingVerificationJustDispatched');
+            localStorage.removeItem('pendingVerificationRetryAfter');
             return;
         }
         const pendingEmail = localStorage.getItem('pendingVerificationEmail');
         if (pendingEmail && searchParams.get('resume_otp') === '1') {
             setForm(prev => ({ ...prev, email: pendingEmail }));
             setShowOtp(true);
+            const savedRetry = parseInt(localStorage.getItem('pendingVerificationRetryAfter') || '0', 10);
+            localStorage.removeItem('pendingVerificationRetryAfter');
             if (localStorage.getItem('pendingVerificationJustDispatched') === 'true') {
                 localStorage.removeItem('pendingVerificationJustDispatched');
-                setResendCooldown(60);
-                toast.success('A fresh verification code was sent to your email!');
+                setResendCooldown(savedRetry > 0 ? savedRetry : 60);
+                toast.success('A verification code was sent to your email!');
+            } else if (savedRetry > 0) {
+                setResendCooldown(savedRetry);
             }
         }
     }, [searchParams]);
@@ -118,20 +125,14 @@ function RegisterForm() {
     const handleResendOtp = async () => {
         try {
             setResendLoading(true);
-            const res = await fetch(`${getApiUrl()}/auth/resend-otp`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email: form.email.trim().toLowerCase() })
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                toast.error(data.error || 'Failed to resend code. Please try again.');
-                return;
+            const data = await api.auth.resendOtp(form.email.trim().toLowerCase());
+            setResendCooldown(typeof data?.retryAfter === 'number' && data.retryAfter > 0 ? data.retryAfter : 60);
+            toast.success(data?.message || 'Verification code sent! Check your inbox.');
+        } catch (err: any) {
+            if (typeof err?.data?.retryAfter === 'number' && err.data.retryAfter > 0) {
+                setResendCooldown(err.data.retryAfter);
             }
-            setResendCooldown(60);
-            toast.success('A new verification code has been sent!');
-        } catch {
-            toast.error('Failed to resend. Please try again.');
+            toast.error(err?.message || 'Failed to resend code. Please try again.');
         } finally {
             setResendLoading(false);
         }
@@ -189,9 +190,12 @@ function RegisterForm() {
                 });
                 if (res.requiresVerification) {
                     localStorage.setItem('pendingVerificationEmail', cleanEmail);
-                    setResendCooldown(60);
+                    setResendCooldown(typeof res.retryAfter === 'number' && res.retryAfter > 0 ? res.retryAfter : 60);
                     setShowOtp(true);
-                    toast.success('We sent a 6-digit verification code to your email!');
+                    toast.success(res.otpDispatched === false
+                        ? 'Please enter the verification code already sent to your email.'
+                        : 'We sent a 6-digit verification code to your email!'
+                    );
                 } else if (res.token) {
                     localStorage.removeItem('matches_cache_v2');
                     localStorage.removeItem('lifepartner_onboarding_data');
@@ -232,10 +236,13 @@ function RegisterForm() {
         }
     };
 
-    const handleVerifyOtp = async () => {
+    const handleVerifyOtp = async (otpOverride?: string) => {
+        const cleanOtp = (otpOverride ?? otp).replace(/\D/g, '').slice(0, 6);
+        if (cleanOtp.length < 6 || verifyingOtpRef.current) return;
+        verifyingOtpRef.current = true;
         try {
             setLoading(true);
-            const res = await api.auth.verifyOtp({ email: form.email, otp });
+            const res = await api.auth.verifyOtp({ email: form.email.trim().toLowerCase(), otp: cleanOtp });
             if (res.token) {
                 localStorage.removeItem('pendingVerificationEmail');
                 localStorage.removeItem('matches_cache_v2');
@@ -253,9 +260,9 @@ function RegisterForm() {
                     name: res.user?.name || savedName,
                     email: form.email.trim().toLowerCase(),
                     gender: savedGender,
-                    age: savedAge,
+                    age: res.user?.age || savedAge,
                     is_premium: Boolean(res.user?.is_premium ?? (savedGender === 'Female')),
-                    onboarding_completed: false
+                    onboarding_completed: res.requiresOnboarding === false
                 };
                 growthTracker.trackRegistrationCompleted(savedGender, 'email_otp');
 
@@ -265,7 +272,7 @@ function RegisterForm() {
                     api.profile.updateProfile({
                         name: res.user?.name || savedName,
                         gender: savedGender,
-                        age: savedAge,
+                        age: res.user?.age || savedAge,
                         is_premium: Boolean(res.user?.is_premium ?? (savedGender === 'Female')),
                         onboarding_completed: false,
                         isDraft: true
@@ -283,23 +290,25 @@ function RegisterForm() {
                     ? 'Email verified! Welcome Queen! 👑 Your Free VIP & Women-First Safety tools are active!'
                     : 'Email verified! Let’s complete your profile 🎉'
                 );
-                await authLogin(verifiedUser, res.token, true);
+                await authLogin(verifiedUser, res.token, res.requiresOnboarding !== false);
             }
         } catch (err: any) {
             const msg = err?.message || '';
             if (msg.toLowerCase().includes('expired')) {
-                toast.error('OTP has expired. Please request a new code.');
+                toast.error('OTP expired — please tap Resend for a new code.');
             } else if (msg.toLowerCase().includes('not found')) {
                 toast.error('Email not found. Please go back and register again.');
             } else {
-                toast.error('Invalid OTP. Please check the code and try again.');
+                toast.error(msg || 'Invalid OTP. Please check the code and try again.');
             }
         } finally {
+            verifyingOtpRef.current = false;
             setLoading(false);
         }
     };
 
     if (showOtp) {
+        const inboxShortcut = getInboxShortcut(form.email);
         return (
             <div className="min-h-[100dvh] flex items-center justify-center bg-slate-50 dark:bg-gray-900 font-sans text-gray-900 dark:text-gray-100 relative overflow-x-hidden overflow-y-auto px-4 py-6">
                 {/* Background Blobs for OTP Screen */}
@@ -320,14 +329,34 @@ function RegisterForm() {
                         </div>
                     </div>
                     <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-gray-100">Verify Your Email</h2>
-                    <p className="text-gray-500 dark:text-gray-400 text-sm sm:text-base">We sent a 6-digit code to<br /><strong className="text-gray-900 dark:text-gray-100 break-all">{form.email}</strong></p>
+                    <div className="space-y-2.5">
+                        <p className="text-gray-500 dark:text-gray-400 text-sm sm:text-base">We sent a 6-digit code to<br /><strong className="text-gray-900 dark:text-gray-100 break-all">{form.email}</strong></p>
+                        {inboxShortcut && (
+                            <a
+                                href={inboxShortcut.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors"
+                            >
+                                <span>{inboxShortcut.label}</span>
+                                <ExternalLink size={12} />
+                            </a>
+                        )}
+                    </div>
 
                     <Input
                         name="otp"
                         inputMode="numeric"
                         pattern="[0-9]*"
+                        autoFocus
                         value={otp}
-                        onChange={e => setOtp(e.target.value.replace(/\D/g, ''))}
+                        onChange={e => {
+                            const cleaned = e.target.value.replace(/\D/g, '').slice(0, 6);
+                            setOtp(cleaned);
+                            if (cleaned.length === 6 && !loading) {
+                                handleVerifyOtp(cleaned);
+                            }
+                        }}
                         placeholder="000000"
                         autoComplete="one-time-code"
                         className="text-center text-2xl sm:text-3xl tracking-[0.45em] sm:tracking-[0.8em] font-mono h-14 sm:h-16 bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-900 dark:text-gray-100 focus:border-indigo-500 rounded-xl transition-all"
@@ -341,6 +370,39 @@ function RegisterForm() {
                     >
                         {loading ? 'Verifying...' : 'Verify & Continue'}
                     </Button>
+
+                    <p className="text-[11px] text-gray-500 dark:text-gray-400 text-center px-2 leading-relaxed">
+                        Don&apos;t see the email? Check <strong>Spam</strong> or <strong>Promotions</strong> — delivery can occasionally take a few minutes. The code stays valid for 30 minutes.
+                    </p>
+
+                    <div className="relative flex py-1 items-center">
+                        <div className="flex-grow border-t border-gray-200 dark:border-gray-800"></div>
+                        <span className="flex-shrink mx-3 text-[10px] font-bold uppercase tracking-wider text-gray-400">or skip waiting</span>
+                        <div className="flex-grow border-t border-gray-200 dark:border-gray-800"></div>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            const chosen = form.gender || localStorage.getItem('pendingUserGender') || '';
+                            const selectedAge = form.age || localStorage.getItem('pendingUserAge') || '';
+                            const selectedCountry = localStorage.getItem('pendingUserCountry') || '';
+                            localStorage.removeItem('pendingVerificationEmail');
+                            startGoogleOAuthFlow({
+                                ...(chosen ? { gender: chosen, looking_for: chosen === 'Female' ? 'Male' : 'Female' } : {}),
+                                age: selectedAge,
+                                intent: intentParam,
+                                country: selectedCountry,
+                                referralCode: form.referralCode
+                            });
+                        }}
+                        className="w-full flex items-center justify-center h-12 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-800 transition-all shadow-sm"
+                    >
+                        <img src="/icons/google.svg" className="w-5 h-5 mr-3" alt="Google" />
+                        <span className="text-sm font-bold text-gray-700 dark:text-gray-200">
+                            Continue with Google (Instant Verification)
+                        </span>
+                    </button>
 
                     <p className="text-[11px] text-gray-500 dark:text-gray-400 text-center px-2 leading-relaxed">
                         By signing up, you agree to our{' '}
@@ -600,6 +662,19 @@ function RegisterForm() {
                                 value={form.email}
                                 onChange={e => setForm({ ...form, email: e.target.value })}
                             />
+                            {(() => {
+                                const suggested = suggestEmailFix(form.email);
+                                if (!suggested) return null;
+                                return (
+                                    <button
+                                        type="button"
+                                        onClick={() => setForm(prev => ({ ...prev, email: suggested }))}
+                                        className="text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline ml-1 text-left"
+                                    >
+                                        Did you mean <strong>{suggested}</strong>? Tap to fix
+                                    </button>
+                                );
+                            })()}
                         </div>
 
                         <div className="space-y-1">

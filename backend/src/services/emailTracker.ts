@@ -94,6 +94,17 @@ export class EmailTracker {
         return this.initPromise;
     }
 
+    /**
+     * Excludes internal/non-routable domains (like @lifepartnerai.in without MX)
+     * from marketing/reminder campaigns to protect sender reputation.
+     */
+    public isMarketingExcluded(email: string): boolean {
+        const normalized = (email || '').toLowerCase().trim();
+        const domain = normalized.split('@')[1] || '';
+        if (!domain || !domain.includes('.')) return true;
+        return domain === 'lifepartnerai.in' || domain === 'example.com' || domain.endsWith('.local') || domain === 'gkwil.com';
+    }
+
     public async isSuppressed(email: string): Promise<boolean> {
         if (!email) return true;
         const normalized = email.toLowerCase().trim();
@@ -122,26 +133,59 @@ export class EmailTracker {
         return false;
     }
 
-    public async recordBounce(email: string, reason: string = 'bounced') {
+    public async recordBounce(
+        email: string,
+        reason: string = 'bounced',
+        messageId?: string | null,
+        bounceMeta?: { bounceType?: string | null; subType?: string | null; diagnosticCode?: string[] | null; suppress?: boolean }
+    ) {
         const normalized = (email || '').toLowerCase().trim();
         if (!normalized) return;
 
-        this.suppressedSet.add(normalized);
+        const shouldSuppress = bounceMeta?.suppress !== false;
+        const metadataObj = {
+            reason,
+            ...(bounceMeta?.bounceType ? { bounceType: bounceMeta.bounceType } : {}),
+            ...(bounceMeta?.subType ? { subType: bounceMeta.subType } : {}),
+            ...(Array.isArray(bounceMeta?.diagnosticCode) && bounceMeta.diagnosticCode.length > 0
+                ? { diagnosticCode: bounceMeta.diagnosticCode[0].slice(0, 400) }
+                : {})
+        };
+
+        if (shouldSuppress) {
+            this.suppressedSet.add(normalized);
+        }
         try {
-            await prisma.$executeRawUnsafe(`
-                INSERT INTO email_suppressions (email, reason)
-                VALUES ($1, $2)
-                ON CONFLICT (email) DO UPDATE SET reason = $2, created_at = now();
-            `, normalized, reason);
+            if (shouldSuppress) {
+                await prisma.$executeRawUnsafe(`
+                    INSERT INTO email_suppressions (email, reason)
+                    VALUES ($1, $2)
+                    ON CONFLICT (email) DO UPDATE SET reason = $2, created_at = now();
+                `, normalized, reason);
+            }
 
             await prisma.$executeRawUnsafe(`
-                INSERT INTO email_events (event_type, email, metadata)
-                VALUES ('bounced', $1, jsonb_build_object('reason', $2::text));
-            `, normalized, reason);
+                INSERT INTO email_events (event_type, email, message_id, metadata)
+                VALUES ('bounced', $1, $2, $3::jsonb);
+            `, normalized, messageId || null, JSON.stringify(metadataObj));
 
-            console.log(`[EmailTracker] 🛑 Recorded bounce & suppressed: ${normalized}`);
+            console.log(`[EmailTracker] 🛑 Recorded ${shouldSuppress ? 'bounce & suppressed' : 'transient bounce (not suppressed)'}: ${normalized}`);
         } catch (e: any) {
             console.error('[EmailTracker] Error recording bounce:', e.message);
+        }
+    }
+
+    public async recordDeliveryDelayed(email: string, messageId?: string | null, metadata?: Record<string, any>) {
+        const normalized = (email || '').toLowerCase().trim();
+        if (!normalized) return;
+        try {
+            await prisma.$executeRawUnsafe(`
+                INSERT INTO email_events (event_type, email, message_id, metadata)
+                VALUES ('delivery_delayed', $1, $2, $3::jsonb);
+            `, normalized, messageId || null, JSON.stringify(metadata || {}));
+            console.warn(`[EmailTracker] ⏳ Delivery delayed for: ${normalized}${messageId ? ` (${messageId})` : ''}`);
+        } catch (e: any) {
+            console.error('[EmailTracker] Error recording delivery_delayed:', e.message);
         }
     }
 

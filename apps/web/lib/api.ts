@@ -913,6 +913,7 @@ export const api = {
         logout: () => fetchAPI('/auth/logout', { method: 'POST' }),
         sendOtp: (mobile: string) => fetchAPI('/auth/send-otp', { method: 'POST', body: JSON.stringify({ mobile }) }),
         verifyOtp: (payload: { email: string, otp: string }) => fetchAPI('/auth/verify-otp', { method: 'POST', body: JSON.stringify(payload) }),
+        resendOtp: (email: string) => fetchAPI('/auth/resend-otp', { method: 'POST', body: JSON.stringify({ email }) }),
         getToken: () => fetchAPI('/auth/token'),
     },
     profile: {

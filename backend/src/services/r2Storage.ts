@@ -48,12 +48,33 @@ const getS3Client = (): S3Client => {
     return s3Client;
 };
 
+const PRIVATE_R2_PREFIXES = ['verifications/', 'chat/'];
+
 const getBucketName = (): string => {
     const bucket = process.env.R2_BUCKET_NAME;
     if (!bucket) {
         throw new Error('R2_BUCKET_NAME environment variable is missing.');
     }
     return bucket;
+};
+
+/**
+ * Resolves the dedicated private bucket for sensitive media (verifications/, chat/).
+ * Falls back to R2_BUCKET_NAME only when R2_PRIVATE_BUCKET_NAME is not configured.
+ */
+export const getPrivateBucketName = (): string => {
+    return (process.env.R2_PRIVATE_BUCKET_NAME || '').trim() || getBucketName();
+};
+
+const isPrivateR2Key = (key: string): boolean => {
+    return PRIVATE_R2_PREFIXES.some((prefix) => key.startsWith(prefix));
+};
+
+const resolveBucketForKey = (key: string, forcePrivate?: boolean): string => {
+    if (forcePrivate === true || isPrivateR2Key(key)) {
+        return getPrivateBucketName();
+    }
+    return getBucketName();
 };
 
 const isValidR2Key = (key: string): boolean => {
@@ -87,7 +108,7 @@ export const uploadBufferToR2 = async (
 
     try {
         const client = getS3Client();
-        const bucket = getBucketName();
+        const bucket = isPublic ? getBucketName() : getPrivateBucketName();
 
         await client.send(
             new PutObjectCommand({
@@ -98,7 +119,7 @@ export const uploadBufferToR2 = async (
             })
         );
 
-        console.log(`✅ [Cloudflare R2] Uploaded buffer to: ${key}`);
+        console.log(`✅ [Cloudflare R2] Uploaded buffer to ${bucket}: ${key}`);
 
         // If a public domain is configured and asset is explicitly public:
         const publicDomain = process.env.R2_PUBLIC_DOMAIN;
@@ -119,8 +140,8 @@ export const uploadBufferToR2 = async (
             };
         }
 
-        // For private media (e.g. chat), generate a secure pre-signed URL (valid for 24 hours for chat delivery)
-        const presignedUrl = await getSignedDownloadUrl(key, 86400); // 24 hours
+        // For private media (e.g. chat, verifications), generate a secure pre-signed URL against the private bucket
+        const presignedUrl = await getSignedDownloadUrl(key, 86400, true); // 24 hours
         return {
             url: presignedUrl || key,
             key,
@@ -171,13 +192,14 @@ export const uploadBase64ToR2 = async (
  */
 export const getSignedDownloadUrl = async (
     key: string,
-    expiresInSeconds: number = 300
+    expiresInSeconds: number = 300,
+    forcePrivate?: boolean
 ): Promise<string | null> => {
     if (!isR2Configured() || !isValidR2Key(key)) return null;
 
     try {
         const client = getS3Client();
-        const bucket = getBucketName();
+        const bucket = resolveBucketForKey(key, forcePrivate);
 
         const command = new GetObjectCommand({
             Bucket: bucket,
@@ -191,8 +213,6 @@ export const getSignedDownloadUrl = async (
         return null;
     }
 };
-
-const PRIVATE_R2_PREFIXES = ['verifications/', 'chat/'];
 
 /**
  * Extracts a validated private R2 object key from:
@@ -245,7 +265,7 @@ export const resolvePrivateR2Url = async (
     if (!urlOrKey || typeof urlOrKey !== 'string') return '';
     const key = extractR2PrivateKey(urlOrKey);
     if (!key || !isR2Configured()) return urlOrKey;
-    const signed = await getSignedDownloadUrl(key, expiresInSeconds);
+    const signed = await getSignedDownloadUrl(key, expiresInSeconds, true);
     return signed || urlOrKey;
 };
 
@@ -273,7 +293,7 @@ export const uploadBase64ToR2PrivateKey = async (
 
         const buffer = Buffer.from(cleanB64, 'base64');
         const client = getS3Client();
-        const bucket = getBucketName();
+        const bucket = getPrivateBucketName();
 
         await client.send(
             new PutObjectCommand({
@@ -284,7 +304,7 @@ export const uploadBase64ToR2PrivateKey = async (
             })
         );
 
-        console.log(`✅ [Cloudflare R2] Uploaded private object: ${key}`);
+        console.log(`✅ [Cloudflare R2] Uploaded private object to ${bucket}: ${key}`);
         return `r2://${key}`;
     } catch (e: any) {
         console.error(`❌ [Cloudflare R2] Private base64 upload failed for ${key}:`, e?.message || e);
@@ -295,12 +315,12 @@ export const uploadBase64ToR2PrivateKey = async (
 /**
  * Deletes an object from Cloudflare R2 by key.
  */
-export const deleteFromR2 = async (key: string): Promise<boolean> => {
+export const deleteFromR2 = async (key: string, forcePrivate?: boolean): Promise<boolean> => {
     if (!isR2Configured() || !isValidR2Key(key)) return false;
 
     try {
         const client = getS3Client();
-        const bucket = getBucketName();
+        const bucket = resolveBucketForKey(key, forcePrivate);
 
         await client.send(
             new DeleteObjectCommand({
@@ -308,7 +328,7 @@ export const deleteFromR2 = async (key: string): Promise<boolean> => {
                 Key: key,
             })
         );
-        console.log(`🗑️ [Cloudflare R2] Deleted object: ${key}`);
+        console.log(`🗑️ [Cloudflare R2] Deleted object from ${bucket}: ${key}`);
         return true;
     } catch (e: any) {
         console.error(`❌ [Cloudflare R2] Delete failed for ${key}:`, e?.message || e);
@@ -319,12 +339,12 @@ export const deleteFromR2 = async (key: string): Promise<boolean> => {
 /**
  * Retrieves an object stream and metadata from Cloudflare R2 by key.
  */
-export const getObjectFromR2 = async (key: string): Promise<{ body: any; contentType: string } | null> => {
+export const getObjectFromR2 = async (key: string, forcePrivate?: boolean): Promise<{ body: any; contentType: string } | null> => {
     if (!isR2Configured() || !isValidR2Key(key)) return null;
 
     try {
         const client = getS3Client();
-        const bucket = getBucketName();
+        const bucket = resolveBucketForKey(key, forcePrivate);
 
         const response = await client.send(
             new GetObjectCommand({

@@ -50,7 +50,7 @@ jest.mock('../src/services/r2Storage', () => {
 });
 
 import { prisma } from '../src/prisma';
-import { extractR2PrivateKey } from '../src/services/r2Storage';
+import { extractR2PrivateKey, getPrivateBucketName } from '../src/services/r2Storage';
 
 describe('Verification R2 Security', () => {
     let app: any;
@@ -76,6 +76,22 @@ describe('Verification R2 Security', () => {
         expect(extractR2PrivateKey('https://pub-abc.r2.dev/profiles/u1/public.jpg')).toBeNull();
         expect(extractR2PrivateKey('data:image/jpeg;base64,abc')).toBeNull();
         expect(extractR2PrivateKey('https://evil.example.com/verifications/u1/doc.jpg')).toBeNull();
+    });
+
+    it('getPrivateBucketName prefers R2_PRIVATE_BUCKET_NAME and falls back to R2_BUCKET_NAME', () => {
+        const prevPub = process.env.R2_BUCKET_NAME;
+        const prevPriv = process.env.R2_PRIVATE_BUCKET_NAME;
+        try {
+            process.env.R2_BUCKET_NAME = 'lifepartner-media';
+            delete process.env.R2_PRIVATE_BUCKET_NAME;
+            expect(getPrivateBucketName()).toBe('lifepartner-media');
+
+            process.env.R2_PRIVATE_BUCKET_NAME = 'lifepartner-private';
+            expect(getPrivateBucketName()).toBe('lifepartner-private');
+        } finally {
+            if (prevPub === undefined) delete process.env.R2_BUCKET_NAME; else process.env.R2_BUCKET_NAME = prevPub;
+            if (prevPriv === undefined) delete process.env.R2_PRIVATE_BUCKET_NAME; else process.env.R2_PRIVATE_BUCKET_NAME = prevPriv;
+        }
     });
 
     it('GET /verification/admin/pending re-signs private URLs with 15-min TTL and disables caching', async () => {

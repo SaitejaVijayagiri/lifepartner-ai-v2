@@ -303,6 +303,10 @@ if (shouldListen) {
                 const { initWeeklyCuratedMatchesCron } = require('./services/weeklyCuratedMatches');
                 initWeeklyCuratedMatchesCron();
 
+                // Start Timezone-Aware New Year 2027 Wish Cron (auto-expires Jan 2, 2027 UTC)
+                const { initNewYear2027WishCron } = require('./services/newYearWish');
+                initNewYear2027WishCron();
+
                 // ⏰ Auto-cleanup expired stories (guarded across Cloud Run replicas)
                 const { cleanupExpiredStories } = require('./services/storyCleanup');
                 const bootCleanupTimer = setTimeout(() => {

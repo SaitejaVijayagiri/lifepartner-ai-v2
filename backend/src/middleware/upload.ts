@@ -1,6 +1,7 @@
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 
 // Multer Config (Disk Storage for Stability + Large Files)
 const storage = multer.diskStorage({
@@ -15,7 +16,9 @@ const storage = multer.diskStorage({
         cb(null, uploadDir);
     },
     filename: (req, file, cb) => {
-        cb(null, `${Date.now()}-${file.originalname.replace(/[^a-zA-Z0-9.-]/g, '_')}`);
+        const nonce = crypto.randomBytes(4).toString('hex');
+        const safeOriginal = path.basename(file.originalname || 'upload').replace(/[^a-zA-Z0-9.-]/g, '_');
+        cb(null, `${Date.now()}-${nonce}-${safeOriginal}`);
     }
 });
 
@@ -55,8 +58,18 @@ export const upload = multer({
             return cb(new Error(`Invalid file extension. Allowed: ${allowedExts.join(', ')}`));
         }
 
-        if (mime.startsWith('video/') || mime.startsWith('image/') || mime.startsWith('audio/')) {
+        const imageExts = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.jfif', '.heic', '.heif', '.avif']);
+        const videoExts = new Set(['.mp4', '.mov', '.webm']);
+        const audioExts = new Set(['.mp3', '.wav', '.m4a', '.ogg', '.aac', '.webm']);
+
+        if (mime.startsWith('image/') && imageExts.has(ext)) {
             cb(null, true);
+        } else if (mime.startsWith('video/') && videoExts.has(ext)) {
+            cb(null, true);
+        } else if (mime.startsWith('audio/') && audioExts.has(ext)) {
+            cb(null, true);
+        } else if (mime.startsWith('image/') || mime.startsWith('video/') || mime.startsWith('audio/')) {
+            cb(new Error('File extension does not match its media type.'));
         } else {
             cb(new Error('Only video, image, and audio mimetypes are allowed!'));
         }

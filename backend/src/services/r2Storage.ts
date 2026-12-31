@@ -192,6 +192,106 @@ export const getSignedDownloadUrl = async (
     }
 };
 
+const PRIVATE_R2_PREFIXES = ['verifications/', 'chat/'];
+
+/**
+ * Extracts a validated private R2 object key from:
+ *   - canonical URI: r2://verifications/...
+ *   - bare key:      verifications/...
+ *   - legacy URL:    https://*.r2.dev/verifications/...
+ *   - presigned URL: https://*.r2.cloudflarestorage.com/<bucket>/verifications/...
+ * Returns null for non-R2 URLs, public prefixes, or unsafe keys.
+ */
+export const extractR2PrivateKey = (urlOrKey: string | null | undefined): string | null => {
+    if (!urlOrKey || typeof urlOrKey !== 'string') return null;
+    const raw = urlOrKey.trim();
+    if (!raw || raw.startsWith('data:')) return null;
+
+    let candidate = '';
+    if (raw.startsWith('r2://')) {
+        candidate = raw.slice('r2://'.length).replace(/^\/+/, '');
+    } else if (PRIVATE_R2_PREFIXES.some((p) => raw.startsWith(p))) {
+        candidate = raw;
+    } else if (raw.includes('.r2.dev/') || raw.includes('.r2.cloudflarestorage.com/')) {
+        try {
+            const parsed = new URL(raw);
+            const pathNoSlash = decodeURIComponent(parsed.pathname).replace(/^\/+/, '');
+            const idx = PRIVATE_R2_PREFIXES
+                .map((p) => pathNoSlash.indexOf(p))
+                .find((i) => i >= 0);
+            if (idx !== undefined && idx >= 0) {
+                candidate = pathNoSlash.slice(idx);
+            }
+        } catch {
+            return null;
+        }
+    }
+
+    if (!candidate) return null;
+    if (!isValidR2Key(candidate)) return null;
+    if (!PRIVATE_R2_PREFIXES.some((p) => candidate.startsWith(p))) return null;
+    return candidate;
+};
+
+/**
+ * Generates a fresh short-lived pre-signed download URL for a private R2 object.
+ * Defaults to 900s (15 minutes) following least-privilege access standards.
+ * Non-R2 values (e.g., base64 or external URLs) are returned unchanged.
+ */
+export const resolvePrivateR2Url = async (
+    urlOrKey: string | null | undefined,
+    expiresInSeconds: number = 900
+): Promise<string> => {
+    if (!urlOrKey || typeof urlOrKey !== 'string') return '';
+    const key = extractR2PrivateKey(urlOrKey);
+    if (!key || !isR2Configured()) return urlOrKey;
+    const signed = await getSignedDownloadUrl(key, expiresInSeconds);
+    return signed || urlOrKey;
+};
+
+/**
+ * Uploads a private base64 asset to R2 and returns its canonical key URI (`r2://<key>`),
+ * avoiding persisting expiring presigned URLs or signing parameters in the database.
+ */
+export const uploadBase64ToR2PrivateKey = async (
+    base64Data: string,
+    key: string
+): Promise<string | null> => {
+    if (!isR2Configured() || !isValidR2Key(key)) return null;
+
+    try {
+        let cleanB64 = base64Data;
+        let contentType = 'image/jpeg';
+
+        if (base64Data.startsWith('data:')) {
+            const match = base64Data.match(/^data:([^;]+);base64,(.+)$/);
+            if (match) {
+                contentType = match[1];
+                cleanB64 = match[2];
+            }
+        }
+
+        const buffer = Buffer.from(cleanB64, 'base64');
+        const client = getS3Client();
+        const bucket = getBucketName();
+
+        await client.send(
+            new PutObjectCommand({
+                Bucket: bucket,
+                Key: key,
+                Body: buffer,
+                ContentType: contentType,
+            })
+        );
+
+        console.log(`✅ [Cloudflare R2] Uploaded private object: ${key}`);
+        return `r2://${key}`;
+    } catch (e: any) {
+        console.error(`❌ [Cloudflare R2] Private base64 upload failed for ${key}:`, e?.message || e);
+        return null;
+    }
+};
+
 /**
  * Deletes an object from Cloudflare R2 by key.
  */

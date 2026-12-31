@@ -56,6 +56,7 @@ router.get(['/', '/proxy'], async (req, res) => {
 
         // Cache aggressively — profile photos don't change often
         res.set('Access-Control-Allow-Origin', '*');
+        res.set('X-Content-Type-Options', 'nosniff');
         res.set('Content-Type', contentType);
         res.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800'); // 1 day fresh, 7 days stale
         res.set('X-Proxy-Source', 'supabase');

@@ -110,12 +110,14 @@ describe('Photo upload regression fixes', () => {
             check('clip.MOV', 'video/quicktime'),
             check('blob', 'image/jpeg'),
             check('evil.svg', 'image/svg+xml'),
-        ]).then(([heic, avif, mov, blob, svg]) => {
+            check('disguised.mp4', 'image/jpeg'),
+        ]).then(([heic, avif, mov, blob, svg, mismatch]) => {
             expect(heic.ok).toBe(true);
             expect(avif.ok).toBe(true);
             expect(mov.ok).toBe(true);
             expect(blob.ok).toBe(true);
             expect(svg.ok).toBe(false);
+            expect(mismatch.ok).toBe(false);
         });
     });
 
@@ -148,6 +150,11 @@ describe('Photo upload regression fixes', () => {
             expect.stringMatching(/^profiles\/upload-test-user\/photo_.*\.png$/),
             true
         );
+    });
+
+    it('GET /photo/r2/verifications/* blocks private verification assets with 403', async () => {
+        const res = await request(app).get('/photo/r2/verifications/user-1/selfie.jpg');
+        expect(res.status).toBe(403);
     });
 
     it('PUT /profile/me returns 400 when all submitted photos are rejected', async () => {

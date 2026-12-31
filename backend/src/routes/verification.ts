@@ -5,7 +5,7 @@ import { adminAuth } from '../middleware/adminAuth';
 import { matchCache } from './matches';
 import { ModerationService } from '../services/moderation';
 import { ImageOptimizer } from '../services/imageOptimizer';
-import { isR2Configured, uploadBase64ToR2 } from '../services/r2Storage';
+import { isR2Configured, uploadBase64ToR2PrivateKey, resolvePrivateR2Url } from '../services/r2Storage';
 import { isUserIdVerified } from '../utils/idVerification';
 import { callGeminiGenerate, isGeminiConfigured } from '../utils/geminiClient';
 import { trackFeatureActivity } from '../services/featureAnalytics';
@@ -185,8 +185,10 @@ router.post('/request', authenticateToken, async (req: any, res) => {
                     const mimeMatch = cleanDoc.match(/^data:image\/([a-zA-Z0-9+]+);/);
                     const rawSub = (mimeMatch?.[1] || 'jpeg').toLowerCase();
                     const ext = rawSub === 'png' ? '.png' : rawSub === 'webp' ? '.webp' : '.jpg';
-                    const r2Url = await uploadBase64ToR2(cleanDoc, `verifications/${userId}/doc_${Date.now()}${ext}`, false);
-                    if (r2Url) storedDocUrl = r2Url;
+                    // Store canonical private object URI (r2://verifications/...) rather than persisting
+                    // expiring presigned URLs or signing query parameters in the database.
+                    const privateUri = await uploadBase64ToR2PrivateKey(cleanDoc, `verifications/${userId}/doc_${Date.now()}${ext}`);
+                    if (privateUri) storedDocUrl = privateUri;
                 } catch (uploadErr: any) {
                     console.warn('[verification] R2 upload warning:', uploadErr?.message || uploadErr);
                 }
@@ -319,13 +321,19 @@ router.get('/admin/pending', authenticateToken, adminAuth, async (req, res) => {
             }
         });
 
-        const mapped = result.map(r => ({
-            ...r,
-            name: r.users?.full_name,
-            email: r.users?.email,
-            photo_url: r.users?.avatar_url
-        }));
+        // Re-sign private verification selfies with short-lived (15 min) URLs for admin review
+        const mapped = await Promise.all(
+            result.map(async (r) => ({
+                ...r,
+                document_url: r.document_url ? await resolvePrivateR2Url(r.document_url, 900) : r.document_url,
+                name: r.users?.full_name,
+                email: r.users?.email,
+                photo_url: r.users?.avatar_url
+            }))
+        );
 
+        res.set('Cache-Control', 'no-store, private');
+        res.set('Pragma', 'no-cache');
         res.json(mapped);
     } catch (e) {
         console.error(e);

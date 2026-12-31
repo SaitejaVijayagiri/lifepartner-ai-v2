@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { api } from '@/lib/api';
+import { api, getApiUrl } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
 import { RELIGION_OPTIONS, ZODIAC_OPTIONS } from '@/lib/religionUtils';
 import Cropper from 'react-easy-crop';
@@ -41,19 +41,39 @@ function rotateSize(width: number, height: number, rotation: number) {
     };
 }
 
+async function loadCorsSafeImage(imageSrc: string): Promise<HTMLImageElement> {
+    const load = (src: string) =>
+        new Promise<HTMLImageElement>((resolve, reject) => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => resolve(img);
+            img.onerror = (err) => reject(err);
+            img.src = src;
+        });
+
+    try {
+        return await load(imageSrc);
+    } catch (firstErr) {
+        // Fallback via backend /photo/r2/* proxy (sets Access-Control-Allow-Origin: *)
+        // when the public r2.dev domain does not return CORS headers for canvas editing.
+        if (typeof imageSrc === 'string' && imageSrc.includes('.r2.dev/')) {
+            const keyMatch = imageSrc.match(/\.r2\.dev\/((?:profiles|stories|reels|instants|avatars|public)\/[^?#]+)$/);
+            if (keyMatch && keyMatch[1]) {
+                const proxySrc = `${getApiUrl()}/photo/r2/${keyMatch[1]}`;
+                return await load(proxySrc);
+            }
+        }
+        throw firstErr;
+    }
+}
+
 async function getCroppedImg(
     imageSrc: string,
     pixelCrop: { x: number; y: number; width: number; height: number },
     rotation = 0,
     filter = 'none'
 ): Promise<string> {
-    const image = new Image();
-    image.crossOrigin = 'anonymous';
-    image.src = imageSrc;
-    await new Promise((resolve, reject) => {
-        image.onload = resolve;
-        image.onerror = reject;
-    });
+    const image = await loadCorsSafeImage(imageSrc);
 
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
@@ -161,7 +181,9 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
 
             if (newPhotos.length > 0) {
                 const cleanExisting = basePhotos.filter((p: string) => !isImportedGoogle(p));
-                const updatedPhotos = [...newPhotos, ...cleanExisting].slice(0, MAX_PROFILE_PHOTOS);
+                // Keep existing primary photo at index 0 so adding secondary photos never overwrites it
+                // or triggers strict primary-face rejection on non-portrait gallery pictures.
+                const updatedPhotos = [...cleanExisting, ...newPhotos].slice(0, MAX_PROFILE_PHOTOS);
                 setFormData((prev: any) => ({
                     ...prev,
                     photos: updatedPhotos,
@@ -293,6 +315,9 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
 
             const res = await api.profile.updateProfile(payload);
             if (res.success) {
+                if (Array.isArray(res.rejectedPhotos) && res.rejectedPhotos.length > 0) {
+                    toast.error(res.message || `${res.rejectedPhotos.length} photo(s) were skipped during upload.`);
+                }
                 try { localStorage.removeItem('matches_cache_v2'); } catch (_) {}
                 onSave(res.profile || formData);
             }

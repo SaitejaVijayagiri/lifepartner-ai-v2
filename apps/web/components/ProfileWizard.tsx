@@ -1313,7 +1313,8 @@ export default function ProfileWizard({ onComplete }: { onComplete: (data: any) 
 
                                         if (newPhotos.length > 0) {
                                             const cleanExisting = basePhotos.filter((p: string) => !isImportedGoogle(p));
-                                            update('photos', [...newPhotos, ...cleanExisting].slice(0, MAX_PROFILE_PHOTOS));
+                                            // Keep existing main photo at slot 0; append newly added photos after it
+                                            update('photos', [...cleanExisting, ...newPhotos].slice(0, MAX_PROFILE_PHOTOS));
                                             toast.success(`${newPhotos.length} photo${newPhotos.length > 1 ? 's' : ''} added!`);
                                         }
                                         e.target.value = '';

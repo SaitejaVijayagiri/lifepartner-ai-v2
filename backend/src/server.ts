@@ -164,7 +164,7 @@ app.use(cors({
         return callback(null, false);
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
     credentials: true,
     exposedHeaders: ['Content-Range', 'Accept-Ranges', 'Content-Length']
 }));
@@ -174,12 +174,12 @@ app.use(globalLimiter);
 // Parse request bodies FIRST — logger must come after so req.body is populated
 // Capture rawBody buffer for Cashfree webhook signature verification
 app.use(express.json({ 
-    limit: '10mb',
+    limit: '25mb',
     verify: (req: any, _res, buf) => {
         req.rawBody = buf;
     }
 }));
-app.use(express.urlencoded({ limit: '10mb', extended: true }));
+app.use(express.urlencoded({ limit: '25mb', extended: true }));
 
 // Global Request Logger — lightweight non-blocking logger
 app.use((req, res, next) => {

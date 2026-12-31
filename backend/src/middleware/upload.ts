@@ -26,14 +26,36 @@ export const upload = multer({
     limits: { fileSize: 15 * 1024 * 1024 }, // 15MB max per file
     fileFilter: (req, file, cb) => {
         // Enforce safe file extensions to prevent executing arbitrary uploads
-        const allowedExts = ['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.mp3', '.wav', '.webm'];
-        const ext = path.extname(file.originalname).toLowerCase();
-        
+        const allowedExts = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.jfif', '.heic', '.heif', '.avif', '.mp4', '.mov', '.webm', '.mp3', '.wav', '.m4a', '.ogg', '.aac'];
+        const mimeToExt: Record<string, string> = {
+            'image/jpeg': '.jpg',
+            'image/jpg': '.jpg',
+            'image/jfif': '.jpg',
+            'image/png': '.png',
+            'image/webp': '.webp',
+            'image/gif': '.gif',
+            'image/heic': '.heic',
+            'image/heif': '.heif',
+            'image/avif': '.avif',
+            'video/mp4': '.mp4',
+            'video/quicktime': '.mov',
+            'video/webm': '.webm',
+            'audio/mpeg': '.mp3',
+            'audio/wav': '.wav',
+            'audio/mp4': '.m4a',
+            'audio/ogg': '.ogg',
+            'audio/aac': '.aac',
+            'audio/webm': '.webm',
+        };
+        const rawExt = path.extname(file.originalname || '').toLowerCase();
+        const mime = (file.mimetype || '').toLowerCase();
+        const ext = rawExt || mimeToExt[mime] || '';
+
         if (!allowedExts.includes(ext)) {
             return cb(new Error(`Invalid file extension. Allowed: ${allowedExts.join(', ')}`));
         }
 
-        if (file.mimetype.startsWith('video/') || file.mimetype.startsWith('image/') || file.mimetype.startsWith('audio/')) {
+        if (mime.startsWith('video/') || mime.startsWith('image/') || mime.startsWith('audio/')) {
             cb(null, true);
         } else {
             cb(new Error('Only video, image, and audio mimetypes are allowed!'));

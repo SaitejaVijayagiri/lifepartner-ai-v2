@@ -39,6 +39,20 @@ const readAsDataUrlFallback = (file: File): Promise<string | null> =>
         reader.readAsDataURL(file);
     });
 
+const isHeicLikeFile = (file: File): boolean => {
+    const type = (file.type || '').toLowerCase();
+    const name = (file.name || '').toLowerCase();
+    return type === 'image/heic' || type === 'image/heif' || /\.(heic|heif)$/i.test(name);
+};
+
+const estimateDataUrlBytes = (dataUrl: string): number => {
+    const idx = dataUrl.indexOf('base64,');
+    if (idx === -1) return dataUrl.length;
+    return Math.ceil((dataUrl.length - (idx + 7)) * 0.75);
+};
+
+const MAX_FALLBACK_COMPRESSED_BYTES = 5.5 * 1024 * 1024; // stay safely under backend 6MB per-photo limit
+
 /**
  * Compresses a single File into a compact JPEG data URL using zero-copy Object URLs first
  * (avoids loading multiple multi-megabyte raw base64 strings simultaneously in mobile WebView RAM).
@@ -77,23 +91,33 @@ export async function compressSinglePhoto(
     const fallbackDataUrl = await readAsDataUrlFallback(file);
     if (!fallbackDataUrl) return null;
 
-    return new Promise<string>((resolve) => {
+    const decodedOrFallback = await new Promise<string | null>((resolve) => {
         const img = new Image();
         let settled = false;
-        const finish = (val: string) => {
+        const finish = (val: string | null) => {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
             resolve(val);
         };
-        const timer = setTimeout(() => finish(fallbackDataUrl), 4000);
+        const timer = setTimeout(() => finish(isHeicLikeFile(file) ? null : fallbackDataUrl), 4000);
         img.onload = () => {
             const compressed = resizeImageElement(img, maxDim, quality);
-            finish(compressed || fallbackDataUrl);
+            if (compressed) {
+                finish(compressed);
+            } else {
+                finish(isHeicLikeFile(file) ? null : fallbackDataUrl);
+            }
         };
-        img.onerror = () => finish(fallbackDataUrl);
+        img.onerror = () => finish(isHeicLikeFile(file) ? null : fallbackDataUrl);
         img.src = fallbackDataUrl;
     });
+
+    if (!decodedOrFallback) return null;
+    if (estimateDataUrlBytes(decodedOrFallback) > MAX_FALLBACK_COMPRESSED_BYTES) {
+        return null;
+    }
+    return decodedOrFallback;
 }
 
 /**
@@ -133,7 +157,10 @@ export async function compressProfilePhotos(
                 completed += 1;
                 onProgress?.(completed, validFiles.length);
                 if (!compressed) {
-                    onError?.(file.name, `Could not process "${file.name}".`);
+                    const reason = isHeicLikeFile(file)
+                        ? `Could not decode "${file.name}" (HEIC/HEIF). Please convert it to JPG or PNG.`
+                        : `Could not process "${file.name}". Please try a smaller JPG, PNG, or WebP photo.`;
+                    onError?.(file.name, reason);
                 }
                 return compressed;
             })

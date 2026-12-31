@@ -64,9 +64,25 @@ async function uploadOptimizedImage(base64: string, userId: string, photoIndex =
     const uniqueSuffix = `${Date.now()}_${photoIndex}_${Math.random().toString(36).slice(2, 7)}`;
 
     // 1. Cloudflare R2 Storage (Exclusive primary remote storage)
+    const mimeMatch = base64.match(/^data:([^;]+);base64,/i);
+    const detectedMime = (mimeMatch?.[1] || 'image/jpeg').toLowerCase();
+    const ext = detectedMime.includes('webp')
+        ? 'webp'
+        : detectedMime.includes('png')
+            ? 'png'
+            : detectedMime.includes('gif')
+                ? 'gif'
+                : detectedMime.includes('heic')
+                    ? 'heic'
+                    : detectedMime.includes('heif')
+                        ? 'heif'
+                        : detectedMime.includes('avif')
+                            ? 'avif'
+                            : 'jpg';
+
     if (isR2Configured()) {
         try {
-            const key = `profiles/${userId}/photo_${uniqueSuffix}.jpg`;
+            const key = `profiles/${userId}/photo_${uniqueSuffix}.${ext}`;
             const r2Url = await uploadBase64ToR2(base64, key, true);
             if (r2Url) return r2Url;
             console.warn('[profile] Cloudflare R2 upload returned null.');
@@ -1038,6 +1054,7 @@ router.put('/me', authenticateToken, async (req: any, res) => {
         }
 
         let finalPhotos: string[] = [];
+        const rejectedPhotos: Array<{ index: number; reason: string; isProhibited?: boolean }> = [];
         const rawPhotos = photos || [];
         if (Array.isArray(rawPhotos)) {
             // Support up to 10 profile photos cleanly with bounded concurrent moderation & upload
@@ -1063,18 +1080,22 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                 }
 
                 if (modResult && modResult.isProhibited) {
-                    console.warn(`🚨 [profile] Photo ${index} rejected due to prohibited content: ${modResult.reason}`);
+                    const reason = modResult.reason || 'This photo contains prohibited or adult content.';
+                    console.warn(`🚨 [profile] Photo ${index} rejected due to prohibited content: ${reason}`);
                     if (photosToProcess.length === 1) {
-                        throw Object.assign(new Error(modResult.reason || 'This photo contains prohibited or adult content.'), { status: 400 });
+                        throw Object.assign(new Error(reason), { status: 400 });
                     }
-                    return; // Skip prohibited photo but preserve valid photos in multi-upload
+                    rejectedPhotos.push({ index, reason, isProhibited: true });
+                    return; // Skip prohibited photo and notify user in response
                 }
 
                 if (isFirstPhoto && modResult && !modResult.isValid) {
-                    console.warn(`⚠️ [profile] Primary avatar rejected: ${modResult.reason}`);
+                    const reason = modResult.reason || 'Primary profile photo must show a clear human face.';
+                    console.warn(`⚠️ [profile] Primary avatar rejected: ${reason}`);
                     if (photosToProcess.length === 1) {
-                        throw Object.assign(new Error(modResult.reason || 'Primary profile photo must show a clear human face.'), { status: 400 });
+                        throw Object.assign(new Error(reason), { status: 400 });
                     }
+                    rejectedPhotos.push({ index, reason, isProhibited: false });
                     return;
                 }
 
@@ -1099,6 +1120,9 @@ router.put('/me', authenticateToken, async (req: any, res) => {
             }
 
             finalPhotos = processedSlots.filter((p): p is string => typeof p === 'string' && p.length > 0);
+            if (photosToProcess.length > 0 && finalPhotos.length === 0 && rejectedPhotos.length > 0) {
+                throw Object.assign(new Error(rejectedPhotos[0].reason), { status: 400 });
+            }
         }
 
         // If user has custom uploaded photos (Cloudinary, Supabase, R2, base64),
@@ -1502,11 +1526,15 @@ router.put('/me', authenticateToken, async (req: any, res) => {
             }).catch(() => {});
 
             const finalOnboardingCompleted = Boolean((updatedUser?.profiles?.metadata as any)?.onboarding_completed ?? resolvedOnboardingCompleted);
+            const saveMessage = rejectedPhotos.length > 0
+                ? `Profile saved, but ${rejectedPhotos.length} photo${rejectedPhotos.length > 1 ? 's were' : ' was'} skipped: ${rejectedPhotos[0].reason}`
+                : "Profile saved";
             res.json({
                 success: true,
-                message: "Profile saved",
+                message: saveMessage,
                 onboarding_completed: finalOnboardingCompleted,
-                profile: profileData
+                profile: profileData,
+                ...(rejectedPhotos.length > 0 ? { rejectedPhotos } : {})
             });
 
         } catch (e: any) {

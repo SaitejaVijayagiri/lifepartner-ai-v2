@@ -129,7 +129,10 @@ export default function OnboardingPage() {
                     : undefined
             };
 
-            await api.profile.updateProfile(payload); // Updated to use correct endpoint
+            const saveRes = await api.profile.updateProfile(payload); // Updated to use correct endpoint
+            if (saveRes && Array.isArray(saveRes.rejectedPhotos) && saveRes.rejectedPhotos.length > 0) {
+                toast.error(saveRes.message || `${saveRes.rejectedPhotos.length} photo(s) could not be uploaded.`);
+            }
 
             // Mark onboarding as completed in localStorage & sync updated user
             try {

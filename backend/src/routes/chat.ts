@@ -13,9 +13,13 @@ import { isR2Configured, uploadBufferToR2 } from '../services/r2Storage';
 const ALLOWED_CHAT_MEDIA_MIME_TO_EXT: Record<string, string> = {
     'image/jpeg': '.jpg',
     'image/jpg': '.jpg',
+    'image/jfif': '.jpg',
     'image/png': '.png',
     'image/webp': '.webp',
     'image/gif': '.gif',
+    'image/heic': '.heic',
+    'image/heif': '.heif',
+    'image/avif': '.avif',
     'video/mp4': '.mp4',
     'video/webm': '.webm',
     'video/quicktime': '.mov',
@@ -1046,6 +1050,8 @@ router.post('/upload-media', authenticateToken, handleChatUploadMiddleware, asyn
         }
 
         // 2. Resilient Fallback: Local Disk Storage served via static route with validated extension
+        // NOTE: Local disk on Cloud Run is ephemeral; log loudly so R2 failures are immediately visible.
+        console.error(`[ChatUpload] Falling back to ephemeral local disk for user ${userId} (R2 configured: ${isR2Configured()})`);
         const chatUploadsDir = path.join(process.cwd(), 'uploads', 'chat');
         if (!fs.existsSync(chatUploadsDir)) {
             fs.mkdirSync(chatUploadsDir, { recursive: true });

@@ -30,15 +30,28 @@ router.post('/register', authenticateToken, async (req: any, res) => {
 
         let { token, platform, subscription } = req.body;
 
-        // If a WebPush subscription object is passed, validate & serialize it as the token
+        // If a WebPush subscription object is passed, validate structure (do NOT send a silent
+        // push ping here — silent pushes violate userVisibleOnly and cause browsers to revoke
+        // permissions or transiently reject valid endpoints; dead endpoints are pruned on send).
         if (subscription && typeof subscription === 'object') {
-            const webPush = WebPushService.getInstance();
-            if (webPush.isReady() && subscription.endpoint) {
-                const check = await webPush.validateSubscription(subscription);
-                if (check.expired) {
-                    console.warn(`[Push Register] WebPush subscription for user ${userId} is expired on push server. Requesting client refresh.`);
-                    return res.json({ success: false, expired: true, message: "Subscription expired on push server" });
+            let endpointValid = false;
+            if (typeof subscription.endpoint === 'string') {
+                try {
+                    const parsedEp = new URL(subscription.endpoint);
+                    endpointValid = parsedEp.protocol === 'https:';
+                } catch {
+                    endpointValid = false;
                 }
+            }
+            const hasKeys = Boolean(
+                subscription.keys &&
+                typeof subscription.keys.p256dh === 'string' &&
+                subscription.keys.p256dh.length > 10 &&
+                typeof subscription.keys.auth === 'string' &&
+                subscription.keys.auth.length > 5
+            );
+            if (!endpointValid || !hasKeys) {
+                return res.status(400).json({ error: "Invalid WebPush subscription object" });
             }
             token = JSON.stringify(subscription);
             platform = platform || 'webpush';

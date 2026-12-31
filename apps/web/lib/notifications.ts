@@ -312,22 +312,29 @@ export const Notifications = {
                         }
                     } catch (_) {}
 
-                    // Poll for native tokens (both FCM and OneSignal)
-                    let tokenRetries = 0;
+                    // Poll for native tokens (both FCM and OneSignal) with progressive backoff (~60s total)
+                    // so slow cold starts / 3G connections still reliably capture and upload tokens.
                     const checkAndRegisterNative = async () => {
                         let anyRegistered = false;
                         try {
                             const nativeToken = typeof bridge.getFcmToken === 'function' ? bridge.getFcmToken() : null;
                             if (nativeToken && nativeToken.length > 10) {
-                                await api.notifications.register(nativeToken, 'android');
-                                console.log('[Push Native] Native FCM token successfully registered.');
-                                anyRegistered = true;
+                                const res = await api.notifications.register(nativeToken, 'android');
+                                if (res?.success) {
+                                    console.log('[Push Native] Native FCM token successfully registered.');
+                                    anyRegistered = true;
+                                }
                             }
                             const osSubId = typeof bridge.getOneSignalSubId === 'function' ? bridge.getOneSignalSubId() : null;
                             if (osSubId && osSubId.length > 10) {
-                                await api.notifications.register(osSubId, 'onesignal');
-                                console.log('[Push Native] Native OneSignal subscription successfully registered.');
-                                anyRegistered = true;
+                                const res = await api.notifications.register(osSubId, 'onesignal');
+                                if (res?.success) {
+                                    console.log('[Push Native] Native OneSignal subscription successfully registered.');
+                                    anyRegistered = true;
+                                }
+                            }
+                            if (anyRegistered) {
+                                try { localStorage.setItem('lp_push_token_synced_at', String(Date.now())); } catch (_) {}
                             }
                         } catch (err) {
                             console.warn('[Push Native] Registration check failed:', err);
@@ -337,13 +344,12 @@ export const Notifications = {
 
                     const registered = await checkAndRegisterNative();
                     if (!registered) {
-                        const interval = setInterval(async () => {
-                            tokenRetries++;
+                        const retryDelaysMs = [1000, 1500, 2000, 3000, 4000, 5000, 8000, 10000, 12000, 15000];
+                        for (const delay of retryDelaysMs) {
+                            await new Promise((r) => setTimeout(r, delay));
                             const ok = await checkAndRegisterNative();
-                            if (ok || tokenRetries >= 8) {
-                                clearInterval(interval);
-                            }
-                        }, 1000);
+                            if (ok) break;
+                        }
                     }
                 }
             } catch (e: any) {
@@ -373,7 +379,10 @@ export const Notifications = {
                             await OneSignal.init({
                                 appId: onesignalAppId,
                                 allowLocalhostAsSecureOrigin: true,
-                                notifyButton: { enable: false }
+                                notifyButton: { enable: false },
+                                // Keep OneSignal on its own SW scope so it never evicts primary W3C VAPID /sw.js
+                                serviceWorkerParam: { scope: '/push/onesignal/' },
+                                serviceWorkerPath: 'OneSignalSDKWorker.js'
                             });
                             let storedUserId = localStorage.getItem('userId');
                             if (!storedUserId) {
@@ -416,20 +425,40 @@ export const Notifications = {
 
                 if (Notification.permission === 'granted' || Notification.permission === 'default') {
                     const swReg = await navigator.serviceWorker.register('/sw.js');
-                    await navigator.serviceWorker.ready;
+                    // Guard .ready with a timeout so a competing worker can never stall token sync forever
+                    const activeReg = await Promise.race([
+                        navigator.serviceWorker.ready,
+                        new Promise<ServiceWorkerRegistration>((resolve) => setTimeout(() => resolve(swReg), 6000))
+                    ]);
 
                     if (Notification.permission === 'granted' && vapidPublicKey) {
-                        let subscription = await swReg.pushManager.getSubscription();
+                        const registerSubWithRetry = async (subJson: any) => {
+                            for (let attempt = 0; attempt < 2; attempt++) {
+                                try {
+                                    const res = await api.notifications.registerSubscription(subJson, 'webpush');
+                                    if (res?.success) {
+                                        try { localStorage.setItem('lp_push_token_synced_at', String(Date.now())); } catch (_) {}
+                                    }
+                                    return res;
+                                } catch (err) {
+                                    if (attempt === 1) throw err;
+                                    await new Promise((r) => setTimeout(r, 1200));
+                                }
+                            }
+                            return null;
+                        };
+
+                        let subscription = await activeReg.pushManager.getSubscription();
                         let needsNewSubscription = !subscription;
 
                         if (subscription) {
                             try {
-                                const regRes = await api.notifications.registerSubscription(subscription.toJSON(), 'webpush');
+                                const regRes = await registerSubWithRetry(subscription.toJSON());
                                 if (regRes && regRes.expired) {
                                     console.warn('[Web Push] Existing subscription expired on push service. Renewing...');
                                     await subscription.unsubscribe();
                                     needsNewSubscription = true;
-                                } else {
+                                } else if (regRes?.success) {
                                     console.log('[Web Push] W3C VAPID subscription validated & registered with backend ✓');
                                 }
                             } catch (regErr) {
@@ -439,12 +468,12 @@ export const Notifications = {
 
                         if (needsNewSubscription) {
                             try {
-                                subscription = await swReg.pushManager.subscribe({
+                                subscription = await activeReg.pushManager.subscribe({
                                     userVisibleOnly: true,
                                     applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
                                 });
                                 if (subscription) {
-                                    await api.notifications.registerSubscription(subscription.toJSON(), 'webpush');
+                                    await registerSubWithRetry(subscription.toJSON());
                                     console.log('[Web Push] Fresh W3C VAPID subscription created & registered ✓');
                                 }
                             } catch (subErr) {

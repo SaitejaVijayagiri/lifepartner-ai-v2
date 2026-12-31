@@ -46,8 +46,31 @@ function ProvidersContent({ children }: { children: React.ReactNode }) {
             Notifications.init().then(() => Notifications.setupListeners()).catch(console.error);
         }
 
+        // Re-sync push tokens on reconnect or foreground return if not recently synced
+        const maybeResyncPush = () => {
+            try {
+                const lastSynced = Number(localStorage.getItem('lp_push_token_synced_at') || '0');
+                if (lastSynced > 0 && Date.now() - lastSynced < 5 * 60 * 1000) return;
+            } catch (_) {}
+            if (isNativePlatform()) {
+                Notifications.init().catch(() => {});
+            } else if ('Notification' in window && Notification.permission === 'granted') {
+                Notifications.init().catch(() => {});
+            }
+        };
+        const onVisibility = () => {
+            if (document.visibilityState === 'visible') maybeResyncPush();
+        };
+        window.addEventListener('online', maybeResyncPush);
+        document.addEventListener('visibilitychange', onVisibility);
+
         // Drain any pending offline actions (replies, likes, requests) upon mounting
         syncOfflineActions();
+
+        return () => {
+            window.removeEventListener('online', maybeResyncPush);
+            document.removeEventListener('visibilitychange', onVisibility);
+        };
     }, [user]);
 
     return (

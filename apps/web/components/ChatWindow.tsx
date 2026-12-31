@@ -17,6 +17,7 @@ import ChatMusicJukebox from './ChatMusicJukebox';
 import { useToast } from '@/components/ui/Toast';
 import { filterActive24hStories, formatChatMessagePreview } from '@/lib/utils';
 import { useVisualViewport } from '@/lib/useVisualViewport';
+import { promptPushAfterHighIntent } from '@/lib/notifications';
 import { FILTER_PRESETS, parseStoryReplyText, getCroppedImg, resolveMediaUrl, getYoutubeId } from './chat/chatUtils';
 import { ChatSharedMediaCard } from './chat/ChatSharedMediaCard';
 import { VoiceNoteWaveformPlayer } from './chat/VoiceNoteWaveformPlayer';
@@ -1481,6 +1482,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                 } : m));
             }
             if (onMessageSent) onMessageSent(response?.message || { text: textToSend });
+            promptPushAfterHighIntent('Get alerted the instant they reply to your message!');
         } catch (err) {
             console.error("Send failed", err);
             setMessages(prev => prev.map(m => m.id === tempMsg.id ? { ...m, status: 'failed' } : m));

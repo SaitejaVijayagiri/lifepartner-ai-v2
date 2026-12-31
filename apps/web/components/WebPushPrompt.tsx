@@ -64,14 +64,24 @@ export default function WebPushPrompt({ onDismiss }: WebPushPromptProps) {
         };
     }, []);
 
+    const [statusNote, setStatusNote] = useState<string | null>(null);
+
     const handleEnable = async () => {
         setIsSubscribing(true);
+        setStatusNote(null);
         try {
-            await Notifications.requestPermission();
-            Notifications.setupListeners();
-            setShow(false);
+            const granted = await Notifications.requestPermission();
+            if (granted) {
+                Notifications.setupListeners();
+                setShow(false);
+            } else if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'denied') {
+                setStatusNote('Notifications are blocked in your browser settings. Please allow them via the lock icon in the address bar.');
+            } else {
+                setStatusNote('Permission was not granted. You can enable notifications anytime from Settings.');
+            }
         } catch (e) {
             console.error("Failed to enable push", e);
+            setStatusNote('Could not enable notifications right now. Please try again.');
         } finally {
             setIsSubscribing(false);
         }
@@ -131,6 +141,12 @@ export default function WebPushPrompt({ onDismiss }: WebPushPromptProps) {
                     </li>
                 </ul>
             </div>
+
+            {statusNote && (
+                <p className="mb-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                    {statusNote}
+                </p>
+            )}
 
             <div className="flex gap-3">
                 <Button 

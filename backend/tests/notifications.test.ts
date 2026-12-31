@@ -74,6 +74,26 @@ describe('Notification Routes', () => {
             expect(res.status).toBe(200);
             expect(prisma.device_tokens.upsert).toHaveBeenCalled();
         });
+
+        it('validates WebPush subscription structure without sending a silent ping', async () => {
+            const badRes = await request(app).post('/notifications/register').send({
+                subscription: { endpoint: 'http://insecure.example/push', keys: { p256dh: 'short', auth: 'x' } },
+                platform: 'webpush'
+            });
+            expect(badRes.status).toBe(400);
+            expect(prisma.device_tokens.upsert).not.toHaveBeenCalled();
+
+            const goodRes = await request(app).post('/notifications/register').send({
+                subscription: {
+                    endpoint: 'https://fcm.googleapis.com/fcm/send/valid-endpoint-123',
+                    keys: { p256dh: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U', auth: 'tBHItJI5svbpez7KI4CCXg' }
+                },
+                platform: 'webpush'
+            });
+            expect(goodRes.status).toBe(200);
+            expect(goodRes.body.success).toBe(true);
+            expect(prisma.device_tokens.upsert).toHaveBeenCalled();
+        });
     });
 
     describe('GET /notifications/', () => {

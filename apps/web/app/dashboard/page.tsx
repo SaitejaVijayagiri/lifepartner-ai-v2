@@ -35,6 +35,7 @@ import HomeTab from '@/components/dashboard/HomeTab';
 import MatchesTab from '@/components/dashboard/MatchesTab';
 import ConnectionsTab from '@/components/dashboard/ConnectionsTab';
 import RequestsTab from '@/components/dashboard/RequestsTab';
+import NewYear2027Banner from '@/components/dashboard/NewYear2027Banner';
 
 // Dynamic imports for secondary features & modals loaded on demand
 const LiveVideoEventsHub = dynamic(() => import('@/components/LiveVideoEventsHub'), { ssr: false });
@@ -1974,6 +1975,9 @@ function DashboardContent() {
                     activeTab === 'community' ? ((isViewportMobile && isViewportKeyboardOpen) ? 'pb-0 h-full' : 'pb-24 lg:pb-4 h-[calc(100dvh-80px)] lg:h-[calc(100vh-95px)]') :
                     'pb-24 lg:pb-8'
                 }`}>
+                    {(activeTab === 'home' || activeTab === 'matches') && (
+                        <NewYear2027Banner userName={currentUser?.name || currentUser?.full_name} />
+                    )}
                     <div className={activeTab === 'home' ? 'block' : 'hidden'}>
                         {visitedTabs.has('home') && (
                             <HomeTab

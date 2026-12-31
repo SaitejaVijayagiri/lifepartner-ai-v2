@@ -1472,7 +1472,7 @@ router.put('/me', authenticateToken, async (req: any, res) => {
 
             // Pre-compute Optimization: store pgvector OUTSIDE the main transaction!
             // This prevents a silent transaction abort if the AI vector dimension size mismatches Postgres.
-            if (bioVector && bioVector.length > 0) {
+            if (bioVector && bioVector.length === 1536) {
                 try {
                     const vectorString = `[${bioVector.join(',')}]`;
                     await prisma.$executeRaw`
@@ -1668,7 +1668,7 @@ router.post('/prompt', authenticateToken, async (req: any, res) => {
                 }
             });
 
-            if (bioVector && bioVector.length > 0) {
+            if (bioVector && bioVector.length === 1536) {
                 const vectorString = `[${bioVector.join(',')}]`;
                 await tx.$executeRaw`
                     UPDATE profiles 

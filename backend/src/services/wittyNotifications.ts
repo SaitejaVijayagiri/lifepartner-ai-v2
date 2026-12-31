@@ -297,7 +297,7 @@ export async function sendWittyNotifications() {
 
 export function initWittyNotificationsCron() {
     // Run hourly so users worldwide receive push notifications at their exact local optimal hours (9 AM, 1 PM, 6 PM, 9 PM)
-    cron.schedule('0 * * * *', async () => {
+    cron.schedule('2 * * * *', async () => {
         const { withCronLock } = require('../utils/cronLock');
         await withCronLock('witty_notifications', 3400, async () => {
             await sendWittyNotifications();

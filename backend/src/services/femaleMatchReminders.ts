@@ -626,7 +626,7 @@ export async function runFemaleMatchesReminderCampaign() {
 
 export function initFemaleMatchRemindersCron() {
     // Schedule cron job to run every 3 days at 10:00 AM
-    cron.schedule('0 10 */3 * *', () => {
+    cron.schedule('10 10 */3 * *', () => {
         const { withCronLock } = require('../utils/cronLock');
         withCronLock('female_match_reminders', 3600, async () => {
             await runFemaleMatchesReminderCampaign();

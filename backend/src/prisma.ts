@@ -10,7 +10,7 @@ const pool = new Pool({
     connectionString,
     max: parseInt(process.env.DB_POOL_MAX || '15', 10),
     idleTimeoutMillis: 20000,
-    connectionTimeoutMillis: 5000,
+    connectionTimeoutMillis: 10000,
     statement_timeout: 15000,
     keepAlive: true,
     allowExitOnIdle: false,

@@ -312,7 +312,7 @@ if (shouldListen) {
                     }).catch((err: any) => console.error("[StoryCleanup] Initial cleanup error:", err));
                 }, 15000);
                 if (typeof bootCleanupTimer.unref === 'function') bootCleanupTimer.unref();
-                cron.schedule('0 * * * *', async () => {
+                cron.schedule('5 * * * *', async () => {
                     try {
                         await withCronLock('story_cleanup_hourly', 3400, async () => {
                             const cnt = await cleanupExpiredStories();
@@ -325,7 +325,7 @@ if (shouldListen) {
                 console.log("⏰ Hourly Story Expiration Cleanup Scheduled.");
 
                 // ⏰ Start Daily SEO Blog Generation (guarded across Cloud Run replicas)
-                cron.schedule('0 12 * * *', async () => {
+                cron.schedule('15 12 * * *', async () => {
                     try {
                         await withCronLock('daily_seo_blog', 43200, async () => {
                             console.log("[CRON] Running Daily SEO Blog Generator for Indian & Global Matrimony...");

@@ -481,7 +481,7 @@ export async function runWeeklyCuratedMatchesCampaign(options?: {
  */
 export function initWeeklyCuratedMatchesCron() {
     // Every Sunday at 10:00 AM (0 10 * * 0)
-    cron.schedule('0 10 * * 0', async () => {
+    cron.schedule('20 10 * * 0', async () => {
         try {
             const { withCronLock } = require('../utils/cronLock');
             await withCronLock('weekly_curated_matches', 3600, async () => {

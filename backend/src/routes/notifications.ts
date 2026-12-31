@@ -75,8 +75,11 @@ router.post('/register', authenticateToken, async (req: any, res) => {
         } catch (_) {}
 
         res.json({ success: true });
-    } catch (e) {
-        console.error("Token Register Error", e);
+    } catch (e: any) {
+        if (e?.code === 'P2002') {
+            return res.json({ success: true });
+        }
+        console.error("Token Register Error", e?.message || e);
         res.status(500).json({ error: "Failed" });
     }
 });

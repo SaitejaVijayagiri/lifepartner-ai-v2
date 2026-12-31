@@ -39,30 +39,43 @@ export async function withCronLock<T>(
         return task();
     }
 
-    try {
-        await ensureCronLocksTable();
-        const rows: any[] = await prisma.$queryRawUnsafe(
-            `
-            INSERT INTO cron_locks (job_name, locked_until, locked_by)
-            VALUES ($1, NOW() + make_interval(secs => $2), $3)
-            ON CONFLICT (job_name) DO UPDATE
-                SET locked_until = EXCLUDED.locked_until,
-                    locked_by = EXCLUDED.locked_by
-                WHERE cron_locks.locked_until < NOW()
-            RETURNING job_name;
-            `,
-            jobName,
-            Math.max(5, Math.floor(leaseSeconds)),
-            instanceTag
-        );
+    let acquired = false;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            await ensureCronLocksTable();
+            const rows: any[] = await prisma.$queryRawUnsafe(
+                `
+                INSERT INTO cron_locks (job_name, locked_until, locked_by)
+                VALUES ($1, NOW() + make_interval(secs => $2), $3)
+                ON CONFLICT (job_name) DO UPDATE
+                    SET locked_until = EXCLUDED.locked_until,
+                        locked_by = EXCLUDED.locked_by
+                    WHERE cron_locks.locked_until < NOW()
+                RETURNING job_name;
+                `,
+                jobName,
+                Math.max(5, Math.floor(leaseSeconds)),
+                instanceTag
+            );
 
-        if (!rows || rows.length === 0) {
+            if (!rows || rows.length === 0) {
+                return null;
+            }
+            acquired = true;
+            break;
+        } catch (lockErr: any) {
+            const msg = String(lockErr?.message || lockErr);
+            const isTimeout = /timeout|ECONNRESET|ETIMEDOUT|terminated/i.test(msg);
+            if (attempt === 0 && isTimeout) {
+                const jitterMs = 1200 + Math.floor(Math.random() * 1000);
+                await new Promise((r) => setTimeout(r, jitterMs));
+                continue;
+            }
+            console.warn(`[CronLock] Skipped ${jobName} due to lock error:`, msg);
             return null;
         }
-    } catch (lockErr: any) {
-        console.warn(`[CronLock] Skipped ${jobName} due to lock error:`, lockErr?.message || lockErr);
-        return null;
     }
 
+    if (!acquired) return null;
     return task();
 }

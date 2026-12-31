@@ -1781,10 +1781,10 @@ router.post('/search', authenticateToken, async (req: any, res) => {
                 ...(activeReligions || []),
                 ...(activeEducationList || [])
             ].filter(Boolean).join(' ');
-            queryVector = embeddingText ? await aiService.generateEmbedding(embeddingText) : new Array(384).fill(0);
+            queryVector = embeddingText ? await aiService.generateEmbedding(embeddingText) : new Array(1536).fill(0);
         } catch (e) {
             console.error("Query Embedding Failed", e);
-            queryVector = new Array(384).fill(0);
+            queryVector = new Array(1536).fill(0);
         }
 
         // Build dynamic SQL WHERE clauses using safe parameterized Prisma.sql fragments
@@ -1904,10 +1904,10 @@ router.post('/search', authenticateToken, async (req: any, res) => {
 
         const whereSql = Prisma.join(conditions, ' AND ');
 
-        // Validate vector: must be an array of finite floats; skip cosine distance when queryVector is zero (filter-only search)
-        const safeVector = queryVector.every(v => typeof v === 'number' && isFinite(v))
+        // Validate vector: must be 1536 finite floats matching Postgres vector(1536); skip cosine distance when zero
+        const safeVector = queryVector.length === 1536 && queryVector.every(v => typeof v === 'number' && isFinite(v))
             ? queryVector
-            : new Array(384).fill(0);
+            : new Array(1536).fill(0);
         const hasSemanticVector = safeVector.some(v => Math.abs(v) > 1e-6);
         const vectorString = `[${safeVector.join(',')}]`;
         const similarityExpr = hasSemanticVector

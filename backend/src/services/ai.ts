@@ -5,6 +5,8 @@ import { AIMatchEngine } from './aiMatchEngine';
 import { analyzeTextRuleBased } from './localAnalysis';
 import { PROFESSION_SYNONYMS, EDUCATION_SYNONYMS } from '../utils/searchSynonyms';
 
+export const EMBEDDING_DIMENSION = 1536;
+
 export class AIService {
     private extractor: any = null;
 
@@ -567,7 +569,7 @@ export class AIService {
      * remains meaningful even without external embedding API latency/failures.
      */
     public buildLocalSemanticVector(text: string): number[] {
-        const vec = new Array(384).fill(0);
+        const vec = new Array(EMBEDDING_DIMENSION).fill(0);
         const cleaned = String(text || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim();
         if (!cleaned) return vec;
 
@@ -590,7 +592,7 @@ export class AIService {
                 h ^= token.charCodeAt(i);
                 h = Math.imul(h, 16777619);
             }
-            return Math.abs(h) % 384;
+            return Math.abs(h) % EMBEDDING_DIMENSION;
         };
 
         for (let i = 0; i < normalizedTokens.length; i++) {
@@ -609,7 +611,7 @@ export class AIService {
 
     async generateEmbedding(text: string): Promise<number[]> {
         if (!text || text.trim().length === 0) {
-            return new Array(384).fill(0);
+            return new Array(EMBEDDING_DIMENSION).fill(0);
         }
 
         const apiKey = process.env.GEMINI_API_KEY;
@@ -622,7 +624,7 @@ export class AIService {
                         taskType: 'SEMANTIC_SIMILARITY'
                     };
                     if (modelName === 'gemini-embedding-001') {
-                        bodyPayload.outputDimensionality = 384;
+                        bodyPayload.outputDimensionality = EMBEDDING_DIMENSION;
                     }
                     const response = await fetch(
                         `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:embedContent?key=${apiKey}`,
@@ -638,9 +640,12 @@ export class AIService {
                         const data: any = await response.json();
                         const fullVector: number[] = data?.embedding?.values || [];
                         if (fullVector.length > 0) {
-                            const truncated = fullVector.slice(0, 384);
-                            const magnitude = Math.sqrt(truncated.reduce((sum, v) => sum + v * v, 0));
-                            const normalized = magnitude > 0 ? truncated.map(v => v / magnitude) : truncated;
+                            // Align vector strictly to Postgres vector(1536) column dimension
+                            const aligned = fullVector.length >= EMBEDDING_DIMENSION
+                                ? fullVector.slice(0, EMBEDDING_DIMENSION)
+                                : [...fullVector, ...new Array(EMBEDDING_DIMENSION - fullVector.length).fill(0)];
+                            const magnitude = Math.sqrt(aligned.reduce((sum, v) => sum + v * v, 0));
+                            const normalized = magnitude > 0 ? aligned.map(v => v / magnitude) : aligned;
                             return normalized;
                         }
                     }

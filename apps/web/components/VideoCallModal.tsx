@@ -3,6 +3,7 @@
 import { Mic, MicOff, Video, VideoOff, PhoneOff, Phone, Gift, Maximize2, Minimize2, RefreshCw, Volume2, VolumeX } from 'lucide-react';
 import GiftModal from './GiftModal';
 import { useRef, useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import ChatWindow from './ChatWindow';
 import { useSocket } from '@/context/SocketContext';
@@ -169,6 +170,7 @@ interface VideoCallModalProps {
 
 export default function VideoCallModal({ connectionId, partner: initialPartner, onEndCall, incomingCall, mode = 'video', isInitiator = false }: VideoCallModalProps) {
     const { socket, onlineUsers } = useSocket();
+    const router = useRouter();
     const toast = useToast();
     const [stream, setStream] = useState<MediaStream | null>(null);
     const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
@@ -247,7 +249,7 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
                     }
                 }));
             } else {
-                window.location.href = `/chat/${partner.id}`;
+                router.push(`/chat/${partner.id}`);
             }
         }
         toast.info(`Opening conversation with ${partner.name} to send a voice note.`);
@@ -1047,7 +1049,7 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
                 <div className={`absolute top-0 left-0 right-0 z-30 p-6 ${isMaximized ? 'pt-[max(1.5rem,env(safe-area-inset-top,0px))]' : ''} bg-gradient-to-b from-black/80 via-black/30 to-transparent flex justify-between items-start`}>
                     <div className="flex items-center gap-3">
                         {!isMaximized && (
-                            <img src={((partner as any).isBlurred || (partner as any).photo_privacy === 'blurred_until_accept' || !partner.photoUrl) ? '/avatar-fallback.svg' : partner.photoUrl} className={`w-10 h-10 rounded-full border-2 border-white/20 shadow-md object-cover ${((partner as any).isBlurred || (partner as any).photo_privacy === 'blurred_until_accept') ? 'blur-md' : ''}`} />
+                            <img src={((partner as any).isBlurred || (partner as any).photo_privacy === 'blurred_until_accept' || !partner.photoUrl) ? '/avatar-fallback.svg' : partner.photoUrl} alt={isSpeedDate ? 'Mystery date' : (partner.name || 'Call partner')} className={`w-10 h-10 rounded-full border-2 border-white/20 shadow-md object-cover ${((partner as any).isBlurred || (partner as any).photo_privacy === 'blurred_until_accept') ? 'blur-md' : ''}`} />
                         )}
                         <div className="text-white">
                             {isMaximized && (
@@ -1248,7 +1250,7 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
                                                 🕵️
                                             </div>
                                         ) : (
-                                            <img src={((partner as any).isBlurred || (partner as any).photo_privacy === 'blurred_until_accept' || !partner.photoUrl) ? '/avatar-fallback.svg' : partner.photoUrl} className={`relative w-24 h-24 rounded-full border-2 border-white/10 shadow-xl object-cover z-10 ${((partner as any).isBlurred || (partner as any).photo_privacy === 'blurred_until_accept') ? 'blur-lg' : ''}`} />
+                                            <img src={((partner as any).isBlurred || (partner as any).photo_privacy === 'blurred_until_accept' || !partner.photoUrl) ? '/avatar-fallback.svg' : partner.photoUrl} alt={partner.name || 'Call partner'} className={`relative w-24 h-24 rounded-full border-2 border-white/10 shadow-xl object-cover z-10 ${((partner as any).isBlurred || (partner as any).photo_privacy === 'blurred_until_accept') ? 'blur-lg' : ''}`} />
                                         )}
                                     </div>
                                     <div>

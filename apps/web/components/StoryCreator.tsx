@@ -1533,6 +1533,7 @@ export default function StoryCreator({ storyFiles, storyPreviewUrls, initialText
                                             <div className={`w-[60px] h-[60px] rounded-full overflow-hidden border-[3px] transition-all duration-300 ${activeFilter === f.filter ? 'border-white scale-110 shadow-lg shadow-white/20' : 'border-transparent ring-1 ring-white/30 opacity-70 group-hover:opacity-100'}`}>
                                                 <img 
                                                     src={storyPreviewUrls[0]} 
+                                                    alt={`${f.name || 'Story'} filter preview`}
                                                     className="w-full h-full object-cover"
                                                     style={{ filter: f.filter !== 'none' ? f.filter : 'none' }}
                                                 />

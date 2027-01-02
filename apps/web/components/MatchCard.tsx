@@ -711,7 +711,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             )}
                             <div className={`flex items-center gap-1 px-2 py-0.5 rounded-full backdrop-blur-md border ${isUserOnline ? 'bg-green-500/20 border-green-400/30 text-green-300' : 'bg-gray-500/20 border-gray-400/20 text-gray-400'}`}>
                                 <div className={`w-1.5 h-1.5 rounded-full ${isUserOnline ? 'bg-green-400 animate-pulse' : 'bg-gray-400'}`} />
-                                <span className="text-[9px] font-bold uppercase">{isUserOnline ? 'Active' : 'Offline'}</span>
+                                <span className="text-[10px] font-bold uppercase">{isUserOnline ? 'Active' : 'Offline'}</span>
                             </div>
                         </div>
 
@@ -719,11 +719,11 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                         <div className="flex flex-col items-end gap-1 shrink-0">
                             <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/60 border border-emerald-400/50 backdrop-blur-md shadow-lg shadow-emerald-500/10">
                                 <span className="text-xs sm:text-sm font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-green-400">{match?.score ?? 85}%</span>
-                                <span className="text-[8px] font-bold text-emerald-200 tracking-wider uppercase">Match</span>
+                                <span className="text-[10px] font-bold text-emerald-200 tracking-wider uppercase">Match</span>
                             </div>
                             {(match?.guruCompatibility || match?.metadata?.guruCompatibility) && (
                                 <div
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-600/75 border border-purple-300/60 text-white text-[9px] font-extrabold backdrop-blur-md shadow-sm"
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-600/75 border border-purple-300/60 text-white text-[10px] font-extrabold backdrop-blur-md shadow-sm"
                                     title="Completed AI Guru Compatibility Interview"
                                 >
                                     <span>🧘</span>
@@ -830,7 +830,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             <div className="rounded-xl bg-black/40 border border-white/10 p-2 flex items-center gap-2">
                                 <span className="text-sm shrink-0">💼</span>
                                 <div className="min-w-0">
-                                    <p className="text-[9px] uppercase font-bold text-gray-400">Profession</p>
+                                    <p className="text-[10px] uppercase font-bold text-gray-400">Profession</p>
                                     <p className="text-xs font-semibold text-white truncate">{professionStr}</p>
                                 </div>
                             </div>
@@ -840,7 +840,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             <div className="rounded-xl bg-black/40 border border-white/10 p-2 flex items-center gap-2">
                                 <span className="text-sm shrink-0">🎓</span>
                                 <div className="min-w-0">
-                                    <p className="text-[9px] uppercase font-bold text-gray-400">Education</p>
+                                    <p className="text-[10px] uppercase font-bold text-gray-400">Education</p>
                                     <p className="text-xs font-semibold text-white truncate">{educationStr}</p>
                                 </div>
                             </div>
@@ -850,7 +850,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             <div className="rounded-xl bg-black/40 border border-white/10 p-2 flex items-center gap-2">
                                 <span className="text-sm shrink-0">{getReligionSymbol(match?.religion?.religion || match?.religion || 'Hindu')}</span>
                                 <div className="min-w-0">
-                                    <p className="text-[9px] uppercase font-bold text-gray-400">Faith / Caste</p>
+                                    <p className="text-[10px] uppercase font-bold text-gray-400">Faith / Caste</p>
                                     <p className="text-xs font-semibold text-white truncate">{religionCasteStr}</p>
                                 </div>
                             </div>
@@ -860,7 +860,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             <div className="rounded-xl bg-black/40 border border-white/10 p-2 flex items-center gap-2">
                                 <span className="text-sm shrink-0">🗣️</span>
                                 <div className="min-w-0">
-                                    <p className="text-[9px] uppercase font-bold text-gray-400">Mother Tongue</p>
+                                    <p className="text-[10px] uppercase font-bold text-gray-400">Mother Tongue</p>
                                     <p className="text-xs font-semibold text-white truncate">{motherTongueStr}</p>
                                 </div>
                             </div>
@@ -870,7 +870,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             <div className="rounded-xl bg-black/40 border border-white/10 p-2 flex items-center gap-2">
                                 <span className="text-sm shrink-0">💍</span>
                                 <div className="min-w-0">
-                                    <p className="text-[9px] uppercase font-bold text-gray-400">Marital Status</p>
+                                    <p className="text-[10px] uppercase font-bold text-gray-400">Marital Status</p>
                                     <p className="text-xs font-semibold text-white truncate">{maritalStatusStr}</p>
                                 </div>
                             </div>
@@ -880,7 +880,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             <div className="rounded-xl bg-black/40 border border-white/10 p-2 flex items-center gap-2">
                                 <span className="text-sm shrink-0">🥗</span>
                                 <div className="min-w-0">
-                                    <p className="text-[9px] uppercase font-bold text-gray-400">Diet</p>
+                                    <p className="text-[10px] uppercase font-bold text-gray-400">Diet</p>
                                     <p className="text-xs font-semibold text-white truncate">{dietStr}</p>
                                 </div>
                             </div>
@@ -888,7 +888,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             <div className="rounded-xl bg-black/40 border border-white/10 p-2 flex items-center gap-2">
                                 <span className="text-sm shrink-0">🆔</span>
                                 <div className="min-w-0">
-                                    <p className="text-[9px] uppercase font-bold text-gray-400">Profile ID</p>
+                                    <p className="text-[10px] uppercase font-bold text-gray-400">Profile ID</p>
                                     <p className="text-xs font-mono font-semibold text-purple-300 truncate">{profileIdStr}</p>
                                 </div>
                             </div>
@@ -1135,7 +1135,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                     {/* Glass Core */}
                     <div className="relative w-full h-full rounded-full bg-black/70 backdrop-blur-xl flex flex-col items-center justify-center border border-white/20 shadow-xl">
                         <span className="text-base sm:text-lg font-black text-transparent bg-clip-text bg-gradient-to-br from-emerald-300 via-emerald-400 to-green-400 leading-none">{match?.score ?? 85}%</span>
-                        <span className="text-[8px] sm:text-[9px] font-bold text-emerald-200 tracking-widest uppercase mt-0.5">Match</span>
+                        <span className="text-[10px] sm:text-[10px] font-bold text-emerald-200 tracking-widest uppercase mt-0.5">Match</span>
                     </div>
                 </div>
                 {hasValidKundli && (
@@ -1159,7 +1159,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                 )}
                 {(match?.guruCompatibility || match?.metadata?.guruCompatibility) && (
                     <div
-                        className="pointer-events-none inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-600/85 border border-purple-300/60 text-white text-[9px] font-extrabold backdrop-blur-md shadow-md"
+                        className="pointer-events-none inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-600/85 border border-purple-300/60 text-white text-[10px] font-extrabold backdrop-blur-md shadow-md"
                         title="Completed AI Guru Compatibility Interview"
                     >
                         <span>🧘</span>
@@ -1459,7 +1459,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             title={hasLiked ? "You liked this profile" : "Like"}
                         >
                             <span className={`text-sm leading-none ${hasLiked ? 'scale-125' : ''} transition-transform`}>{hasLiked ? '❤️' : '🤍'}</span>
-                            <span className="text-[9px] font-black text-white/90 mt-0.5">{likeCount}</span>
+                            <span className="text-[10px] font-black text-white/90 mt-0.5">{likeCount}</span>
                         </button>
 
                         {/* Gift */}
@@ -1469,7 +1469,7 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             title="Send a Gift"
                         >
                             <span className="text-sm leading-none">🎁</span>
-                            <span className="text-[9px] font-black text-white/90 mt-0.5">{match.total_gifts || 0}</span>
+                            <span className="text-[10px] font-black text-white/90 mt-0.5">{match.total_gifts || 0}</span>
                         </button>
 
                         {/* Share */}

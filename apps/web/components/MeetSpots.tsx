@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
+import { confirmAction } from '@/components/ui/ConfirmDialog';
 import { MapPin, Calendar, Users, Plus, Loader2, Navigation, X, Zap, Sparkles, Trash2, LocateFixed, Pencil, Search, Share2, CalendarPlus, ArrowUpDown, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -251,7 +252,13 @@ export default function MeetSpots({ currentUser }: { currentUser: any }) {
     };
 
     const handleDelete = async (eventId: string) => {
-        if (!confirm('Cancel this event? All RSVPs will be removed.')) return;
+        const ok = await confirmAction({
+            title: 'Cancel Event?',
+            message: 'Cancel this event? All RSVPs will be removed.',
+            confirmLabel: 'Cancel Event',
+            variant: 'danger'
+        });
+        if (!ok) return;
         try {
             await api.events.deleteEvent(eventId);
             toast.success('Event cancelled');

@@ -74,13 +74,13 @@ export default function Navbar() {
                         href="/#stories-snaps-music"
                         className="text-sm font-semibold text-gray-600 dark:text-gray-300 hover:text-indigo-600 transition-colors tracking-wide flex items-center gap-1"
                     >
-                        {t('navStories')} <span className="bg-pink-100 dark:bg-pink-950 text-pink-600 dark:text-pink-400 text-[9px] px-1.5 py-0.5 rounded font-bold uppercase">Snaps</span>
+                        {t('navStories')} <span className="bg-pink-100 dark:bg-pink-950 text-pink-600 dark:text-pink-400 text-[10px] px-1.5 py-0.5 rounded font-bold uppercase">Snaps</span>
                     </Link>
                     <Link
                         href="/for-women"
                         className="text-sm font-semibold text-pink-600 dark:text-pink-400 hover:text-pink-700 transition-colors tracking-wide flex items-center gap-1"
                     >
-                        <span>For Women</span> <span className="bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 text-[9px] px-1.5 py-0.5 rounded font-bold uppercase">👑 VIP Free</span>
+                        <span>For Women</span> <span className="bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 text-[10px] px-1.5 py-0.5 rounded font-bold uppercase">👑 VIP Free</span>
                     </Link>
                 </div>
 
@@ -96,7 +96,7 @@ export default function Navbar() {
                         href="/#stories-snaps-music"
                         className="text-xs 2xl:text-sm font-semibold text-gray-600 dark:text-gray-300 hover:text-indigo-600 transition-colors tracking-wide flex items-center gap-1 whitespace-nowrap"
                     >
-                        {t('navStories')} <span className="hidden 2xl:inline-block bg-pink-100 dark:bg-pink-950 text-pink-600 dark:text-pink-400 text-[9px] px-1.5 py-0.5 rounded font-bold uppercase">Snaps</span>
+                        {t('navStories')} <span className="hidden 2xl:inline-block bg-pink-100 dark:bg-pink-950 text-pink-600 dark:text-pink-400 text-[10px] px-1.5 py-0.5 rounded font-bold uppercase">Snaps</span>
                     </Link>
                     <Link
                         href="/#how-life-partner-connects"
@@ -105,10 +105,10 @@ export default function Navbar() {
                         {t('navWorkflow')}
                     </Link>
                     <Link href="/blog" className="text-xs 2xl:text-sm font-semibold text-gray-600 dark:text-gray-300 hover:text-indigo-600 transition-colors tracking-wide flex items-center gap-1 whitespace-nowrap">
-                        {t('navBlog')} <span className="hidden 2xl:inline-block bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 text-[9px] px-1.5 py-0.5 rounded font-bold uppercase">Guides</span>
+                        {t('navBlog')} <span className="hidden 2xl:inline-block bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 text-[10px] px-1.5 py-0.5 rounded font-bold uppercase">Guides</span>
                     </Link>
                     <Link href="/for-women" className="text-xs 2xl:text-sm font-semibold text-pink-600 dark:text-pink-400 hover:text-pink-700 transition-colors tracking-wide flex items-center gap-1 whitespace-nowrap">
-                        <span>For Women</span> <span className="bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 text-[9px] px-1.5 py-0.5 rounded font-bold uppercase">👑 VIP Free</span>
+                        <span>For Women</span> <span className="bg-pink-100 dark:bg-pink-950 text-pink-700 dark:text-pink-300 text-[10px] px-1.5 py-0.5 rounded font-bold uppercase">👑 VIP Free</span>
                     </Link>
                 </div>
 

@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
+import { confirmAction } from '@/components/ui/ConfirmDialog';
 import { ShieldAlert, PhoneForwarded, MapPin, X, Check } from 'lucide-react';
 
 export default function DateSafetyOverlay() {
@@ -138,7 +139,13 @@ export default function DateSafetyOverlay() {
     };
 
     const handleCancelDate = async () => {
-        if (!confirm("Are you sure you want to cancel this meetup? This will notify your partner.")) return;
+        const ok = await confirmAction({
+            title: 'Cancel Meetup?',
+            message: 'Are you sure you want to cancel this meetup? This will notify your partner.',
+            confirmLabel: 'Cancel Meetup',
+            variant: 'danger'
+        });
+        if (!ok) return;
         try {
             const res = await api.post(`/dates/${activeDate.id}/cancel`, {});
 

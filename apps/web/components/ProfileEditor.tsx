@@ -1346,6 +1346,7 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
                                             <div className={`w-12 h-12 rounded-lg overflow-hidden border-2 transition-all duration-300 ${activeFilter === f.filter ? 'border-indigo-500 scale-105 shadow-md shadow-indigo-500/20' : 'border-transparent opacity-60 group-hover:opacity-100'}`}>
                                                 <img 
                                                     src={editingPhoto} 
+                                                    alt={`${f.name || 'Photo'} filter preview`}
                                                     className="w-full h-full object-cover"
                                                     style={{ filter: f.filter }}
                                                 />

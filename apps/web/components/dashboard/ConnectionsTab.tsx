@@ -5,6 +5,7 @@ import { MessageCircle, Trash2, Bell, BellOff, Gamepad2, Search, X, Heart, Eye, 
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
+import { confirmAction } from '@/components/ui/ConfirmDialog';
 import { filterActive24hStories, formatChatMessagePreview, isProfilePhotoBlurred, isProfileVerified } from '@/lib/utils';
 import VerificationBadge from '@/components/VerificationBadge';
 
@@ -141,7 +142,13 @@ export default function ConnectionsTab({
 
     const handleDeleteConnection = async (e: React.MouseEvent, conn: any) => {
         e.stopPropagation();
-        if (!confirm("Are you sure you want to remove this connection?")) return;
+        const ok = await confirmAction({
+            title: 'Remove Connection?',
+            message: `Remove ${conn?.partner?.name || 'this member'} from your active chats?`,
+            confirmLabel: 'Remove',
+            variant: 'danger'
+        });
+        if (!ok) return;
         try {
             await api.interactions.deleteConnection(conn.interactionId);
             setConnections(prev => {

@@ -20,6 +20,7 @@ import dynamic from 'next/dynamic';
 import { NotificationBell } from '@/components/NotificationBell';
 import ProfileView from '@/components/ProfileView';
 import { useToast } from '@/components/ui/Toast';
+import { confirmAction, promptAction } from '@/components/ui/ConfirmDialog';
 import { FilterState, hasCustomFilterState, countActiveFilters } from '@/components/FilterModal';
 import { BottomNav } from '@/components/BottomNav';
 import InteractiveMap from '@/components/InteractiveMap';
@@ -1661,13 +1662,25 @@ function DashboardContent() {
     };
 
     const handleLogout = async () => {
-        if (confirm("Are you sure you want to log out?")) {
+        const ok = await confirmAction({
+            title: 'Log Out?',
+            message: 'Are you sure you want to log out of your account?',
+            confirmLabel: 'Log Out',
+            variant: 'primary'
+        });
+        if (ok) {
             await clearClientSession();
         }
     };
 
     const handleDeactivateAccount = async () => {
-        if (confirm("Are you sure you want to deactivate your account for 15 days?\n\nThis will temporarily hide your profile, reels, and stories from other users. You can reactivate it at any time by logging back in.")) {
+        const ok = await confirmAction({
+            title: 'Deactivate Account for 15 Days?',
+            message: 'This will temporarily hide your profile, reels, and stories from other users. You can reactivate it at any time by logging back in.',
+            confirmLabel: 'Deactivate',
+            variant: 'danger'
+        });
+        if (ok) {
             try {
                 await api.profile.deactivateAccount(15);
                 toast.success("Account deactivated successfully.");
@@ -1679,7 +1692,13 @@ function DashboardContent() {
     };
 
     const handleDeleteAccount = async () => {
-        const confirmName = prompt("WARNING: This will permanently delete your account, matches, messages, and all data. This action is irreversible.\n\nTo proceed, please type 'DELETE' below:");
+        const confirmName = await promptAction({
+            title: 'Delete Account Permanently?',
+            message: "WARNING: This will permanently delete your account, matches, messages, and all data. This action is irreversible.",
+            requiredText: 'DELETE',
+            confirmLabel: 'Delete Permanently',
+            variant: 'danger'
+        });
         if (confirmName === 'DELETE') {
             try {
                 await api.profile.deleteAccount();
@@ -2353,7 +2372,13 @@ function DashboardContent() {
                                                     toast.error("You need 50 coins to boost!");
                                                     return;
                                                 }
-                                                if (confirm("Boost your profile for 50 coins?")) {
+                                                const ok = await confirmAction({
+                                                    title: 'Boost Your Profile?',
+                                                    message: 'Spend 50 coins to boost your profile visibility to top matches?',
+                                                    confirmLabel: 'Boost (50 Coins)',
+                                                    variant: 'primary'
+                                                });
+                                                if (ok) {
                                                     try {
                                                         await api.wallet.boostProfile();
                                                         toast.success("Profile Boosted!");

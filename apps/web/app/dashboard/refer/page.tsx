@@ -79,7 +79,7 @@ export default function ReferralPage() {
 
     if (loading) {
         return (
-            <div className="flex h-screen items-center justify-center bg-slate-50 dark:bg-gray-900">
+            <div className="flex h-[100dvh] items-center justify-center bg-slate-50 dark:bg-gray-900">
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
             </div>
         );

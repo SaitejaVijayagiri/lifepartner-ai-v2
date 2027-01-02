@@ -75,7 +75,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, r
                     >
                         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-gray-800">
                             <span className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">More</span>
-                            <button onClick={() => setShowMore(false)} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                            <button onClick={() => setShowMore(false)} aria-label="Close menu" className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded-md">
                                 <X size={14} />
                             </button>
                         </div>
@@ -113,6 +113,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, r
                         return (
                             <button
                                 key={item.id}
+                                aria-current={isActive ? 'page' : undefined}
+                                aria-label={item.label}
                                 onClick={() => {
                                     setShowMore(false);
                                     setActiveTab(item.id);
@@ -136,7 +138,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, r
                                         fill={isActive ? 'currentColor' : 'none'}
                                     />
                                     {item.badge && item.badge > 0 ? (
-                                        <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-500 text-[8px] font-bold text-white ring-2 ring-white dark:ring-gray-950">
+                                        <span className="absolute -top-1.5 -right-2 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white ring-2 ring-white dark:ring-gray-950">
                                             {item.badge > 9 ? '9+' : item.badge}
                                         </span>
                                     ) : null}
@@ -155,6 +157,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, r
                     {/* ─── More Button ─── */}
                     <button
                         ref={moreButtonRef}
+                        aria-label="More navigation options"
+                        aria-expanded={showMore}
+                        aria-haspopup="menu"
                         onClick={() => setShowMore(prev => !prev)}
                         className="relative flex-1 h-full flex flex-col items-center justify-center gap-0.5 group min-w-0 active:scale-95 transition-transform"
                     >

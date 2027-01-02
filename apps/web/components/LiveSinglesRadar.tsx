@@ -641,7 +641,7 @@ export default function LiveSinglesRadar({
                                     {age} • {city}
                                 </p>
 
-                                <span className={`text-[9px] font-extrabold uppercase tracking-wide px-1.5 py-0.2 rounded-full mt-1 max-w-full truncate ${
+                                <span className={`text-[10px] font-extrabold uppercase tracking-wide px-1.5 py-0.2 rounded-full mt-1 max-w-full truncate ${
                                     isLive
                                         ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
                                         : isNewToday

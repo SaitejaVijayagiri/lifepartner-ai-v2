@@ -15,6 +15,7 @@ import InstantCameraModal from './InstantCameraModal';
 import InstantViewerModal from './InstantViewerModal';
 import ChatMusicJukebox from './ChatMusicJukebox';
 import { useToast } from '@/components/ui/Toast';
+import { confirmAction } from '@/components/ui/ConfirmDialog';
 import { filterActive24hStories, formatChatMessagePreview, isProfileVerified } from '@/lib/utils';
 import VerificationBadge from './VerificationBadge';
 import { useVisualViewport } from '@/lib/useVisualViewport';
@@ -1603,7 +1604,13 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
     };
 
     const handleCancelProposal = async (dateId: string) => {
-        if (!confirm("Are you sure you want to cancel this date proposal?")) return;
+        const ok = await confirmAction({
+            title: 'Cancel Date Proposal?',
+            message: 'Are you sure you want to cancel this date proposal?',
+            confirmLabel: 'Cancel Proposal',
+            variant: 'danger'
+        });
+        if (!ok) return;
         try {
             const res = await api.post(`/dates/${dateId}/cancel`, {});
             
@@ -1727,7 +1734,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                             : `${isKeyboardOpen ? 'w-8 h-8' : 'w-10 h-10 sm:w-12 sm:h-12'} rounded-full p-[2px] bg-gradient-to-tr from-pink-500 to-yellow-500 transition-all`
                                     }>
                                         <div className="w-full h-full rounded-full p-[1.5px] bg-white dark:bg-gray-800">
-                                            <img src={partnerInfo.photoUrl} className="w-full h-full rounded-full object-cover shrink-0" onError={(e) => {
+                                            <img src={partnerInfo.photoUrl} alt={partnerInfo.name || 'Chat partner'} className="w-full h-full rounded-full object-cover shrink-0" onError={(e) => {
                                                 const target = e.target as HTMLImageElement;
                                                 target.onerror = () => { target.onerror = null; target.src = '/avatar-fallback.svg'; };
                                                 target.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(partnerInfo.name || 'User')}`;
@@ -2018,7 +2025,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                         </div>
                         <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
-                                <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-purple-500/40 text-purple-200">
+                                <span className="text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-purple-500/40 text-purple-200">
                                     🎧 Listening Together
                                 </span>
                             </div>
@@ -2628,11 +2635,11 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                                                             target.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(creator.name)}`;
                                                                         }}
                                                                     />
-                                                                    <span className="text-[8px] font-bold text-white truncate drop-shadow-md">
+                                                                    <span className="text-[10px] font-bold text-white truncate drop-shadow-md">
                                                                         {creator.name}
                                                                     </span>
                                                                 </div>
-                                                                <span className="text-[9px] drop-shadow-md z-10 leading-none">
+                                                                <span className="text-[10px] drop-shadow-md z-10 leading-none">
                                                                     {isVideo ? '▶️' : '📸'}
                                                                 </span>
                                                             </div>
@@ -2773,7 +2780,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                                             className="flex items-center gap-0.5 text-red-400 hover:text-red-300 cursor-pointer ml-1 select-none"
                                                         >
                                                             <AlertCircle size={11} className="text-red-400 shrink-0" />
-                                                            <span className="text-[9px] font-bold underline">Retry</span>
+                                                            <span className="text-[10px] font-bold underline">Retry</span>
                                                         </button>
                                                     )}
                                                 </div>
@@ -3458,7 +3465,7 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                 />
                                 <div className="flex flex-col text-left">
                                     <span className="font-bold text-xs leading-tight">{creator.name}</span>
-                                    <span className="text-[9px] text-white/60">View Profile</span>
+                                    <span className="text-[10px] text-white/60">View Profile</span>
                                 </div>
                             </div>
                         );

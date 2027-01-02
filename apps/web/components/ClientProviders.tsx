@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { SocketProvider } from '@/context/SocketContext';
 import { Toaster } from '@/components/ui/Toast';
+import { ConfirmDialogHost } from '@/components/ui/ConfirmDialog';
 import { CallProvider } from '@/context/CallContext';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 
@@ -81,6 +82,7 @@ function ProvidersContent({ children }: { children: React.ReactNode }) {
                 {user && <WebPushPrompt />}
             </CallProvider>
             <Toaster />
+            <ConfirmDialogHost />
         </SocketProvider>
     );
 }

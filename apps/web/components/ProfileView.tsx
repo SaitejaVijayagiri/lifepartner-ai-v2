@@ -11,6 +11,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
+import { confirmAction, promptAction } from '@/components/ui/ConfirmDialog';
 
 const StoryModal = dynamic(() => import('./StoryModal'), { ssr: false });
 
@@ -54,7 +55,14 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
         const alreadyPinned = localStories.some((s: any) => String(s.id) === String(st.id) && (s.isHighlight || s.is_highlight));
         let title: string | undefined;
         if (!alreadyPinned && typeof window !== 'undefined') {
-            const input = window.prompt('Name this highlight (optional):', st.highlightTitle || '');
+            const input = await promptAction({
+                title: 'Pin to Highlights',
+                message: 'Name this highlight (optional):',
+                defaultValue: st.highlightTitle || '',
+                placeholder: 'e.g. Travel, Family, Vibes',
+                confirmLabel: 'Pin Highlight',
+                variant: 'primary'
+            });
             if (input === null) return;
             title = input.trim() || undefined;
         }
@@ -548,7 +556,13 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                                                                 type="button"
                                                                 onClick={async (e) => {
                                                                     e.stopPropagation();
-                                                                    if (confirm("Delete this story permanently from your profile?")) {
+                                                                    const ok = await confirmAction({
+                                                                        title: 'Delete Story?',
+                                                                        message: 'Delete this story permanently from your profile?',
+                                                                        confirmLabel: 'Delete',
+                                                                        variant: 'danger'
+                                                                    });
+                                                                    if (ok) {
                                                                         try {
                                                                             await api.profile.deleteStory(hStory.id);
                                                                             const remaining = localStories.filter((s: any) => String(s.id) !== String(hStory.id));

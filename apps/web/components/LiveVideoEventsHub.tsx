@@ -5,6 +5,7 @@ import { Video, Users, Sparkles, PlusCircle, Radio, ArrowRight, Eye, Play, Volum
 import { fetchAPI } from '@/lib/api';
 import HostSpeedDateModal from './HostSpeedDateModal';
 import { useToast } from '@/components/ui/Toast';
+import { confirmAction } from '@/components/ui/ConfirmDialog';
 import { useSocket } from '@/context/SocketContext';
 
 const formatScheduledTime = (isoString?: string) => {
@@ -42,7 +43,13 @@ export default function LiveVideoEventsHub({ onJoinLive }: LiveVideoEventsHubPro
     const { socket } = useSocket();
 
     const handleDeleteEvent = async (eventId: string) => {
-        if (!confirm("Are you sure you want to cancel and delete this live event?")) return;
+        const ok = await confirmAction({
+            title: 'Delete Live Event?',
+            message: 'Are you sure you want to cancel and delete this live event?',
+            confirmLabel: 'Delete Event',
+            variant: 'danger'
+        });
+        if (!ok) return;
         try {
             const res = await fetchAPI(`/dates/events/${eventId}`, { method: 'DELETE' });
             if (res.success) {

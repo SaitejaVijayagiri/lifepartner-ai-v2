@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import { Sparkles, Play, Crown, X, CheckCircle2, ShieldCheck, Coins, MessageCircle } from 'lucide-react';
 import { grantMediaUnlockReward } from '@/lib/adRewards';
@@ -35,6 +36,7 @@ export default function RewardedAdModal({
     const [isPlayingAd, setIsPlayingAd] = useState(false);
     const [secondsLeft, setSecondsLeft] = useState(12);
     const [videoFailed, setVideoFailed] = useState(false);
+    const router = useRouter();
     const toast = useToast();
     const isNativeApp = typeof window !== 'undefined' && isNativePlatform();
 
@@ -271,7 +273,7 @@ export default function RewardedAdModal({
                                         if (typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard')) {
                                             window.dispatchEvent(new CustomEvent('open_premium_store'));
                                         } else {
-                                            window.location.href = '/dashboard?action=open_premium';
+                                            router.push('/dashboard?action=open_premium');
                                         }
                                     }}
                                     className="w-full py-3 px-4 rounded-2xl bg-white/10 hover:bg-white/15 text-amber-300 hover:text-amber-200 font-bold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
@@ -310,7 +312,7 @@ export default function RewardedAdModal({
                                                 if (typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard')) {
                                                     window.dispatchEvent(new CustomEvent('open_premium_store'));
                                                 } else {
-                                                    window.location.href = '/dashboard?action=open_premium';
+                                                    router.push('/dashboard?action=open_premium');
                                                 }
                                             }}
                                             className="absolute top-2.5 right-2.5 z-10 px-2.5 py-1 rounded-full bg-amber-400/95 hover:bg-amber-300 text-slate-950 text-[10px] font-black shadow-md transition-transform active:scale-95 cursor-pointer flex items-center gap-1"

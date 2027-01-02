@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { X, Zap, Lock, AlertCircle, ShieldAlert, Eye, Users, Clock, Trash2, Heart, Send } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
+import { confirmAction } from '@/components/ui/ConfirmDialog';
 import { useSocket } from '@/context/SocketContext';
 import { useVisualViewport } from '@/lib/useVisualViewport';
 
@@ -157,7 +158,13 @@ export default function InstantViewerModal({
     };
 
     const handleDeleteInstant = async () => {
-        if (!confirm('Delete this Instant snap? It will be permanently removed for everyone.')) return;
+        const ok = await confirmAction({
+            title: 'Delete Instant Snap?',
+            message: 'This Instant snap will be permanently removed for everyone.',
+            confirmLabel: 'Delete',
+            variant: 'danger'
+        });
+        if (!ok) return;
 
         try {
             const res = await api.instants.delete(instantId);

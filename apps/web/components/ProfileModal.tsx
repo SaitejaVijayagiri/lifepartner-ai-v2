@@ -13,6 +13,7 @@ import { formatLocationString, getProfilePhotoUrl, isProfilePhotoBlurred, isPlac
 import { notifyIfPhotoRequired } from '@/lib/photoRequirement';
 import { promptPushAfterHighIntent } from '@/lib/notifications';
 import { useToast } from '@/components/ui/Toast';
+import { confirmAction } from '@/components/ui/ConfirmDialog';
 import { api } from '@/lib/api';
 import { safeDisplayValue, InfoCard, InfoRow, ContactRow, ProfileFullscreenGallery } from './profile/ProfileDisplayHelpers';
 
@@ -1154,7 +1155,13 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                                                                     <button
                                                                         onClick={async (e) => {
                                                                             e.stopPropagation();
-                                                                            if (confirm("Delete this story permanently?")) {
+                                                                            const ok = await confirmAction({
+                                                                                title: 'Delete Story?',
+                                                                                message: 'Delete this story permanently?',
+                                                                                confirmLabel: 'Delete',
+                                                                                variant: 'danger'
+                                                                            });
+                                                                            if (ok) {
                                                                                 try {
                                                                                     await api.profile.deleteStory(hStory.id);
                                                                                     if (profile.stories) {

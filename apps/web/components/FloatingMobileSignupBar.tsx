@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Sparkles, ArrowRight, UserPlus, ShieldCheck } from 'lucide-react';
 
@@ -9,6 +10,7 @@ interface FloatingMobileSignupBarProps {
 }
 
 export default function FloatingMobileSignupBar({ onSignupClick }: FloatingMobileSignupBarProps) {
+    const router = useRouter();
     const [isVisible, setIsVisible] = useState(false);
     const [isLoggedIn, setIsLoggedIn] = useState(false);
 
@@ -43,7 +45,7 @@ export default function FloatingMobileSignupBar({ onSignupClick }: FloatingMobil
             if (heroForm) {
                 heroForm.scrollIntoView({ behavior: 'smooth' });
             } else {
-                window.location.href = '/register?new=true';
+                router.push('/register?new=true');
             }
         }
     };

@@ -99,7 +99,7 @@ export default function MapInner({
             <div style="position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(79,70,229,0.6),transparent);animation:ping 3s cubic-bezier(0,0,0.2,1) infinite reverse;"></div>
             <div style="width:40px;height:40px;border-radius:50%;overflow:hidden;border:3px solid #6366f1;background:#1f2937;display:flex;align-items:center;justify-content:center;color:white;position:relative;z-index:10;box-shadow:0 0 15px rgba(99,102,241,0.8);">
                 ${currentUser?.photoUrl 
-                    ? `<img src="${currentUser.photoUrl}" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none';" />`
+                    ? `<img src="${currentUser.photoUrl}" alt="Your location" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none';" />`
                     : `<span style="font-weight:bold;font-size:16px;">${(currentUser?.name || 'Y')[0]}</span>`
                 }
             </div>
@@ -109,7 +109,7 @@ export default function MapInner({
         <div style="position:relative;width:60px;height:60px;display:flex;align-items:center;justify-content:center;">
             <div style="width:40px;height:40px;border-radius:50%;overflow:hidden;border:2.5px solid #64748b;background:#334155;display:flex;align-items:center;justify-content:center;color:white;position:relative;z-index:10;opacity:0.85;">
                 ${currentUser?.photoUrl 
-                    ? `<img src="${currentUser.photoUrl}" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none';" />`
+                    ? `<img src="${currentUser.photoUrl}" alt="Your location" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none';" />`
                     : `<span style="font-weight:bold;font-size:16px;">${(currentUser?.name || 'Y')[0]}</span>`
                 }
             </div>

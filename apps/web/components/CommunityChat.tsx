@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { useSocket } from '@/context/SocketContext';
 import { Send, Users, ShieldCheck, Lock, X, Trash2, MessageCircle, User, Eye, Maximize2, Minimize2, RotateCcw, Flag } from 'lucide-react';
 import ReportModal from './ReportModal';
@@ -26,6 +27,7 @@ export default function CommunityChat({
     isActive?: boolean,
     defaultFullscreen?: boolean
 }) {
+    const router = useRouter();
     const { socket } = useSocket() as any;
     const [messages, setMessages] = useState<any[]>([]);
     const [onlineMembers, setOnlineMembers] = useState<any[]>([]);
@@ -170,7 +172,7 @@ export default function CommunityChat({
         if (onViewProfile) {
             onViewProfile(member);
         } else {
-            window.location.href = `/profile/${targetId}`;
+            router.push(`/profile/${targetId}`);
         }
         setSelectedMember(null);
         setShowMobileUsersModal(false);
@@ -228,7 +230,7 @@ export default function CommunityChat({
                     >
                         <RotateCcw size={15} /> Reconnect
                     </button>
-                    <button onClick={() => { if(onClose) onClose(); window.location.href = '/dashboard?tab=profile'; }} className="px-6 py-2 bg-blue-600 text-white rounded-full font-bold text-sm hover:bg-blue-700 transition-colors shadow-lg shadow-blue-500/30">
+                    <button onClick={() => { if(onClose) onClose(); router.push('/dashboard?tab=profile'); }} className="px-6 py-2 bg-blue-600 text-white rounded-full font-bold text-sm hover:bg-blue-700 transition-colors shadow-lg shadow-blue-500/30">
                         Go to Profile to Verify
                     </button>
                 </div>
@@ -325,6 +327,7 @@ export default function CommunityChat({
                                 <div key={msg.id || idx} className={`flex gap-3 group ${isMe ? 'flex-row-reverse' : ''} animate-in fade-in slide-in-from-bottom-2`}>
                                     <img 
                                         src={isProfilePhotoBlurred(msg.sender, currentUserId) ? '/avatar-fallback.svg' : (msg.sender.photo || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(msg.sender.name || 'User')}`)} 
+                                        alt={msg.sender.name || 'Member'}
                                         onClick={() => !isMe && setSelectedMember(msg.sender)}
                                         className={`w-8 h-8 rounded-full border border-gray-200 self-end mb-1 shrink-0 ${isProfilePhotoBlurred(msg.sender, currentUserId) ? 'blur-sm opacity-75' : ''} ${!isMe ? 'cursor-pointer hover:ring-2 hover:ring-indigo-500/50 transition-all' : ''}`} 
                                         onError={(e) => { const t = e.target as HTMLImageElement; t.onerror = null; t.src = '/avatar-fallback.svg'; }} 
@@ -340,7 +343,7 @@ export default function CommunityChat({
                                             >
                                                 <span>{msg.sender.name}</span>
                                                 {msg.sender.isVerified && <VerificationBadge size={10} />}
-                                                <span className="text-[9px] text-indigo-500 opacity-0 group-hover/name:opacity-100 transition-opacity ml-1">· view card</span>
+                                                <span className="text-[10px] text-indigo-500 opacity-0 group-hover/name:opacity-100 transition-opacity ml-1">· view card</span>
                                             </button>
                                         )}
                                         <div className={`flex items-center gap-1.5 ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
@@ -371,7 +374,7 @@ export default function CommunityChat({
                                                 </button>
                                             )}
                                         </div>
-                                        <span className="text-[9px] text-gray-400 mt-0.5 px-1">
+                                        <span className="text-[10px] text-gray-400 mt-0.5 px-1">
                                             {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                         </span>
                                     </div>
@@ -444,7 +447,7 @@ export default function CommunityChat({
                                     <div className="flex items-center gap-3 min-w-0 flex-1">
                                         <div className="w-8 h-8 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden border border-gray-200 dark:border-gray-700 shrink-0">
                                             {u.photo ? (
-                                                <img src={u.photo} className="w-full h-full object-cover" />
+                                                <img src={u.photo} alt={u.name || 'Online member'} className="w-full h-full object-cover" />
                                             ) : (
                                                 <div className="w-full h-full flex items-center justify-center text-gray-500 dark:text-gray-400 text-xs font-bold">
                                                     {u.name[0]}
@@ -523,7 +526,7 @@ export default function CommunityChat({
                                     <div className="flex items-center gap-3 min-w-0 flex-1">
                                         <div className="w-10 h-10 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden border-2 border-white dark:border-gray-800 shadow-sm shrink-0">
                                             {u.photo ? (
-                                                <img src={isProfilePhotoBlurred(u, currentUserId) ? '/avatar-fallback.svg' : u.photo} className={`w-full h-full object-cover ${isProfilePhotoBlurred(u, currentUserId) ? 'blur-lg scale-110' : ''}`} onError={(e) => { const t = e.target as HTMLImageElement; t.onerror = null; t.src = '/avatar-fallback.svg'; }} />
+                                                <img src={isProfilePhotoBlurred(u, currentUserId) ? '/avatar-fallback.svg' : u.photo} alt={u.name || 'Lounge member'} className={`w-full h-full object-cover ${isProfilePhotoBlurred(u, currentUserId) ? 'blur-lg scale-110' : ''}`} onError={(e) => { const t = e.target as HTMLImageElement; t.onerror = null; t.src = '/avatar-fallback.svg'; }} />
                                             ) : (
                                                 <div className="w-full h-full flex items-center justify-center text-gray-500 dark:text-gray-400 font-bold">
                                                     {u.name[0]}
@@ -613,6 +616,7 @@ export default function CommunityChat({
                         <div className="relative mb-3 mt-1">
                             <img 
                                 src={isProfilePhotoBlurred(selectedMember, currentUser?.id || currentUser?.userId) ? '/avatar-fallback.svg' : (selectedMember.photo || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(selectedMember.name || 'User')}`)} 
+                                alt={selectedMember.name || 'Selected member'}
                                 className={`w-20 h-20 rounded-full object-cover border-4 border-indigo-500/20 shadow-lg ${isProfilePhotoBlurred(selectedMember, currentUser?.id || currentUser?.userId) ? 'blur-lg' : ''}`}
                                 onError={(e) => { const t = e.target as HTMLImageElement; t.onerror = null; t.src = '/avatar-fallback.svg'; }}
                             />

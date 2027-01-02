@@ -763,7 +763,7 @@ const StoryModal = ({
                                             </span>
                                         )}
                                         {story.audience === 'connections' && (
-                                            <span className="inline-flex items-center gap-0.5 bg-emerald-500/85 text-white text-[9px] font-extrabold px-1.5 py-0.5 rounded-full shadow-sm">
+                                            <span className="inline-flex items-center gap-0.5 bg-emerald-500/85 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full shadow-sm">
                                                 💚 Connections
                                             </span>
                                         )}
@@ -1123,17 +1123,17 @@ const StoryModal = ({
                                         <div className="flex gap-2 text-center">
                                             <div className="bg-white/10 px-2 py-1 rounded-lg">
                                                 <div className="font-extrabold text-xs text-white">{s.extraData?.days || '02'}</div>
-                                                <div className="text-[8px] text-white/50">DAYS</div>
+                                                <div className="text-[10px] text-white/50">DAYS</div>
                                             </div>
                                             <div className="text-white/40 self-center font-bold text-xs">:</div>
                                             <div className="bg-white/10 px-2 py-1 rounded-lg">
                                                 <div className="font-extrabold text-xs text-white">{s.extraData?.hours || '14'}</div>
-                                                <div className="text-[8px] text-white/50">HRS</div>
+                                                <div className="text-[10px] text-white/50">HRS</div>
                                             </div>
                                             <div className="text-white/40 self-center font-bold text-xs">:</div>
                                             <div className="bg-white/10 px-2 py-1 rounded-lg">
                                                 <div className="font-extrabold text-xs text-white">{s.extraData?.mins || '35'}</div>
-                                                <div className="text-[8px] text-white/50">MINS</div>
+                                                <div className="text-[10px] text-white/50">MINS</div>
                                             </div>
                                         </div>
                                     </div>

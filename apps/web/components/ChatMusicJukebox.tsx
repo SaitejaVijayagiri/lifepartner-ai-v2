@@ -935,7 +935,7 @@ export default function ChatMusicJukebox({
                                 {/* Video Info & Share Action */}
                                 <div className="p-2.5 sm:p-3.5 bg-white dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 flex items-center justify-between">
                                     <div className="flex items-center space-x-3 min-w-0 flex-1 pr-2">
-                                        <img src={activeTrack.coverUrl} className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-cover flex-shrink-0 shadow-sm bg-gray-100 dark:bg-slate-800" />
+                                        <img src={activeTrack.coverUrl} alt={activeTrack.title || 'Track cover'} className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-cover flex-shrink-0 shadow-sm bg-gray-100 dark:bg-slate-800" />
                                         <div className="min-w-0 flex-1">
                                             <h4 className="font-black text-xs sm:text-sm text-gray-950 dark:text-white truncate">{activeTrack.title}</h4>
                                             <p className="text-[11px] sm:text-xs text-pink-600 dark:text-pink-400 font-bold truncate">{activeTrack.artist} • In-Chat Video</p>
@@ -1054,7 +1054,7 @@ export default function ChatMusicJukebox({
                         <div className="max-w-3xl mx-auto w-full p-3 sm:p-4 space-y-2.5">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0 flex-1 pr-2">
-                                <img src={activeTrack.coverUrl} className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl object-cover shadow-md flex-shrink-0 bg-gray-100 dark:bg-slate-800 border border-gray-200/60 dark:border-slate-700/60" />
+                                <img src={activeTrack.coverUrl} alt={activeTrack.title || 'Track cover'} className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl object-cover shadow-md flex-shrink-0 bg-gray-100 dark:bg-slate-800 border border-gray-200/60 dark:border-slate-700/60" />
                                 <div className="min-w-0 flex-1">
                                     <h4 className="font-black text-xs sm:text-sm text-gray-950 dark:text-white truncate">{activeTrack.title}</h4>
                                     <p className="text-[10px] sm:text-[11px] text-pink-600 dark:text-pink-400 font-bold truncate">{activeTrack.artist}</p>

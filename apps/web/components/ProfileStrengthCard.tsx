@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Sparkles, Award, ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
 
@@ -24,6 +25,7 @@ export default function ProfileStrengthCard({
     badgeLevel = 'Basic',
     onEditProfile
 }: ProfileStrengthCardProps) {
+    const router = useRouter();
 
     const isGold = completenessScore >= 80;
     const isSilver = completenessScore >= 50 && completenessScore < 80;
@@ -32,7 +34,7 @@ export default function ProfileStrengthCard({
         if (onEditProfile) {
             onEditProfile();
         } else {
-            window.location.href = '/dashboard?tab=profile&edit=true';
+            router.push('/dashboard?tab=profile&edit=true');
         }
     };
 

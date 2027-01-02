@@ -7,6 +7,7 @@ import { ArrowLeft, MapPin, Briefcase, GraduationCap, Heart, Star, CheckCircle, 
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/Toast';
+import { confirmAction } from '@/components/ui/ConfirmDialog';
 import { notifyIfPhotoRequired } from '@/lib/photoRequirement';
 import { useAuth } from '@/context/AuthContext';
 import { useSocket } from '@/context/SocketContext';
@@ -711,7 +712,13 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
                                                             <button
                                                                 onClick={async (e) => {
                                                                     e.stopPropagation();
-                                                                    if (confirm("Delete this story permanently?")) {
+                                                                    const ok = await confirmAction({
+                                                                        title: 'Delete Story?',
+                                                                        message: 'Delete this story permanently?',
+                                                                        confirmLabel: 'Delete',
+                                                                        variant: 'danger'
+                                                                    });
+                                                                    if (ok) {
                                                                         try {
                                                                             await api.profile.deleteStory(hStory.id);
                                                                             setProfile((prev: any) => {

@@ -160,7 +160,7 @@ export default async function SEOPage({ params }: PageProps) {
     };
 
     return (
-        <div className="min-h-screen bg-slate-50">
+        <div className="min-h-[100dvh] bg-slate-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
             {/* Inject Structured Data Schemas */}
             <script
                 type="application/ld+json"

@@ -13,6 +13,8 @@ import { Input } from '@/components/ui/input';
 import { format } from 'date-fns';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import GrowthAnalyticsView from '@/components/GrowthAnalyticsView';
+import { confirmAction, promptAction } from '@/components/ui/ConfirmDialog';
+import { useToast } from '@/components/ui/Toast';
 
 function formatDateSafe(val: any, fmt: string = 'dd MMM yyyy'): string {
     if (!val) return '-';
@@ -61,6 +63,7 @@ class SafeTabBoundary extends Component<{ children: React.ReactNode; title?: str
 
 export default function AdminDashboard() {
     const router = useRouter();
+    const toast = useToast();
     const [stats, setStats] = useState<any>(null);
     const [users, setUsers] = useState<any[]>([]);
     const [transactions, setTransactions] = useState<any[]>([]);
@@ -226,7 +229,13 @@ export default function AdminDashboard() {
     };
 
     const handleDeleteTester = async (id: string, email: string) => {
-        if (!confirm(`Remove ${email} from closed beta tester tracking?`)) return;
+        const ok = await confirmAction({
+            title: 'Remove Beta Tester?',
+            message: `Remove ${email} from closed beta tester tracking?`,
+            confirmLabel: 'Remove',
+            variant: 'danger'
+        });
+        if (!ok) return;
         try {
             await api.admin.deleteTester(id, email);
             const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
@@ -329,25 +338,37 @@ export default function AdminDashboard() {
     };
 
     const handleModerate = async (userId: string, action: 'approve' | 'reject') => {
-        if (action === 'reject' && !confirm('Are you sure you want to reject this photo? It will be deleted and the user will be emailed.')) return;
+        if (action === 'reject') {
+            const ok = await confirmAction({
+                title: 'Reject Photo?',
+                message: 'Are you sure you want to reject this photo? It will be deleted and the user will be emailed.',
+                confirmLabel: 'Reject Photo',
+                variant: 'danger'
+            });
+            if (!ok) return;
+        }
         
         try {
             await api.admin.moderatePhoto(userId, action);
             // Remove from local state
             setPendingPhotos(prev => prev.filter(p => p.id !== userId));
+            toast.success(action === 'approve' ? 'Photo approved' : 'Photo rejected');
         } catch (e) {
             console.error("Moderation error", e);
-            alert("Failed to moderate photo");
+            toast.error("Failed to moderate photo");
         }
     };
 
     const handleResolveVerification = async (id: string, status: 'APPROVED' | 'REJECTED') => {
         let notes = 'Live selfie matches profile photos';
         if (status === 'REJECTED') {
-            const reason = prompt(
-                'Enter rejection reason shown to the user (so they know how to retry):',
-                'Selfie was blurry or did not clearly match your profile photos'
-            );
+            const reason = await promptAction({
+                title: 'Reject Selfie Verification',
+                message: 'Enter the rejection reason shown to the user so they know how to retry:',
+                defaultValue: 'Selfie was blurry or did not clearly match your profile photos',
+                confirmLabel: 'Reject',
+                variant: 'danger'
+            });
             if (reason === null) return;
             notes = reason.trim() || 'Selfie was blurry or did not clearly match your profile photos';
         }
@@ -355,9 +376,10 @@ export default function AdminDashboard() {
         try {
             await api.verification.resolve(id, status, notes);
             setPendingVerifications(prev => prev.filter(v => v.id !== id));
+            toast.success(status === 'APPROVED' ? 'Blue tick approved & user notified' : 'Verification rejected & user notified');
         } catch (e) {
             console.error("Verification resolve error", e);
-            alert("Failed to update verification status");
+            toast.error("Failed to update verification status");
         } finally {
             setResolvingVerificationId(null);
         }

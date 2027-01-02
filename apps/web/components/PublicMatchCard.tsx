@@ -159,12 +159,12 @@ export default function PublicMatchCard({
                     <div className="relative z-10 flex items-center justify-between gap-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
                             {isProfileVerified(match) && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/20 border border-blue-400/40 text-blue-100 text-[9px] font-bold uppercase tracking-wider backdrop-blur-md">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/20 border border-blue-400/40 text-blue-100 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md">
                                     <VerificationBadge size={11} interactive={false} /> Verified
                                 </span>
                             )}
                             {match.managed_by && match.managed_by !== 'Self' && (
-                                <span className="inline-flex items-center gap-1 text-teal-200 text-[9px] font-bold bg-teal-950/80 border border-teal-400/30 px-2 py-0.5 rounded-full backdrop-blur-md">
+                                <span className="inline-flex items-center gap-1 text-teal-200 text-[10px] font-bold bg-teal-950/80 border border-teal-400/30 px-2 py-0.5 rounded-full backdrop-blur-md">
                                     {match.managed_by === 'Parent' ? '👨‍👩‍👧 By Parent' : `👤 By ${match.managed_by}`}
                                 </span>
                             )}
@@ -203,7 +203,7 @@ export default function PublicMatchCard({
                             <div className="rounded-xl bg-black/40 border border-white/10 p-1.5 flex items-center gap-1.5">
                                 <span className="text-xs shrink-0">💼</span>
                                 <div className="min-w-0">
-                                    <p className="text-[8px] uppercase font-bold text-gray-400">Profession</p>
+                                    <p className="text-[10px] uppercase font-bold text-gray-400">Profession</p>
                                     <p className="text-[11px] font-semibold text-white truncate">{professionStr}</p>
                                 </div>
                             </div>
@@ -212,7 +212,7 @@ export default function PublicMatchCard({
                             <div className="rounded-xl bg-black/40 border border-white/10 p-1.5 flex items-center gap-1.5">
                                 <span className="text-xs shrink-0">🎓</span>
                                 <div className="min-w-0">
-                                    <p className="text-[8px] uppercase font-bold text-gray-400">Education</p>
+                                    <p className="text-[10px] uppercase font-bold text-gray-400">Education</p>
                                     <p className="text-[11px] font-semibold text-white truncate">{educationStr}</p>
                                 </div>
                             </div>
@@ -221,7 +221,7 @@ export default function PublicMatchCard({
                             <div className="rounded-xl bg-black/40 border border-white/10 p-1.5 flex items-center gap-1.5">
                                 <span className="text-xs shrink-0">{getReligionSymbol(match?.religion?.religion || match?.religion || 'Hindu')}</span>
                                 <div className="min-w-0">
-                                    <p className="text-[8px] uppercase font-bold text-gray-400">Faith / Caste</p>
+                                    <p className="text-[10px] uppercase font-bold text-gray-400">Faith / Caste</p>
                                     <p className="text-[11px] font-semibold text-white truncate">{religionCasteStr}</p>
                                 </div>
                             </div>
@@ -230,7 +230,7 @@ export default function PublicMatchCard({
                             <div className="rounded-xl bg-black/40 border border-white/10 p-1.5 flex items-center gap-1.5">
                                 <span className="text-xs shrink-0">📍</span>
                                 <div className="min-w-0">
-                                    <p className="text-[8px] uppercase font-bold text-gray-400">Location</p>
+                                    <p className="text-[10px] uppercase font-bold text-gray-400">Location</p>
                                     <p className="text-[11px] font-semibold text-white truncate">{locationStr}</p>
                                 </div>
                             </div>
@@ -301,7 +301,7 @@ export default function PublicMatchCard({
                                 <span className="text-white/85 text-[11px] mt-0.5 max-w-[170px] leading-tight">
                                     Register & connect to view
                                 </span>
-                                <span className="mt-1.5 text-[9px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-pink-950/75 text-pink-200 border border-pink-400/35">
+                                <span className="mt-1.5 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-pink-950/75 text-pink-200 border border-pink-400/35">
                                     🛡️ Privacy Shield
                                 </span>
                             </div>
@@ -317,7 +317,7 @@ export default function PublicMatchCard({
                                 </span>
                             )}
                             {match.isNew && (
-                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 text-white text-[9px] font-black uppercase tracking-wider shadow border border-white/25">
+                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-gradient-to-r from-pink-500 to-rose-500 text-white text-[10px] font-black uppercase tracking-wider shadow border border-white/25">
                                     ✨ New
                                 </span>
                             )}
@@ -400,7 +400,7 @@ export default function PublicMatchCard({
 
                         <div className="flex flex-wrap gap-1.5 text-gray-100 text-[10px] font-medium mb-4 opacity-95">
                             {Boolean(match.managed_by && match.managed_by !== 'Self') && (
-                                <span className="px-2.5 py-1 rounded-full bg-teal-950/80 backdrop-blur-md border border-teal-400/30 text-teal-200 uppercase tracking-wider text-[9px] font-bold">
+                                <span className="px-2.5 py-1 rounded-full bg-teal-950/80 backdrop-blur-md border border-teal-400/30 text-teal-200 uppercase tracking-wider text-[10px] font-bold">
                                     {match.managed_by === 'Parent' ? '👨‍👩‍👧 By Parent' : match.managed_by === 'Sibling' ? '👫 By Sibling' : `👤 By ${match.managed_by}`}
                                 </span>
                             )}

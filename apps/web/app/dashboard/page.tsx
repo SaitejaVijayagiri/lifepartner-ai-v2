@@ -162,6 +162,7 @@ function DashboardContent() {
     const [showSpeedDatingLobby, setShowSpeedDatingLobby] = useState(false);
 
     const [pushEnabled, setPushEnabled] = useState<boolean>(true);
+    const [hidePreview, setHidePreview] = useState<boolean>(false);
     const { isMobile: isViewportMobile, isKeyboardOpen: isViewportKeyboardOpen } = useVisualViewport();
     const [activeStorySet, setActiveStorySet] = useState<{
         user: any;
@@ -179,6 +180,7 @@ function DashboardContent() {
             } else if (currentUser?.metadata?.push_notifications_enabled !== undefined) {
                 setPushEnabled(currentUser.metadata.push_notifications_enabled !== false);
             }
+            setHidePreview(Notifications.getHideMessagePreview());
         }
     }, [currentUser?.metadata?.push_notifications_enabled]);
 
@@ -292,6 +294,13 @@ function DashboardContent() {
                 console.error('Failed to unregister token', e);
             }
         }
+    };
+
+    const toggleHideMessagePreview = async () => {
+        const next = !hidePreview;
+        setHidePreview(next);
+        await Notifications.setHideMessagePreview(next);
+        toast.success(next ? 'Message previews hidden on lock screen.' : 'Message previews visible in notifications.');
     };
 
     /* Chat State */
@@ -2441,6 +2450,32 @@ function DashboardContent() {
                                                 <div className={`text-[10px] ${
                                                     pushEnabled ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400 dark:text-gray-500'
                                                 }`}>{pushEnabled ? 'Tap to disable' : 'Tap to enable'}</div>
+                                            </div>
+                                        </div>
+
+                                        {/* Lockscreen Message Preview Privacy Toggle */}
+                                        <div
+                                            onClick={toggleHideMessagePreview}
+                                            className={`p-3.5 rounded-2xl border cursor-pointer transition-all hover:scale-[1.02] flex flex-col items-center justify-center gap-2 ${
+                                                hidePreview
+                                                    ? 'bg-violet-50 dark:bg-violet-900/20 border-violet-200 dark:border-violet-800 hover:border-violet-300'
+                                                    : 'bg-gray-50 dark:bg-gray-800/70 border-gray-200 dark:border-gray-700 hover:border-violet-300'
+                                            }`}
+                                        >
+                                            <div className={`p-2 rounded-full transition-colors ${
+                                                hidePreview
+                                                    ? 'bg-violet-100 dark:bg-violet-900/50 text-violet-600 dark:text-violet-400'
+                                                    : 'bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
+                                            }`}>
+                                                {hidePreview ? <Lock size={20} /> : <Eye size={20} />}
+                                            </div>
+                                            <div className="text-center">
+                                                <div className={`font-bold text-sm ${
+                                                    hidePreview ? 'text-violet-900 dark:text-violet-300' : 'text-gray-700 dark:text-gray-300'
+                                                }`}>{hidePreview ? 'Private Alerts' : 'Full Preview'}</div>
+                                                <div className={`text-[10px] ${
+                                                    hidePreview ? 'text-violet-600 dark:text-violet-400' : 'text-gray-500 dark:text-gray-400'
+                                                }`}>{hidePreview ? 'Text hidden' : 'Tap to hide text'}</div>
                                             </div>
                                         </div>
 

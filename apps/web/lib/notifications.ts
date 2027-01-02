@@ -543,6 +543,34 @@ export const Notifications = {
         return null;
     },
 
+    getHideMessagePreview: (): boolean => {
+        if (typeof window === 'undefined') return false;
+        try {
+            const bridge = getNativeBridge();
+            if (bridge && typeof bridge.getHideMessagePreview === 'function') {
+                return Boolean(bridge.getHideMessagePreview());
+            }
+            return localStorage.getItem('hide_message_preview') === 'true';
+        } catch (_) {
+            return false;
+        }
+    },
+
+    setHideMessagePreview: async (hide: boolean): Promise<void> => {
+        if (typeof window === 'undefined') return;
+        try {
+            localStorage.setItem('hide_message_preview', String(Boolean(hide)));
+            const bridge = getNativeBridge();
+            if (bridge && typeof bridge.setHideMessagePreview === 'function') {
+                bridge.setHideMessagePreview(Boolean(hide));
+            }
+            if ('caches' in window) {
+                const cache = await caches.open('auth-token');
+                await cache.put('/hide-preview', new Response(hide ? 'true' : 'false'));
+            }
+        } catch (_) {}
+    },
+
     unregister: async () => {
         try {
             // Opt-out of OneSignal Web SDK if present

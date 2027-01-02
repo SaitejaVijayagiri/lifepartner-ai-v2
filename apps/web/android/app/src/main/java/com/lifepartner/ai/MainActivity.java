@@ -1831,6 +1831,27 @@ public class MainActivity extends BridgeActivity {
         }
 
         @JavascriptInterface
+        public void setHideMessagePreview(boolean hide) {
+            try {
+                SharedPreferences prefs = getSharedPreferences("LifePartnerPrefs", MODE_PRIVATE);
+                prefs.edit().putBoolean("hide_message_preview", hide).apply();
+                Log.d(TAG, "NativeBridge: hide_message_preview set to " + hide);
+            } catch (Exception e) {
+                Log.e(TAG, "Error in setHideMessagePreview: ", e);
+            }
+        }
+
+        @JavascriptInterface
+        public boolean getHideMessagePreview() {
+            try {
+                SharedPreferences prefs = getSharedPreferences("LifePartnerPrefs", MODE_PRIVATE);
+                return prefs.getBoolean("hide_message_preview", false);
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public void openInCustomTab(String url) {
             launchCustomTabOrExternal(url);
         }

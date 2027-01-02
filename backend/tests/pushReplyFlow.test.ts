@@ -398,5 +398,43 @@ describe('Push Notifications & Message Reply Flow', () => {
                 senderId: 'partner-1',
             });
         });
+
+        it('deduplicates retried inline replies sharing the same clientMessageId or Idempotency-Key header', async () => {
+            (prisma.interactions.findFirst as jest.Mock).mockResolvedValue({
+                id: 'conn-idem',
+                status: 'connected',
+                from_user_id: 'my-user-id',
+            });
+            (prisma.users.findUnique as jest.Mock).mockResolvedValue({
+                is_premium: true,
+                full_name: 'Me',
+                avatar_url: null,
+                profiles: { metadata: {} },
+            });
+            (prisma.messages.create as jest.Mock).mockResolvedValue({
+                id: 'idem-msg-1',
+                sender_id: 'my-user-id',
+                receiver_id: 'partner-idem',
+                content: 'On my way!',
+                created_at: new Date(),
+                delivery_status: 'sent',
+            });
+
+            const key = 'android-reply-uuid-12345678';
+            const first = await request(app)
+                .post('/messages/partner-idem/send')
+                .set('Idempotency-Key', key)
+                .send({ text: 'On my way!', clientMessageId: key });
+
+            const second = await request(app)
+                .post('/messages/partner-idem/send')
+                .send({ text: 'On my way!', clientMessageId: key });
+
+            expect(first.status).toBe(200);
+            expect(second.status).toBe(200);
+            expect(second.body.deduplicated).toBe(true);
+            expect(second.body.message.id).toBe('idem-msg-1');
+            expect(prisma.messages.create).toHaveBeenCalledTimes(1);
+        });
     });
 });

@@ -69,6 +69,7 @@ export default function AdminDashboard() {
     const [transactions, setTransactions] = useState<any[]>([]);
     const [pendingPhotos, setPendingPhotos] = useState<any[]>([]);
     const [pendingVerifications, setPendingVerifications] = useState<any[]>([]);
+    const [reports, setReports] = useState<any[]>([]);
     const [resolvingVerificationId, setResolvingVerificationId] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState('');
@@ -123,12 +124,13 @@ export default function AdminDashboard() {
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [statsRes, usersRes, txRes, photosRes, verificationsRes, campaignStatsRes, analyticsRes, viewsRes] = await Promise.all([
+            const [statsRes, usersRes, txRes, photosRes, verificationsRes, reportsRes, campaignStatsRes, analyticsRes, viewsRes] = await Promise.all([
                 api.admin.getStats().catch(err => { console.warn('getStats failed:', err); return null; }),
                 api.admin.getUsers({ search, limit: 20 }).catch(err => { console.warn('getUsers failed:', err); return []; }),
                 api.admin.getTransactions({ limit: 50 }).catch(err => { console.warn('getTransactions failed:', err); return []; }),
                 api.admin.getPhotosPending().catch(err => { console.warn('getPhotosPending failed:', err); return []; }),
                 api.verification.getPending().catch(err => { console.warn('getPending verifications failed:', err); return []; }),
+                api.admin.getReports().catch(err => { console.warn('getReports failed:', err); return []; }),
                 api.admin.getCampaignStats().catch(err => { console.warn('getCampaignStats failed:', err); return null; }),
                 fetchAPI('/analytics/insights').catch(() => null),
                 fetchAPI('/analytics/views').catch(() => null)
@@ -138,6 +140,7 @@ export default function AdminDashboard() {
             setTransactions(Array.isArray(txRes) ? txRes : []);
             setPendingPhotos(Array.isArray(photosRes) ? photosRes : []);
             setPendingVerifications(Array.isArray(verificationsRes) ? verificationsRes : []);
+            setReports(Array.isArray(reportsRes) ? reportsRes : []);
             setCampaignStats(campaignStatsRes || {});
             setAnalyticsInsights(analyticsRes || {});
             setSiteViews(viewsRes || {});
@@ -146,6 +149,34 @@ export default function AdminDashboard() {
             console.error("Admin Load Error", e);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleResolveReport = async (reportId: string, status: 'resolved' | 'dismissed' | 'reviewed') => {
+        try {
+            await api.admin.resolveReport(reportId, status);
+            setReports(prev => prev.map(r => r.id === reportId ? { ...r, status } : r));
+            toast.success(`Report marked as ${status}.`);
+        } catch (err: any) {
+            toast.error(err?.message || 'Failed to update report');
+        }
+    };
+
+    const handleBanToggle = async (targetUserId: string, currentlyBanned: boolean, targetName?: string) => {
+        const actionLabel = currentlyBanned ? 'Unban' : 'Ban';
+        const ok = await confirmAction({
+            title: `${actionLabel} User`,
+            message: `${actionLabel} ${targetName || 'this user'}? ${currentlyBanned ? 'They will regain access to the platform.' : 'They will immediately lose access to their account.'}`,
+            confirmLabel: actionLabel,
+            variant: currentlyBanned ? 'primary' : 'danger'
+        });
+        if (!ok) return;
+        try {
+            await api.admin.banUser(targetUserId, !currentlyBanned);
+            setUsers(prev => prev.map(u => u.id === targetUserId ? { ...u, is_banned: !currentlyBanned } : u));
+            toast.success(`User ${currentlyBanned ? 'unbanned' : 'banned'} successfully.`);
+        } catch (err: any) {
+            toast.error(err?.message || `Failed to ${actionLabel.toLowerCase()} user`);
         }
     };
 
@@ -542,6 +573,7 @@ export default function AdminDashboard() {
                         <TabsTrigger value="users">User Management</TabsTrigger>
                         <TabsTrigger value="analytics">📊 Image & Drop-Off Analytics</TabsTrigger>
                         <TabsTrigger value="moderation">Moderation ({pendingVerifications.length + pendingPhotos.length})</TabsTrigger>
+                        <TabsTrigger value="reports">Reports ({reports.filter((r: any) => String(r.status || 'pending').toLowerCase() === 'pending').length})</TabsTrigger>
                         <TabsTrigger value="transactions">Financials</TabsTrigger>
                         <TabsTrigger value="referrals">Referral Tracking</TabsTrigger>
                         <TabsTrigger value="campaigns">📧 Campaigns</TabsTrigger>
@@ -999,6 +1031,7 @@ export default function AdminDashboard() {
                                                 <th className="p-4 font-medium">Coins</th>
                                                 <th className="p-4 font-medium">Status</th>
                                                 <th className="p-4 font-medium">Joined</th>
+                                                <th className="p-4 font-medium text-right">Actions</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -1033,6 +1066,76 @@ export default function AdminDashboard() {
                                                     </td>
                                                     <td className="p-4 text-gray-500 dark:text-gray-400">
                                                         {formatDateSafe(user.created_at, 'dd MMM yyyy')}
+                                                    </td>
+                                                    <td className="p-4 text-right">
+                                                        {!user.is_admin && (
+                                                            <Button
+                                                                size="sm"
+                                                                variant={user.is_banned ? 'outline' : 'destructive'}
+                                                                onClick={() => handleBanToggle(user.id, Boolean(user.is_banned), user.name)}
+                                                            >
+                                                                {user.is_banned ? 'Unban' : 'Ban'}
+                                                            </Button>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </TabsContent>
+
+                    {/* REPORTS TAB */}
+                    <TabsContent value="reports" className="space-y-4">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>User Reports &amp; Safety Queue</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="rounded-md border border-gray-200 dark:border-gray-800 overflow-x-auto">
+                                    <table className="w-full min-w-[700px] text-sm text-left">
+                                        <thead className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300">
+                                            <tr>
+                                                <th className="p-4 font-medium">Reported User</th>
+                                                <th className="p-4 font-medium">Reason</th>
+                                                <th className="p-4 font-medium">Reporter</th>
+                                                <th className="p-4 font-medium">Status</th>
+                                                <th className="p-4 font-medium text-right">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {reports.length === 0 ? (
+                                                <tr><td colSpan={5} className="p-8 text-center text-gray-500">No reports found.</td></tr>
+                                            ) : reports.map((r: any) => (
+                                                <tr key={r.id} className="border-b border-gray-200 dark:border-gray-800 hover:bg-gray-50/50 dark:hover:bg-gray-900/30">
+                                                    <td className="p-4">
+                                                        <div className="font-medium text-gray-900 dark:text-gray-100">{r.reported_name || 'Unknown'}</div>
+                                                        <div className="text-[11px] text-gray-400 font-mono">{r.target_id ? String(r.target_id).slice(0, 8) : '-'}</div>
+                                                    </td>
+                                                    <td className="p-4 max-w-xs">
+                                                        <div className="font-medium text-gray-800 dark:text-gray-200">{r.reason}</div>
+                                                        {r.details && <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-2">{r.details}</div>}
+                                                    </td>
+                                                    <td className="p-4 text-gray-500 dark:text-gray-400">{r.reporter_name || 'System'}</td>
+                                                    <td className="p-4">
+                                                        <Badge variant={r.status === 'resolved' ? 'default' : r.status === 'dismissed' ? 'outline' : 'destructive'}>
+                                                            {r.status || 'pending'}
+                                                        </Badge>
+                                                    </td>
+                                                    <td className="p-4 text-right space-x-2 whitespace-nowrap">
+                                                        {r.target_id && (
+                                                            <Button size="sm" variant="destructive" onClick={() => handleBanToggle(r.target_id, false, r.reported_name)}>
+                                                                Ban
+                                                            </Button>
+                                                        )}
+                                                        <Button size="sm" variant="outline" onClick={() => handleResolveReport(r.id, 'resolved')}>
+                                                            Resolve
+                                                        </Button>
+                                                        <Button size="sm" variant="ghost" onClick={() => handleResolveReport(r.id, 'dismissed')}>
+                                                            Dismiss
+                                                        </Button>
                                                     </td>
                                                 </tr>
                                             ))}

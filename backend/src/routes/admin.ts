@@ -4,8 +4,10 @@ import { authenticateToken, invalidateAuthCache } from '../middleware/auth';
 import { adminAuth } from '../middleware/adminAuth';
 import { EmailService } from '../services/email';
 import { EmailTracker } from '../services/emailTracker';
-import { matchCache } from './matches';
+import { invalidateUserMatchCache } from './matches';
 import { clearFeaturedCache } from './profile';
+import { deleteFromR2 } from '../services/r2Storage';
+import { withCronLock } from '../utils/cronLock';
 import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
 import {
     getTestersWithDailyLoginStats,
@@ -25,59 +27,83 @@ router.use(adminAuth);
 // GET /stats - Dashboard Overview & Analytics
 router.get('/stats', async (req, res) => {
     try {
-        const totalUsers = await prisma.users.count();
-        const femaleUsers = await prisma.users.count({
-            where: {
-                OR: [
-                    { gender: { equals: 'female', mode: 'insensitive' } },
-                    { gender: { equals: 'Female' } }
-                ]
-            }
-        });
-        const maleUsers = Math.max(0, totalUsers - femaleUsers);
-        const femalePercentage = totalUsers > 0 ? Math.round((femaleUsers / totalUsers) * 100) : 0;
-        const premiumUsers = await prisma.users.count({ where: { is_premium: true } });
-
-        // Revenue Breakdown
-        const totalRevenue = await prisma.transactions.aggregate({
-            _sum: { amount: true },
-            where: {
-                status: 'SUCCESS',
-                type: { in: ['SUBSCRIPTION', 'DEPOSIT', 'BOOST'] }
-            }
-        });
-
-        const premiumRevenue = await prisma.transactions.aggregate({
-            _sum: { amount: true },
-            where: { status: 'SUCCESS', type: 'SUBSCRIPTION' }
-        });
-
-        const coinRevenue = await prisma.transactions.aggregate({
-            _sum: { amount: true },
-            where: {
-                status: 'SUCCESS',
-                OR: [{ type: 'COINS' }, { type: 'DEPOSIT' }]
-            }
-        });
-
-        const pendingReports = await prisma.reports.count({
-            where: { status: { equals: 'pending', mode: 'insensitive' } }
-        });
-
-        // ── Analytics Data for Charts (Last 30 Days) ──
         const thirtyDaysAgo = new Date();
         thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-        // We'll fetch the last 30 days of users and group them in JS to avoid complex cross-database raw queries
-        const recentUsers = (await prisma.users.findMany({
-            where: { created_at: { gte: thirtyDaysAgo } }, orderBy: { created_at: 'desc' }, take: 5000,
-            select: { created_at: true, gender: true }
-        })) || [];
+        const [
+            totalUsers,
+            femaleUsers,
+            explicitMaleUsers,
+            premiumUsers,
+            totalRevenue,
+            totalRevenueUSD,
+            premiumRevenue,
+            coinRevenue,
+            pendingReports,
+            recentUsersRaw
+        ] = await Promise.all([
+            prisma.users.count(),
+            prisma.users.count({
+                where: {
+                    OR: [
+                        { gender: { equals: 'female', mode: 'insensitive' } },
+                        { gender: { equals: 'Female' } }
+                    ]
+                }
+            }),
+            prisma.users.count({
+                where: {
+                    OR: [
+                        { gender: { equals: 'male', mode: 'insensitive' } },
+                        { gender: { equals: 'Male' } }
+                    ]
+                }
+            }),
+            prisma.users.count({ where: { is_premium: true } }),
+            prisma.transactions.aggregate({
+                _sum: { amount: true },
+                where: {
+                    status: 'SUCCESS',
+                    currency: 'INR',
+                    type: { in: ['SUBSCRIPTION', 'COINS', 'DEPOSIT', 'BOOST'] }
+                }
+            }),
+            prisma.transactions.aggregate({
+                _sum: { amount: true },
+                where: {
+                    status: 'SUCCESS',
+                    currency: 'USD',
+                    type: { in: ['SUBSCRIPTION', 'COINS', 'DEPOSIT', 'BOOST'] }
+                }
+            }),
+            prisma.transactions.aggregate({
+                _sum: { amount: true },
+                where: { status: 'SUCCESS', currency: 'INR', type: 'SUBSCRIPTION' }
+            }),
+            prisma.transactions.aggregate({
+                _sum: { amount: true },
+                where: {
+                    status: 'SUCCESS',
+                    currency: 'INR',
+                    OR: [{ type: 'COINS' }, { type: 'DEPOSIT' }]
+                }
+            }),
+            prisma.reports.count({
+                where: { status: { equals: 'pending', mode: 'insensitive' } }
+            }),
+            prisma.users.findMany({
+                where: { created_at: { gte: thirtyDaysAgo } }, orderBy: { created_at: 'desc' }, take: 5000,
+                select: { created_at: true, gender: true }
+            })
+        ]);
+
+        const maleUsers = explicitMaleUsers;
+        const unspecifiedUsers = Math.max(0, totalUsers - femaleUsers - maleUsers);
+        const femalePercentage = totalUsers > 0 ? Math.round((femaleUsers / totalUsers) * 100) : 0;
+        const recentUsers = recentUsersRaw || [];
 
         const chartDataMap: Record<string, { date: string, users: number, male: number, female: number }> = {};
-        
-        // Initialize map with last 30 days
-        for(let i=30; i>=0; i--) {
+        for (let i = 30; i >= 0; i--) {
             const d = new Date();
             d.setDate(d.getDate() - i);
             const dateStr = d.toISOString().split('T')[0];
@@ -94,19 +120,19 @@ router.get('/stats', async (req, res) => {
             }
         });
 
-        const chartData = Object.values(chartDataMap);
-
         res.json({
             totalUsers,
             femaleUsers,
             maleUsers,
+            unspecifiedUsers,
             femalePercentage,
             premiumUsers,
             totalRevenue: totalRevenue._sum.amount || 0,
+            totalRevenueUSD: totalRevenueUSD._sum.amount || 0,
             premiumRevenue: premiumRevenue._sum.amount || 0,
             coinRevenue: coinRevenue._sum.amount || 0,
             pendingReports,
-            chartData
+            chartData: Object.values(chartDataMap)
         });
     } catch (err) {
         console.error("Stats Error:", err);
@@ -114,16 +140,30 @@ router.get('/stats', async (req, res) => {
     }
 });
 
-// GET /photos-pending - Fetch users for moderation
+// GET /photos-pending - Fetch users whose current profile photo has not yet been approved
 router.get('/photos-pending', async (req, res) => {
     try {
         const users = await prisma.users.findMany({
             where: { avatar_url: { not: null } },
             orderBy: { created_at: 'desc' },
-            take: 40,
-            select: { id: true, full_name: true, email: true, avatar_url: true, created_at: true }
+            take: 80,
+            select: {
+                id: true,
+                full_name: true,
+                email: true,
+                avatar_url: true,
+                created_at: true,
+                profiles: { select: { metadata: true } }
+            }
         });
-        res.json(users);
+        const pending = users
+            .filter((u: any) => {
+                const meta = (u.profiles?.metadata as any) || {};
+                return meta.photo_moderation_status !== 'approved';
+            })
+            .slice(0, 40)
+            .map(({ profiles, ...rest }: any) => rest);
+        res.json(pending);
     } catch (err) {
         console.error("Photos Error:", err);
         res.status(500).json({ error: 'Failed to fetch photos' });
@@ -131,51 +171,83 @@ router.get('/photos-pending', async (req, res) => {
 });
 
 // POST /moderate-photo - Approve or Reject a photo
-router.post('/moderate-photo', async (req, res) => {
+router.post('/moderate-photo', async (req: any, res) => {
     try {
-        const { userId, action } = req.body; // action: 'approve' | 'reject'
-        
-        if (action === 'reject') {
-            const user = await prisma.users.findUnique({ where: { id: userId }, include: { profiles: true } });
-            if (!user) return res.status(404).json({ error: 'User not found' });
+        const { userId, action } = req.body || {};
+        if (!userId || typeof userId !== 'string' || (action !== 'approve' && action !== 'reject')) {
+            return res.status(400).json({ error: "userId (string) and action ('approve' | 'reject') are required" });
+        }
 
-            let metadata: any = user.profiles?.metadata || {};
-            if (typeof metadata === 'string') {
-                try { metadata = JSON.parse(metadata); } catch(e) { metadata = {}; }
-            }
-            metadata.photos = []; // Clear gallery too just to be safe
+        const adminId = req.user?.userId || 'unknown';
+        const user = await prisma.users.findUnique({ where: { id: userId }, include: { profiles: true } });
+        if (!user) return res.status(404).json({ error: 'User not found' });
 
-            await prisma.users.update({ where: { id: userId }, data: { avatar_url: null } });
-            matchCache.clear();
-            clearFeaturedCache();
+        let metadata: any = user.profiles?.metadata || {};
+        if (typeof metadata === 'string') {
+            try { metadata = JSON.parse(metadata); } catch { metadata = {}; }
+        }
+
+        if (action === 'approve') {
+            metadata.photo_moderation_status = 'approved';
+            metadata.photo_moderated_at = new Date().toISOString();
+            metadata.photo_moderated_by = adminId;
             if (user.profiles) {
-                await prisma.profiles.update({ where: { user_id: userId }, data: { photos: [], metadata } });
+                await prisma.profiles.update({ where: { user_id: userId }, data: { metadata } });
             }
+            console.log(`[ADMIN_AUDIT] admin=${adminId} action=moderate_photo_approve target=${userId}`);
+            return res.json({ success: true, action: 'approve' });
+        }
 
-            // Send polite rejection email
-            if (process.env.RESEND_API_KEY) {
-                const { Resend } = require('resend');
-                const resend = new Resend(process.env.RESEND_API_KEY);
-                const rawFirstName = user.full_name ? user.full_name.split(' ')[0] : 'there';
-                const firstName = rawFirstName.replace(/[&<>"']/g, (ch: string) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch));
-                
-                await resend.emails.send({
-                    from: process.env.EMAIL_FROM || 'LifePartner AI <hello@lifepartnerai.in>',
-                    to: user.email,
-                    subject: 'Action Required: Profile Photo Update',
-                    html: `
-                        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-                            <h2 style="color: #E11D48;">Hi ${firstName},</h2>
-                            <p>We're dedicated to keeping LifePartner AI a safe and authentic community.</p>
-                            <p>Your recent profile photo was flagged by our moderation team because it does not clearly show your face, or it contains prohibited content (like scenery, text, or celebrities).</p>
-                            <p><strong>To continue using the platform and getting matches, please upload a clear, authentic photo of yourself.</strong></p>
-                            <a href="${process.env.FRONTEND_URL || 'https://www.lifepartnerai.in'}/dashboard" style="display:inline-block; padding:10px 20px; background:#E11D48; color:white; text-decoration:none; border-radius:5px; margin-top:20px;">Update My Photo</a>
-                        </div>
-                    `
-                });
+        // Reject: purge R2 objects so flagged media cannot stay publicly accessible
+        const urlsToPurge: string[] = [];
+        if (typeof user.avatar_url === 'string') urlsToPurge.push(user.avatar_url);
+        if (Array.isArray(user.profiles?.photos)) {
+            for (const p of user.profiles.photos as any[]) {
+                if (typeof p === 'string') urlsToPurge.push(p);
+                else if (p?.url && typeof p.url === 'string') urlsToPurge.push(p.url);
             }
         }
-        res.json({ success: true });
+        for (const u of urlsToPurge) {
+            const match = u.match(/(?:profiles|avatars|stories)\/[^\?#\s]+/);
+            if (match && (u.includes('r2.dev') || u.includes('r2.cloudflarestorage.com') || u.includes('/photo/r2/'))) {
+                deleteFromR2(match[0]).catch(() => {});
+            }
+        }
+
+        metadata.photos = [];
+        metadata.photo_moderation_status = 'rejected';
+        metadata.photo_moderated_at = new Date().toISOString();
+        metadata.photo_moderated_by = adminId;
+
+        await prisma.users.update({ where: { id: userId }, data: { avatar_url: null } });
+        invalidateUserMatchCache(userId);
+        clearFeaturedCache();
+        if (user.profiles) {
+            await prisma.profiles.update({ where: { user_id: userId }, data: { photos: [], metadata } });
+        }
+        console.log(`[ADMIN_AUDIT] admin=${adminId} action=moderate_photo_reject target=${userId} purgedUrls=${urlsToPurge.length}`);
+
+        if (process.env.RESEND_API_KEY && user.email) {
+            const { Resend } = require('resend');
+            const resend = new Resend(process.env.RESEND_API_KEY);
+            const firstName = EmailService.escapeHtml(user.full_name ? user.full_name.split(' ')[0] : 'there');
+            await resend.emails.send({
+                from: process.env.EMAIL_FROM || 'LifePartner AI <hello@lifepartnerai.in>',
+                to: user.email,
+                subject: 'Action Required: Profile Photo Update',
+                html: `
+                    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+                        <h2 style="color: #E11D48;">Hi ${firstName},</h2>
+                        <p>We're dedicated to keeping LifePartner AI a safe and authentic community.</p>
+                        <p>Your recent profile photo was flagged by our moderation team because it does not clearly show your face, or it contains prohibited content (like scenery, text, or celebrities).</p>
+                        <p><strong>To continue using the platform and getting matches, please upload a clear, authentic photo of yourself.</strong></p>
+                        <a href="${process.env.FRONTEND_URL || 'https://www.lifepartnerai.in'}/dashboard" style="display:inline-block; padding:10px 20px; background:#E11D48; color:white; text-decoration:none; border-radius:5px; margin-top:20px;">Update My Photo</a>
+                    </div>
+                `
+            }).catch((mailErr: any) => console.warn('[Moderate Photo Email Warn]:', mailErr?.message || mailErr));
+        }
+
+        res.json({ success: true, action: 'reject' });
     } catch (err) {
         console.error("Moderate Photo Error:", err);
         res.status(500).json({ error: 'Failed to moderate photo' });
@@ -284,11 +356,20 @@ router.get('/users/:id', async (req, res) => {
 router.post('/ban', async (req: any, res) => {
     try {
         const { userId, ban } = req.body;
+        const adminId = req.user?.userId || 'unknown';
         if (!userId || typeof userId !== 'string' || typeof ban !== 'boolean') {
             return res.status(400).json({ error: 'userId (string) and ban (boolean) are required' });
         }
-        if (String(userId) === String(req.user?.userId)) {
+        if (String(userId) === String(adminId)) {
             return res.status(400).json({ error: 'Cannot ban your own admin account' });
+        }
+
+        const targetUser = await prisma.users.findUnique({ where: { id: userId }, select: { is_admin: true } });
+        if (!targetUser) {
+            return res.status(404).json({ error: 'User not found' });
+        }
+        if (targetUser.is_admin && ban) {
+            return res.status(403).json({ error: 'Cannot ban another admin account' });
         }
 
         await prisma.users.update({
@@ -297,8 +378,9 @@ router.post('/ban', async (req: any, res) => {
         });
 
         invalidateAuthCache(userId);
-        matchCache.clear();
+        invalidateUserMatchCache(userId);
         clearFeaturedCache();
+        console.log(`[ADMIN_AUDIT] admin=${adminId} action=${ban ? 'ban_user' : 'unban_user'} target=${userId}`);
         res.json({ success: true, message: `User ${ban ? 'banned' : 'unbanned'} successfully` });
     } catch (err) {
         console.error(err);
@@ -337,14 +419,22 @@ router.get('/reports', async (req, res) => {
 });
 
 // POST /resolve-report
-router.post('/resolve-report', async (req, res) => {
+const ALLOWED_REPORT_STATUSES = new Set(['pending', 'reviewed', 'resolved', 'dismissed']);
+router.post('/resolve-report', async (req: any, res) => {
     try {
-        const { reportId, status } = req.body;
+        const { reportId, status } = req.body || {};
+        const normalizedStatus = typeof status === 'string' ? status.trim().toLowerCase() : '';
+        if (!reportId || typeof reportId !== 'string' || !ALLOWED_REPORT_STATUSES.has(normalizedStatus)) {
+            return res.status(400).json({
+                error: `reportId and valid status (${Array.from(ALLOWED_REPORT_STATUSES).join(', ')}) are required`
+            });
+        }
         await prisma.reports.update({
             where: { id: reportId },
-            data: { status }
+            data: { status: normalizedStatus }
         });
-        res.json({ success: true });
+        console.log(`[ADMIN_AUDIT] admin=${req.user?.userId || 'unknown'} action=resolve_report report=${reportId} status=${normalizedStatus}`);
+        res.json({ success: true, status: normalizedStatus });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to update report' });
@@ -393,6 +483,7 @@ router.get('/transactions', async (req, res) => {
 // Now responds immediately with 202 Accepted and runs the job in the background.
 const ALLOWED_CAMPAIGN_TYPES = new Set(['all', 'onboarding', 'reengagement', 'view_teasers', 'invite', 'witty_reengagement']);
 const DAILY_CAMPAIGN_EMAIL_CAP = 10;
+const isEmailOptedOut = (meta: any): boolean => Boolean(meta?.email_opt_out || meta?.email_unsubscribed || meta?.marketing_emails_enabled === false);
 let isCampaignRunning = false;
 
 router.post('/send-campaign', async (req: any, res) => {
@@ -413,8 +504,9 @@ router.post('/send-campaign', async (req: any, res) => {
         type
     });
 
-    // Run the actual work asynchronously after the response is sent
-    (async () => {
+    console.log(`[ADMIN_AUDIT] admin=${req.user?.userId || 'unknown'} action=send_campaign type=${type}`);
+    // Run asynchronously under distributed lock so Cloud Run replicas never double-send campaigns
+    void withCronLock('admin_send_campaign', 900, async () => {
         const result: any = { type };
         try {
             /* ── Onboarding Reminder ── */
@@ -426,7 +518,7 @@ router.post('/send-campaign', async (req: any, res) => {
                 });
                 const notOnboarded = users.filter((u: any) => {
                     const meta = (u.profiles?.metadata as any) || {};
-                    if (meta.email_opt_out) return false;
+                    if (isEmailOptedOut(meta)) return false;
                     if (!u.profiles) return true;
                     const hasPhotos = Array.isArray(u.profiles.photos) && u.profiles.photos.length > 0;
                     const hasBio = Boolean(u.profiles.raw_prompt || meta.bio);
@@ -448,7 +540,7 @@ router.post('/send-campaign', async (req: any, res) => {
                     await sleep(120); // Rate-limit: ~8 emails/sec
                 }
                 result.onboarding_sent = onboardingSent;
-                console.log(`[Campaign] Onboarding: sent ${notOnboarded.length} reminders`);
+                console.log(`[Campaign] Onboarding: sent ${onboardingSent}/${notOnboarded.length} reminders`);
             }
 
             /* ── Re-engagement (inactive 7+ days) ── */
@@ -466,7 +558,7 @@ router.post('/send-campaign', async (req: any, res) => {
                 const inactive = users.filter((u: any) => {
                     const meta = (u.profiles?.metadata as any) || {};
                     const lastSeen = meta.last_seen_at ? new Date(meta.last_seen_at) : (u.created_at ? new Date(u.created_at) : null);
-                    return !meta.email_opt_out && lastSeen && lastSeen < cutoff;
+                    return !isEmailOptedOut(meta) && lastSeen && lastSeen < cutoff;
                 });
 
                 const emailTrackerReeng = EmailTracker.getInstance();
@@ -488,7 +580,7 @@ router.post('/send-campaign', async (req: any, res) => {
                     await sleep(120);
                 }
                 result.reengagement_sent = reengSent;
-                console.log(`[Campaign] Re-engagement: sent ${inactive.length} emails`);
+                console.log(`[Campaign] Re-engagement: sent ${reengSent}/${inactive.length} emails`);
             }
 
             /* ── Somebody Viewed You Teaser (Push Notifications Only) ── */
@@ -560,13 +652,26 @@ router.post('/send-campaign', async (req: any, res) => {
 
             /* ── Invite external / non-registered emails ── */
             if (type === 'invite' || (Array.isArray(inviteEmails) && inviteEmails.length > 0)) {
-                const emails: string[] = Array.isArray(inviteEmails) ? inviteEmails : [];
-                for (const email of emails) {
-                    await EmailService.sendInviteEmail(email.trim(), req.user?.name);
+                const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+                const rawEmails: string[] = Array.isArray(inviteEmails) ? inviteEmails : [];
+                const emailTrackerInv = EmailTracker.getInstance();
+                let dailySentInv = await emailTrackerInv.getDailyCampaignSentCount();
+                let invitesSent = 0;
+                for (const rawEmail of rawEmails) {
+                    if (dailySentInv >= DAILY_CAMPAIGN_EMAIL_CAP) {
+                        console.log(`[Campaign] Invites halted at daily cap (${DAILY_CAMPAIGN_EMAIL_CAP}).`);
+                        break;
+                    }
+                    const cleanEmail = String(rawEmail || '').trim().toLowerCase();
+                    if (!emailRegex.test(cleanEmail) || (await emailTrackerInv.isSuppressed(cleanEmail))) continue;
+                    await EmailService.sendInviteEmail(cleanEmail, req.user?.name);
+                    await emailTrackerInv.recordCampaignSent(cleanEmail, 'invite', 'Invite to LifePartner AI');
+                    dailySentInv++;
+                    invitesSent++;
                     await sleep(120);
                 }
-                result.invites_sent = emails.length;
-                console.log(`[Campaign] Invites: sent ${emails.length} emails`);
+                result.invites_sent = invitesSent;
+                console.log(`[Campaign] Invites: sent ${invitesSent}/${rawEmails.length} emails`);
             }
 
             /* ── Swiggy/Zomato Style Witty Push Notifications ── */
@@ -582,7 +687,9 @@ router.post('/send-campaign', async (req: any, res) => {
         } finally {
             isCampaignRunning = false;
         }
-    })();
+    }).finally(() => {
+        isCampaignRunning = false;
+    });
 });
 
 // GET /testers - List closed beta testers with 14-day daily login & Android activity breakdown

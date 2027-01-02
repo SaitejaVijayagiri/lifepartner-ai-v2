@@ -2,12 +2,6 @@
 const nextConfig = {
     compress: true,
     poweredByHeader: false,
-    // ⚙️ RENDER OOM FIXES: Force sequential build and limit CPU to 1 to 
-    // restrict Next.js RAM usage to ~400MB and prevent V8 memory crashes on free tier.
-    experimental: {
-        workerThreads: false,
-        cpus: 1,
-    },
     typescript: {
         ignoreBuildErrors: false,
     },
@@ -135,6 +129,10 @@ const nextConfig = {
                     {
                         key: 'Permissions-Policy',
                         value: 'camera=(self), microphone=(self), geolocation=(self), payment=(self)',
+                    },
+                    {
+                        key: 'Content-Security-Policy-Report-Only',
+                        value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://pagead2.googlesyndication.com https://cdn.onesignal.com https://www.gstatic.com https://sdk.cashfree.com https://checkout.razorpay.com https://www.paypal.com https://va.vercel-scripts.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: wss:; media-src 'self' blob: https:; frame-src 'self' https://accounts.google.com https://sdk.cashfree.com https://api.razorpay.com https://www.paypal.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.youtube.com; object-src 'none'; base-uri 'self';",
                     },
                 ],
             },

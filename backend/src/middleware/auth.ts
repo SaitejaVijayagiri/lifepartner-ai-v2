@@ -8,6 +8,7 @@ interface CachedAuthUser {
     is_deactivated: boolean | null;
     deactivated_until: Date | null;
     is_verified: boolean | null;
+    passwordChangedAt?: number | null;
     expiresAt: number;
 }
 
@@ -44,17 +45,27 @@ async function getAuthUserStatus(userId: string) {
         select: { is_banned: true, is_deactivated: true, deactivated_until: true, is_verified: true }
     });
 
-    if (useCache && user) {
+    let passwordChangedAt: number | null = null;
+    if (user && typeof (prisma as any).profiles?.findUnique === 'function') {
+        try {
+            const prof = await prisma.profiles.findUnique({
+                where: { user_id: userId },
+                select: { metadata: true }
+            });
+            const rawTs = Number((prof?.metadata as any)?.password_changed_at || 0);
+            if (Number.isFinite(rawTs) && rawTs > 0) passwordChangedAt = rawTs;
+        } catch (_) {}
+    }
+
+    const enriched: CachedAuthUser | null = user ? { ...user, passwordChangedAt, expiresAt: now + AUTH_CACHE_TTL_MS } : null;
+    if (useCache && enriched) {
         if (authStatusCache.size >= AUTH_CACHE_MAX) {
             const oldestKey = authStatusCache.keys().next().value;
             if (oldestKey) authStatusCache.delete(oldestKey);
         }
-        authStatusCache.set(userId, {
-            ...user,
-            expiresAt: now + AUTH_CACHE_TTL_MS
-        });
+        authStatusCache.set(userId, enriched);
     }
-    return user;
+    return enriched;
 }
 
 export const authenticateToken = (req: any, res: Response, next: NextFunction) => {
@@ -79,6 +90,9 @@ export const authenticateToken = (req: any, res: Response, next: NextFunction) =
             if (!user) return res.sendStatus(401);
             if (user.is_banned) {
                 return res.status(403).json({ error: "Your account is banned." });
+            }
+            if (user.passwordChangedAt && typeof decoded?.iat === 'number' && decoded.iat < user.passwordChangedAt) {
+                return res.status(401).json({ error: "Session invalidated after password change. Please sign in again." });
             }
             if (user.is_verified === false) {
                 return res.status(403).json({ error: "Please verify your email via OTP before continuing.", requiresVerification: true });

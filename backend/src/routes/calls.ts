@@ -1,11 +1,121 @@
 
 import express from 'express';
+import crypto from 'crypto';
+import axios from 'axios';
 import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
 import { sanitizePhotoUrl, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, getConnectedUserIdSet, areUsersConnected } from '../utils/photoUrl';
 import { trackFeatureActivity } from '../services/featureAnalytics';
 
 const router = express.Router();
+
+const DEFAULT_STUN_SERVERS = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+];
+
+let cachedExternalIce: { iceServers: any[]; expiresAt: number } | null = null;
+
+/**
+ * GET /calls/ice-servers
+ * Returns STUN + ephemeral TURN servers (when configured via env vars) so calls
+ * succeed reliably behind Jio/Airtel symmetric CGNAT and strict Wi-Fi firewalls.
+ * Supports:
+ *   1. Self-hosted Coturn (TURN_URL + TURN_AUTH_SECRET or TURN_USERNAME/TURN_CREDENTIAL)
+ *   2. Cloudflare Realtime TURN (CLOUDFLARE_TURN_KEY_ID + CLOUDFLARE_TURN_API_TOKEN)
+ *   3. Metered Open Relay (METERED_TURN_DOMAIN + METERED_TURN_API_KEY)
+ */
+router.get('/ice-servers', authenticateToken, async (req: any, res) => {
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    const userId = String(req.user?.userId || 'anon');
+
+    try {
+        // 1. Self-hosted Coturn (zero ongoing cost on Oracle/AWS Free Tier)
+        const turnUrl = process.env.TURN_URL?.trim();
+        if (turnUrl) {
+            const urls = turnUrl.split(',').map((u) => u.trim()).filter(Boolean);
+            const authSecret = process.env.TURN_AUTH_SECRET?.trim();
+            if (authSecret) {
+                const ttlSec = 24 * 60 * 60;
+                const username = `${Math.floor(Date.now() / 1000) + ttlSec}:${userId}`;
+                const credential = crypto.createHmac('sha1', authSecret).update(username).digest('base64');
+                return res.json({
+                    iceServers: [
+                        ...DEFAULT_STUN_SERVERS,
+                        { urls, username, credential },
+                    ],
+                    hasTurn: true,
+                    provider: 'coturn',
+                });
+            }
+            const staticUser = process.env.TURN_USERNAME?.trim();
+            const staticCred = process.env.TURN_CREDENTIAL?.trim();
+            if (staticUser && staticCred) {
+                return res.json({
+                    iceServers: [
+                        ...DEFAULT_STUN_SERVERS,
+                        { urls, username: staticUser, credential: staticCred },
+                    ],
+                    hasTurn: true,
+                    provider: 'coturn_static',
+                });
+            }
+        }
+
+        // Reuse short-lived cached external TURN response to stay well inside free-tier API quotas
+        if (cachedExternalIce && cachedExternalIce.expiresAt > Date.now()) {
+            return res.json({ iceServers: cachedExternalIce.iceServers, hasTurn: true, provider: 'cached' });
+        }
+
+        // 2. Cloudflare Realtime TURN (free tier / low-latency Indian PoPs)
+        const cfKeyId = process.env.CLOUDFLARE_TURN_KEY_ID?.trim();
+        const cfToken = process.env.CLOUDFLARE_TURN_API_TOKEN?.trim();
+        if (cfKeyId && cfToken) {
+            const cfResp = await axios.post(
+                `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(cfKeyId)}/credentials/generate-ice-servers`,
+                { ttl: 86400 },
+                {
+                    headers: {
+                        Authorization: `Bearer ${cfToken}`,
+                        'Content-Type': 'application/json',
+                    },
+                    timeout: 3000,
+                }
+            );
+            const rawServers = Array.isArray(cfResp.data?.iceServers)
+                ? cfResp.data.iceServers
+                : (cfResp.data?.iceServers ? [cfResp.data.iceServers] : []);
+            if (rawServers.length > 0) {
+                const iceServers = [...DEFAULT_STUN_SERVERS, ...rawServers];
+                cachedExternalIce = { iceServers, expiresAt: Date.now() + 30 * 60 * 1000 };
+                return res.json({ iceServers, hasTurn: true, provider: 'cloudflare' });
+            }
+        }
+
+        // 3. Metered Open Relay (20 GB/mo free, ports 80/443 TCP/UDP/TURNS)
+        const meteredDomain = process.env.METERED_TURN_DOMAIN?.trim();
+        const meteredKey = process.env.METERED_TURN_API_KEY?.trim();
+        if (meteredDomain && meteredKey) {
+            const meteredResp = await axios.get(
+                `https://${meteredDomain}/api/v1/turn/credentials`,
+                {
+                    params: { apiKey: meteredKey },
+                    timeout: 3000,
+                }
+            );
+            if (Array.isArray(meteredResp.data) && meteredResp.data.length > 0) {
+                const iceServers = [...DEFAULT_STUN_SERVERS, ...meteredResp.data];
+                cachedExternalIce = { iceServers, expiresAt: Date.now() + 60 * 60 * 1000 };
+                return res.json({ iceServers, hasTurn: true, provider: 'metered' });
+            }
+        }
+    } catch (err: any) {
+        console.warn('[Calls] TURN credential fetch failed; falling back to STUN:', err?.message || err);
+    }
+
+    return res.json({ iceServers: DEFAULT_STUN_SERVERS, hasTurn: false, provider: 'stun_only' });
+});
 
 // GET /calls/pending - Returns active incoming call offer if any exists for the authenticated user
 router.get('/pending', authenticateToken, async (req: any, res) => {

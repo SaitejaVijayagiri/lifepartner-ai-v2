@@ -1282,6 +1282,7 @@ export const api = {
         })
     },
     calls: {
+        getIceServers: () => fetchAPI('/calls/ice-servers'),
         getPending: () => fetchAPI('/calls/pending'),
         getHistory: () => fetchAPI('/calls/history'),
         log: (data: any) => fetchAPI('/calls/log', { method: 'POST', body: JSON.stringify(data) }),

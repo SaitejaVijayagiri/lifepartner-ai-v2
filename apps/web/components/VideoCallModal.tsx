@@ -274,6 +274,9 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
         };
     }, [socket, partner.id]);
 
+    const iceRestartTimerRef = useRef<NodeJS.Timeout | null>(null);
+    const iceRestartAttemptedRef = useRef(false);
+
     const setupIceConnectionMonitoring = (peerInstance: any) => {
         if (peerInstance && peerInstance._pc) {
             const pc = peerInstance._pc as RTCPeerConnection;
@@ -282,11 +285,33 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
                 console.log(`[WebRTC] ICE connection state change: ${state}`);
                 if (state === 'disconnected') {
                     setStatus("Reconnecting...");
+                    // Attempt one automatic ICE restart on brief network handoffs (e.g. Jio 4G <-> Wi-Fi)
+                    if (!iceRestartAttemptedRef.current && typeof pc.restartIce === 'function') {
+                        if (iceRestartTimerRef.current) clearTimeout(iceRestartTimerRef.current);
+                        iceRestartTimerRef.current = setTimeout(() => {
+                            if (pc.iceConnectionState === 'disconnected' && !isLeavingRef.current) {
+                                iceRestartAttemptedRef.current = true;
+                                try {
+                                    console.log('[WebRTC] Triggering automatic pc.restartIce()');
+                                    pc.restartIce();
+                                } catch (_) {}
+                            }
+                        }, 2500);
+                    }
                 } else if (state === 'failed') {
+                    if (iceRestartTimerRef.current) {
+                        clearTimeout(iceRestartTimerRef.current);
+                        iceRestartTimerRef.current = null;
+                    }
                     setStatus("Failed");
                     toast.error("Call disconnected. Checking connection...");
                     leaveCall(true);
                 } else if (state === 'connected' || state === 'completed') {
+                    iceRestartAttemptedRef.current = false;
+                    if (iceRestartTimerRef.current) {
+                        clearTimeout(iceRestartTimerRef.current);
+                        iceRestartTimerRef.current = null;
+                    }
                     setStatus(isVideo ? "Connected" : (isSpeedDate ? "Speed Date Connected" : "Audio Connected"));
                 }
             };
@@ -307,8 +332,9 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
     const isLeavingRef = useRef(false);
     const streamRef = useRef<MediaStream | null>(null); // Always-current ref (avoids stale closures)
 
-    // STUN/TURN ICE configuration for fast, reliable WebRTC connections
-    const iceConfig = {
+    // STUN/TURN ICE configuration — starts immediately with Google STUN and upgrades
+    // dynamically from GET /calls/ice-servers when a free/self-hosted TURN relay is configured.
+    const defaultIceConfig = {
         iceServers: [
             { urls: 'stun:stun.l.google.com:19302' },
             { urls: 'stun:stun1.l.google.com:19302' },
@@ -316,6 +342,28 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
         ],
         iceCandidatePoolSize: 2,
     };
+    const iceConfigRef = useRef<any>(defaultIceConfig);
+
+    useEffect(() => {
+        let cancelled = false;
+        api.calls.getIceServers()
+            .then((data: any) => {
+                if (!cancelled && Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
+                    iceConfigRef.current = {
+                        iceServers: data.iceServers,
+                        iceCandidatePoolSize: 4,
+                    };
+                }
+            })
+            .catch(() => { /* keep Google STUN default */ });
+        return () => {
+            cancelled = true;
+            if (iceRestartTimerRef.current) {
+                clearTimeout(iceRestartTimerRef.current);
+                iceRestartTimerRef.current = null;
+            }
+        };
+    }, []);
 
     // Call duration timer
     useEffect(() => {
@@ -546,7 +594,7 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
             initiator: true,
             trickle: false,
             stream: currentStream,
-            config: iceConfig,
+            config: iceConfigRef.current,
         });
 
         peer.on("signal", (data: any) => {
@@ -644,7 +692,7 @@ export default function VideoCallModal({ connectionId, partner: initialPartner, 
             initiator: false,
             trickle: false,
             stream: localStream,
-            config: iceConfig,
+            config: iceConfigRef.current,
         });
 
         peer.on("signal", (data: any) => {

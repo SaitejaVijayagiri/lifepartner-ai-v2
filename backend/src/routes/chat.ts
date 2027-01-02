@@ -9,6 +9,7 @@ import { trackGrowthEvent } from '../services/growthAnalytics';
 import { trackFeatureActivity } from '../services/featureAnalytics';
 import multer from 'multer';
 import { isR2Configured, uploadBufferToR2 } from '../services/r2Storage';
+import { getRedisClient, isRedisReady } from '../services/redisClient';
 
 const ALLOWED_CHAT_MEDIA_MIME_TO_EXT: Record<string, string> = {
     'image/jpeg': '.jpg',
@@ -59,6 +60,20 @@ function getIdempotencyKey(req: any, senderId: string, connectionId: string): st
     return `${senderId}:${connectionId}:${trimmed}`;
 }
 
+async function getIdempotencyEntry(key: string): Promise<any | null> {
+    const cached = recentIdempotencyReplies.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+        return cached.message;
+    }
+    if (isRedisReady()) {
+        try {
+            const raw = await getRedisClient()!.get(`lp:chat_idem:${key}`);
+            if (raw) return JSON.parse(raw);
+        } catch (_) {}
+    }
+    return null;
+}
+
 function setIdempotencyEntry(key: string, message: any) {
     const now = Date.now();
     if (recentIdempotencyReplies.size >= IDEMPOTENCY_MAX_ENTRIES) {
@@ -71,6 +86,11 @@ function setIdempotencyEntry(key: string, message: any) {
         }
     }
     recentIdempotencyReplies.set(key, { message, expiresAt: now + IDEMPOTENCY_TTL_MS });
+    if (isRedisReady()) {
+        getRedisClient()!
+            .set(`lp:chat_idem:${key}`, JSON.stringify(message), 'EX', Math.floor(IDEMPOTENCY_TTL_MS / 1000))
+            .catch(() => {});
+    }
 }
 
 /**
@@ -401,13 +421,13 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
             }
         }
 
-        // IDEMPOTENCY: Deduplicate retried inline replies / offline flushes by clientMessageId or Idempotency-Key
+        // IDEMPOTENCY: Deduplicate retried inline replies / offline flushes by clientMessageId or Idempotency-Key (local + Redis cluster)
         const idempotencyCacheKey = getIdempotencyKey(req, senderId, connectionId);
         if (idempotencyCacheKey) {
-            const cached = recentIdempotencyReplies.get(idempotencyCacheKey);
-            if (cached && cached.expiresAt > Date.now()) {
+            const cachedMessage = await getIdempotencyEntry(idempotencyCacheKey);
+            if (cachedMessage) {
                 console.warn(`[Chat Send] Deduplicated idempotent retry for ${senderId} -> ${connectionId}`);
-                return res.json({ success: true, deduplicated: true, message: cached.message });
+                return res.json({ success: true, deduplicated: true, message: cachedMessage });
             }
         }
 

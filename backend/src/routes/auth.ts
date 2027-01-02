@@ -1016,6 +1016,24 @@ router.post('/reset-password', async (req, res) => {
             }
         });
 
+        // Zero-migration JWT revocation: stamp password_changed_at (unix seconds) so any
+        // previously issued JWTs are immediately rejected across all Cloud Run replicas.
+        try {
+            const changedAtSec = Math.floor(Date.now() / 1000);
+            const prof = await prisma.profiles.findUnique({
+                where: { user_id: user.id },
+                select: { metadata: true }
+            });
+            const nextMeta = { ...((prof?.metadata as any) || {}), password_changed_at: changedAtSec };
+            if (prof) {
+                await prisma.profiles.update({
+                    where: { user_id: user.id },
+                    data: { metadata: nextMeta }
+                });
+            }
+            invalidateAuthCache(user.id);
+        } catch (_) {}
+
         res.json({ success: true, message: "Password updated successfully" });
 
     } catch (e) {

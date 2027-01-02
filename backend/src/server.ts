@@ -171,15 +171,23 @@ app.use(cors({
 
 app.use(globalLimiter);
 
-// Parse request bodies FIRST — logger must come after so req.body is populated
-// Capture rawBody buffer for Cashfree webhook signature verification
-app.use(express.json({ 
+// Parse request bodies FIRST — logger must come after so req.body is populated.
+// Scope the 25MB JSON allowance strictly to upload/base64-capable routes and keep the
+// default global limit at 2MB to protect 1GiB Cloud Run instances from oversized payload DoS.
+const largeJsonParser = express.json({
     limit: '25mb',
     verify: (req: any, _res, buf) => {
         req.rawBody = buf;
     }
+});
+app.use(['/instants', '/api/instants', '/profile', '/verification', '/ai', '/events', '/dates'], largeJsonParser);
+app.use(express.json({
+    limit: '2mb',
+    verify: (req: any, _res, buf) => {
+        req.rawBody = buf;
+    }
 }));
-app.use(express.urlencoded({ limit: '25mb', extended: true }));
+app.use(express.urlencoded({ limit: '2mb', extended: true }));
 
 // Global Request Logger — lightweight non-blocking logger
 app.use((req, res, next) => {

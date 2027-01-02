@@ -14,6 +14,35 @@ export class EmailService {
             .replace(/'/g, '&#39;');
     }
 
+    static sanitizeEmailUrl(value?: string | null, fallback: string = ''): string {
+        if (!value || typeof value !== 'string') return fallback;
+        const trimmed = value.trim();
+        try {
+            const parsed = new URL(trimmed);
+            if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                return EmailService.escapeHtml(parsed.toString());
+            }
+        } catch {}
+        return fallback;
+    }
+
+    static signUnsubscribeEmail(email: string): string {
+        const secret = process.env.UNSUBSCRIBE_SECRET || process.env.JWT_SECRET || 'lp-unsubscribe-dev';
+        const normalized = String(email || '').trim().toLowerCase();
+        return crypto.createHmac('sha256', secret).update(normalized).digest('hex');
+    }
+
+    static buildUnsubscribeHeaders(email: string): Record<string, string> {
+        const backendUrl = (process.env.BACKEND_URL || 'https://lifepartner-backend-295663053086.asia-south1.run.app').replace(/\/+$/, '');
+        const normalized = String(email || '').trim().toLowerCase();
+        const sig = EmailService.signUnsubscribeEmail(normalized);
+        const unsubUrl = `${backendUrl}/notifications/unsubscribe?email=${encodeURIComponent(normalized)}&sig=${sig}`;
+        return {
+            'List-Unsubscribe': `<${unsubUrl}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+        };
+    }
+
     static async sendVerificationOtpEmail(
         email: string,
         name: string,
@@ -94,7 +123,7 @@ export class EmailService {
 
                         <!-- Body Content -->
                         <div style="padding: 40px 32px;">
-                            <p style="font-size: 18px; color: #1e293b; font-weight: 600;">Hi ${name},</p>
+                            <p style="font-size: 18px; color: #1e293b; font-weight: 600;">Hi ${EmailService.escapeHtml(name || 'there')},</p>
                             
                             <p style="font-size: 16px; color: #475569; line-height: 1.6;">
                                 We are absolutely thrilled to have you join our community! You've just taken the first and most important step toward meeting highly compatible, genuine matches.
@@ -142,20 +171,22 @@ export class EmailService {
     static async sendInterestReceivedEmail(email: string, name: string, senderDetails: { name: string, age?: number | string, location?: string, job?: string, photoUrl?: string }) {
         if (!process.env.RESEND_API_KEY) return;
 
-        const senderName = senderDetails.name || "Someone";
-        const photoUrl = senderDetails.photoUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(senderName)}&background=random`;
+        const rawSenderName = senderDetails.name || "Someone";
+        const senderName = EmailService.escapeHtml(rawSenderName);
+        const fallbackAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(rawSenderName)}&background=random`;
+        const photoUrl = EmailService.sanitizeEmailUrl(senderDetails.photoUrl, fallbackAvatar);
         
         const detailsList = [];
         if (senderDetails.age) detailsList.push(`${senderDetails.age} yrs`);
         if (senderDetails.job) detailsList.push(senderDetails.job);
         if (senderDetails.location) detailsList.push(senderDetails.location);
-        const detailsString = detailsList.join(' • ');
+        const detailsString = EmailService.escapeHtml(detailsList.join(' • '));
 
         try {
             await resend.emails.send({
                 from: process.env.EMAIL_FROM || 'LifePartner AI <no-reply@lifepartnerai.in>',
                 to: email,
-                subject: `✨ ${senderName} is interested in you!`,
+                subject: `✨ ${rawSenderName} is interested in you!`,
                 html: `
                     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #0f0f0f; color: #f5f5f5; border-radius: 16px; overflow: hidden; border: 1px solid #333;">
                         <div style="background: linear-gradient(135deg, #E11D48, #9333EA); padding: 30px 20px; text-align: center;">
@@ -199,7 +230,11 @@ export class EmailService {
         if (!process.env.RESEND_API_KEY) return;
 
         const frontendUrl = process.env.FRONTEND_URL || 'https://www.lifepartnerai.in';
-        const partnerInfo = partnerDetails?.detailsString || '';
+        const safeName = EmailService.escapeHtml(name || 'You');
+        const safePartnerName = EmailService.escapeHtml(partnerName || 'your match');
+        const safeUserPhoto = EmailService.sanitizeEmailUrl(userPhotoUrl, `https://ui-avatars.com/api/?name=${encodeURIComponent(name || 'U')}&background=random`);
+        const safePartnerPhoto = EmailService.sanitizeEmailUrl(partnerPhotoUrl, `https://ui-avatars.com/api/?name=${encodeURIComponent(partnerName || 'P')}&background=random`);
+        const partnerInfo = EmailService.escapeHtml(partnerDetails?.detailsString || '');
 
         try {
             await resend.emails.send({
@@ -228,10 +263,10 @@ export class EmailService {
                                     <!-- User A (Recipient) -->
                                     <td align="center" style="vertical-align: middle; width: 110px;">
                                         <div style="width: 100px; height: 100px; border-radius: 50%; overflow: hidden; border: 4px solid #FF2E93; box-shadow: 0 4px 15px rgba(255, 46, 147, 0.4); margin: 0 auto;">
-                                            <img src="${userPhotoUrl}" alt="${name}" style="width: 100px; height: 100px; object-fit: cover; display: block;" />
+                                            <img src="${safeUserPhoto}" alt="${safeName}" style="width: 100px; height: 100px; object-fit: cover; display: block;" />
                                         </div>
                                         <div style="margin-top: 12px; font-size: 15px; font-weight: 700; color: #ffffff; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;">
-                                            ${name}
+                                            ${safeName}
                                         </div>
                                     </td>
                                     
@@ -246,10 +281,10 @@ export class EmailService {
                                     <!-- User B (Partner) -->
                                     <td align="center" style="vertical-align: middle; width: 110px;">
                                         <div style="width: 100px; height: 100px; border-radius: 50%; overflow: hidden; border: 4px solid #FF8A00; box-shadow: 0 4px 15px rgba(255, 138, 0, 0.4); margin: 0 auto;">
-                                            <img src="${partnerPhotoUrl}" alt="${partnerName}" style="width: 100px; height: 100px; object-fit: cover; display: block;" />
+                                            <img src="${safePartnerPhoto}" alt="${safePartnerName}" style="width: 100px; height: 100px; object-fit: cover; display: block;" />
                                         </div>
                                         <div style="margin-top: 12px; font-size: 15px; font-weight: 700; color: #ffffff; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;">
-                                            ${partnerName}
+                                            ${safePartnerName}
                                         </div>
                                     </td>
                                 </tr>
@@ -257,7 +292,7 @@ export class EmailService {
 
                             <!-- Message/Intro Card -->
                             <div style="background: #151526; border-radius: 16px; padding: 24px; border: 1px solid #23233c; margin: 30px 0; text-align: left;">
-                                <h3 style="margin: 0 0 10px 0; color: #ffffff; font-size: 18px; font-weight: 700;">You and ${partnerName} connected!</h3>
+                                <h3 style="margin: 0 0 10px 0; color: #ffffff; font-size: 18px; font-weight: 700;">You and ${safePartnerName} connected!</h3>
                                 
                                 ${partnerInfo ? `<p style="margin: 0 0 16px 0; color: #a0aec0; font-size: 14px; font-weight: 500; font-style: italic;">${partnerInfo}</p>` : ''}
                                 
@@ -293,13 +328,15 @@ export class EmailService {
     static async sendOnboardingReminderEmail(email: string, name: string) {
         if (!process.env.RESEND_API_KEY) return;
 
-        const firstName = name?.split(' ')[0] || 'there';
+        const rawFirstName = name?.split(' ')[0] || 'there';
+        const firstName = EmailService.escapeHtml(rawFirstName);
 
         try {
             await resend.emails.send({
                 from: process.env.EMAIL_FROM || 'LifePartner AI <hello@lifepartnerai.in>',
                 to: email,
-                subject: `${firstName}, your profile is waiting for you 💫`,
+                subject: `${rawFirstName}, your profile is waiting for you 💫`,
+                headers: EmailService.buildUnsubscribeHeaders(email),
                 html: `
                     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #0f0f0f; color: #f5f5f5; border-radius: 16px; overflow: hidden;">
                         <div style="background: linear-gradient(135deg, #E11D48, #9333EA); padding: 40px 32px; text-align: center;">
@@ -325,13 +362,15 @@ export class EmailService {
     static async sendFindMatchesEmail(email: string, name: string) {
         if (!process.env.RESEND_API_KEY) return;
 
-        const firstName = name?.split(' ')[0] || 'there';
+        const rawFirstName = name?.split(' ')[0] || 'there';
+        const firstName = EmailService.escapeHtml(rawFirstName);
 
         try {
             await resend.emails.send({
                 from: process.env.EMAIL_FROM || 'LifePartner AI <hello@lifepartnerai.in>',
                 to: email,
-                subject: `${firstName}, your matches are waiting 💌`,
+                subject: `${rawFirstName}, your matches are waiting 💌`,
+                headers: EmailService.buildUnsubscribeHeaders(email),
                 html: `
                     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #0f0f0f; color: #f5f5f5; border-radius: 16px; overflow: hidden;">
                         <div style="background: linear-gradient(135deg, #059669, #0EA5E9); padding: 40px 32px; text-align: center;">
@@ -360,13 +399,14 @@ export class EmailService {
     static async sendInviteEmail(email: string, invitedByName?: string) {
         if (!process.env.RESEND_API_KEY) return;
 
-        const referrer = invitedByName ? `<strong>${invitedByName}</strong> thinks` : 'Someone thinks';
+        const referrer = invitedByName ? `<strong>${EmailService.escapeHtml(invitedByName)}</strong> thinks` : 'Someone thinks';
 
         try {
             await resend.emails.send({
                 from: process.env.EMAIL_FROM || 'LifePartner AI <hello@lifepartnerai.in>',
                 to: email,
                 subject: '💌 You have been invited to find your life partner with AI',
+                headers: EmailService.buildUnsubscribeHeaders(email),
                 html: `
                     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #0f0f0f; color: #f5f5f5; border-radius: 16px; overflow: hidden;">
                         <div style="background: linear-gradient(135deg, #E11D48, #9333EA); padding: 48px 32px; text-align: center;">
@@ -402,7 +442,8 @@ export class EmailService {
     static async sendReEngagementEmail(email: string, name: string, daysSinceLastSeen: number) {
         if (!process.env.RESEND_API_KEY) return;
 
-        const firstName = name?.split(' ')[0] || 'there';
+        const rawFirstName = name?.split(' ')[0] || 'there';
+        const firstName = EmailService.escapeHtml(rawFirstName);
         const urgencyLine = daysSinceLastSeen >= 30
             ? `It's been over a month since we last saw you.`
             : `It's been ${daysSinceLastSeen} days since your last visit.`;
@@ -411,11 +452,8 @@ export class EmailService {
             await resend.emails.send({
                 from: process.env.EMAIL_FROM || 'LifePartner AI <hello@lifepartnerai.in>',
                 to: email,
-                subject: `${firstName}, we miss you 💭 New people are waiting`,
-                headers: {
-                    'List-Unsubscribe': '<https://www.lifepartnerai.in/dashboard?tab=settings&unsubscribe=emails>',
-                    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
-                },
+                subject: `${rawFirstName}, we miss you 💭 New people are waiting`,
+                headers: EmailService.buildUnsubscribeHeaders(email),
                 html: `
                     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #0f0f0f; color: #f5f5f5; border-radius: 16px; overflow: hidden;">
                         <div style="background: linear-gradient(135deg, #1e1b4b, #4c1d95); padding: 48px 32px; text-align: center;">

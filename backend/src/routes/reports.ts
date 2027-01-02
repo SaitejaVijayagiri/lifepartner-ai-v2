@@ -21,6 +21,12 @@ router.post('/', authenticateToken, async (req: any, res) => {
             return res.status(400).json({ error: "You cannot report yourself" });
         }
 
+        const safeReason = String(reason).trim().slice(0, 120);
+        const safeDetails = details !== undefined && details !== null ? String(details).trim().slice(0, 2000) : undefined;
+        if (!safeReason) {
+            return res.status(400).json({ error: "Missing required fields: reportedId, reason" });
+        }
+
         const existingOpenReport = typeof (prisma.reports as any)?.findFirst === 'function'
             ? await prisma.reports.findFirst({
                 where: {
@@ -36,8 +42,8 @@ router.post('/', authenticateToken, async (req: any, res) => {
             data: {
                 reporter_id: reporterId,
                 reported_id: reportedId,
-                reason,
-                details
+                reason: safeReason,
+                details: safeDetails
             }
         });
 

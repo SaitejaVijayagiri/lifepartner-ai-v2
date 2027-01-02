@@ -662,4 +662,57 @@ router.get('/smart-reengagement', authenticateToken, async (req: any, res) => {
     }
 });
 
+/**
+ * RFC 8058 One-Click Email Unsubscribe (supports unauthenticated POST from Gmail/Yahoo
+ * mail clients plus friendly GET confirmation link).
+ */
+router.all('/unsubscribe', async (req: any, res) => {
+    try {
+        const email = String(req.query?.email || req.body?.email || '').trim().toLowerCase();
+        const sig = String(req.query?.sig || req.body?.sig || '').trim();
+        if (!email || !sig) {
+            return res.status(400).json({ error: 'Missing email or signature' });
+        }
+
+        const { EmailService } = require('../services/email');
+        const crypto = require('crypto');
+        const expected = EmailService.signUnsubscribeEmail(email);
+        const sigBuf = Buffer.from(sig);
+        const expBuf = Buffer.from(expected);
+        if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+            return res.status(403).json({ error: 'Invalid unsubscribe signature' });
+        }
+
+        const user = await prisma.users.findFirst({
+            where: { email: { equals: email, mode: 'insensitive' as const } },
+            select: { id: true, profiles: { select: { metadata: true } } }
+        });
+        if (user && user.profiles) {
+            const meta = (user.profiles.metadata as any) || {};
+            await prisma.profiles.update({
+                where: { user_id: user.id },
+                data: {
+                    metadata: {
+                        ...meta,
+                        email_unsubscribed: true,
+                        marketing_emails_enabled: false,
+                        unsubscribed_at: new Date().toISOString()
+                    }
+                }
+            }).catch(() => {});
+        }
+
+        if (req.method === 'GET') {
+            return res
+                .status(200)
+                .setHeader('Content-Type', 'text/html; charset=utf-8')
+                .send('<!doctype html><html><body style="font-family:system-ui,sans-serif;text-align:center;padding:48px;"><h2>Unsubscribed</h2><p>You will no longer receive promotional emails from LifePartner AI.</p><p><a href="https://www.lifepartnerai.in/dashboard">Return to LifePartner AI</a></p></body></html>');
+        }
+        return res.status(200).json({ success: true });
+    } catch (e: any) {
+        console.error('[Unsubscribe Error]:', e?.message || e);
+        return res.status(500).json({ error: 'Failed to process unsubscribe' });
+    }
+});
+
 export default router;

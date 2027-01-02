@@ -51,13 +51,22 @@ router.get(['/', '/proxy'], async (req, res) => {
             return res.status(413).send('Image too large');
         }
 
-        const contentType = response.headers.get('Content-Type') || 'image/webp';
+        const rawContentType = (response.headers.get('Content-Type') || 'image/webp').toLowerCase().split(';')[0].trim();
+        const SAFE_IMAGE_TYPES = new Set([
+            'image/jpeg', 'image/jpg', 'image/png', 'image/webp',
+            'image/gif', 'image/avif', 'image/heic', 'image/heif'
+        ]);
+        const isSafeImage = SAFE_IMAGE_TYPES.has(rawContentType);
         const buffer = Buffer.from(await response.arrayBuffer());
 
-        // Cache aggressively — profile photos don't change often
+        // Cache aggressively — profile photos don't change often.
+        // Force download + octet-stream for non-raster/SVG/HTML payloads to prevent inline XSS.
         res.set('Access-Control-Allow-Origin', '*');
         res.set('X-Content-Type-Options', 'nosniff');
-        res.set('Content-Type', contentType);
+        res.set('Content-Type', isSafeImage ? rawContentType : 'application/octet-stream');
+        if (!isSafeImage) {
+            res.set('Content-Disposition', 'attachment');
+        }
         res.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800'); // 1 day fresh, 7 days stale
         res.set('X-Proxy-Source', 'supabase');
         res.send(buffer);

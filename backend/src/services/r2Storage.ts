@@ -116,6 +116,9 @@ export const uploadBufferToR2 = async (
                 Key: key,
                 Body: buffer,
                 ContentType: contentType,
+                CacheControl: isPublic
+                    ? 'public, max-age=31536000, immutable'
+                    : 'private, max-age=3600',
             })
         );
 
@@ -301,6 +304,7 @@ export const uploadBase64ToR2PrivateKey = async (
                 Key: key,
                 Body: buffer,
                 ContentType: contentType,
+                CacheControl: 'private, max-age=3600',
             })
         );
 

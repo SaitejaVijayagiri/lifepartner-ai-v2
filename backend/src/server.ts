@@ -315,8 +315,9 @@ if (shouldListen) {
                 const { initNewYear2027WishCron } = require('./services/newYearWish');
                 initNewYear2027WishCron();
 
-                // ⏰ Auto-cleanup expired stories (guarded across Cloud Run replicas)
+                // ⏰ Auto-cleanup expired stories & Instant snaps (guarded across Cloud Run replicas)
                 const { cleanupExpiredStories } = require('./services/storyCleanup');
+                const { cleanupExpiredInstants } = require('./services/instantCleanup');
                 const bootCleanupTimer = setTimeout(() => {
                     withCronLock('story_cleanup_boot', 300, async () => {
                         const cnt = await cleanupExpiredStories();
@@ -334,7 +335,17 @@ if (shouldListen) {
                         console.error("[CRON] Story cleanup error:", err);
                     }
                 });
-                console.log("⏰ Hourly Story Expiration Cleanup Scheduled.");
+                cron.schedule('20 * * * *', async () => {
+                    try {
+                        await withCronLock('instant_cleanup_hourly', 3400, async () => {
+                            const cnt = await cleanupExpiredInstants();
+                            if (cnt > 0) console.log(`[CRON] Purged ${cnt} expired Instant snaps.`);
+                        });
+                    } catch (err) {
+                        console.error("[CRON] Instant cleanup error:", err);
+                    }
+                });
+                console.log("⏰ Hourly Story & Instant Expiration Cleanup Scheduled.");
 
                 // ⏰ Start Daily SEO Blog Generation (guarded across Cloud Run replicas)
                 cron.schedule('15 12 * * *', async () => {

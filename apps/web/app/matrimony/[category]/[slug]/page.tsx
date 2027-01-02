@@ -216,22 +216,22 @@ export default async function SEOPage({ params }: PageProps) {
             </div>
 
             {/* 2. Stats / Trust Bar */}
-            <div className="bg-white shadow-sm py-8 px-6 border-b border-gray-100">
-                <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 text-center text-gray-700">
-                    <div className="p-4 rounded-xl hover:bg-rose-50 transition-colors">
-                        <div className="text-3xl font-bold text-rose-600 mb-1">OTP</div>
+            <div className="bg-white dark:bg-gray-900 shadow-sm py-8 px-6 border-b border-gray-100 dark:border-gray-800">
+                <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 text-center text-gray-700 dark:text-gray-300">
+                    <div className="p-4 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors">
+                        <div className="text-3xl font-bold text-rose-600 dark:text-rose-400 mb-1">OTP</div>
                         <div className="text-sm uppercase tracking-wide font-semibold">Verified Accounts</div>
                     </div>
-                    <div className="p-4 rounded-xl hover:bg-rose-50 transition-colors">
-                        <div className="text-3xl font-bold text-rose-600 mb-1">Free</div>
+                    <div className="p-4 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors">
+                        <div className="text-3xl font-bold text-rose-600 dark:text-rose-400 mb-1">Free</div>
                         <div className="text-sm uppercase tracking-wide font-semibold">Mutual Chat &amp; Women VIP</div>
                     </div>
-                    <div className="p-4 rounded-xl hover:bg-rose-50 transition-colors">
-                        <div className="text-3xl font-bold text-rose-600 mb-1">Blurred</div>
+                    <div className="p-4 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors">
+                        <div className="text-3xl font-bold text-rose-600 dark:text-rose-400 mb-1">Blurred</div>
                         <div className="text-sm uppercase tracking-wide font-semibold">Photo Privacy Shield</div>
                     </div>
-                    <div className="p-4 rounded-xl hover:bg-rose-50 transition-colors">
-                        <div className="text-3xl font-bold text-rose-600 mb-1">AI</div>
+                    <div className="p-4 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors">
+                        <div className="text-3xl font-bold text-rose-600 dark:text-rose-400 mb-1">AI</div>
                         <div className="text-sm uppercase tracking-wide font-semibold">Values Compatibility</div>
                     </div>
                 </div>
@@ -240,19 +240,19 @@ export default async function SEOPage({ params }: PageProps) {
             {/* 3. Preview Profiles Grid */}
             <div className="max-w-7xl mx-auto px-6 py-16">
                 <div className="flex flex-col md:flex-row items-center justify-between mb-8 gap-4">
-                    <h2 className="text-3xl font-bold text-gray-900 text-center md:text-left">
+                    <h2 className="text-3xl font-bold text-gray-900 dark:text-white text-center md:text-left">
                         Latest Profiles from {displayValue}
                     </h2>
-                    <Link href="/register" className="text-rose-600 font-bold hover:underline">
+                    <Link href="/register" className="text-rose-600 dark:text-rose-400 font-bold hover:underline">
                         View All Matches &rarr;
                     </Link>
                 </div>
 
                 {matches.length > 0 ? (
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
                         {matches.map((m: any) => (
-                            <div key={m.id} className="bg-white rounded-2xl shadow-md overflow-hidden hover:shadow-xl transition-all group relative border border-gray-100">
-                                <div className="aspect-[4/5] bg-gray-200 relative overflow-hidden">
+                            <div key={m.id} className="bg-white dark:bg-gray-900 rounded-2xl shadow-md overflow-hidden hover:shadow-xl transition-all group relative border border-gray-100 dark:border-gray-800">
+                                <div className="aspect-[4/5] bg-gray-200 dark:bg-gray-800 relative overflow-hidden">
                                     {/* Blurred Image Effect */}
                                     <img
                                         src={m.isBlurred ? '/avatar-fallback.svg' : (m.photoUrl || '/avatar-fallback.svg')}
@@ -272,13 +272,13 @@ export default async function SEOPage({ params }: PageProps) {
                                         NEW
                                     </div>
                                 </div>
-                                <div className="p-4">
+                                <div className="p-3 sm:p-4">
                                     <div className="flex items-center gap-2 mb-1">
-                                        <h3 className="text-lg font-bold text-gray-900 truncate">{m.name.split(' ')[0]}</h3>
-                                        <div className="w-2 h-2 rounded-full bg-green-500" title="Active recently"></div>
+                                        <h3 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white truncate">{m.name.split(' ')[0]}</h3>
+                                        <div className="w-2 h-2 rounded-full bg-green-500 shrink-0" title="Active recently"></div>
                                     </div>
-                                    <p className="text-sm text-gray-500 mb-2">{m.age} Yrs • {m.role || "Member"}</p>
-                                    <p className="text-xs text-gray-400 flex items-center gap-1 font-medium bg-gray-50 px-2 py-1 rounded-md mb-2">
+                                    <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mb-2 truncate">{m.age} Yrs • {m.role || "Member"}</p>
+                                    <p className="text-xs text-gray-500 dark:text-gray-300 flex items-center gap-1 font-medium bg-gray-50 dark:bg-gray-800 px-2 py-1 rounded-md mb-2 truncate">
                                         📍 {m.location || displayValue}
                                     </p>
                                 </div>
@@ -286,12 +286,12 @@ export default async function SEOPage({ params }: PageProps) {
                         ))}
                     </div>
                 ) : (
-                    <div className="text-center py-20 bg-white rounded-3xl border-2 border-dashed border-gray-200">
-                        <div className="w-20 h-20 bg-rose-50 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <div className="text-center py-20 bg-white dark:bg-gray-900 rounded-3xl border-2 border-dashed border-gray-200 dark:border-gray-700 px-4">
+                        <div className="w-20 h-20 bg-rose-50 dark:bg-rose-950/50 rounded-full flex items-center justify-center mx-auto mb-4">
                             <span className="text-3xl">🚀</span>
                         </div>
-                        <h3 className="text-xl font-bold text-gray-800 mb-2">Be the first from {displayValue}!</h3>
-                        <p className="text-gray-500 mb-6 max-w-sm mx-auto">This community is just starting. Create your profile now and get featured at the top.</p>
+                        <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-2">Be the first from {displayValue}!</h3>
+                        <p className="text-gray-500 dark:text-gray-400 mb-6 max-w-sm mx-auto">This community is just starting. Create your profile now and get featured at the top.</p>
                         <Link href="/register">
                             <Button size="lg" className="bg-rose-600 hover:bg-rose-700">Create Profile Now</Button>
                         </Link>
@@ -300,10 +300,10 @@ export default async function SEOPage({ params }: PageProps) {
             </div>
 
             {/* 4. SEO Content (Dynamic Text) */}
-            <div className="bg-white py-16 border-t border-gray-100">
-                <div className="max-w-4xl mx-auto px-6 text-gray-600 space-y-8 leading-relaxed">
+            <div className="bg-white dark:bg-gray-900 py-16 border-t border-gray-100 dark:border-gray-800">
+                <div className="max-w-4xl mx-auto px-6 text-gray-600 dark:text-gray-300 space-y-8 leading-relaxed">
                     <div>
-                        <h3 className="text-2xl font-bold text-gray-900 mb-4">Why LifePartner AI is the best choice for {displayValue}?</h3>
+                        <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Why LifePartner AI is the best choice for {displayValue}?</h3>
                         <p>
                             Finding a life partner in <strong>{displayValue}</strong> has traditionally been difficult.
                             Brokers charge high fees, and other apps are full of fake profiles.
@@ -313,34 +313,34 @@ export default async function SEOPage({ params }: PageProps) {
 
                     <div className="grid md:grid-cols-2 gap-8">
                         <div>
-                            <h4 className="font-bold text-gray-900 mb-2">✨ AI-Powered Matching &amp; Free Kundali</h4>
+                            <h4 className="font-bold text-gray-900 dark:text-white mb-2">✨ AI-Powered Matching &amp; Free Kundali</h4>
                             <p className="text-sm">Our AI matches shared values, lifestyle, and career context across {displayValue} alongside free 36-Guna Vedic Kundali Milan—without broker commissions.</p>
                         </div>
                         <div>
-                            <h4 className="font-bold text-gray-900 mb-2">🔒 Blurred Photos &amp; Zero Spam Calls</h4>
+                            <h4 className="font-bold text-gray-900 dark:text-white mb-2">🔒 Blurred Photos &amp; Zero Spam Calls</h4>
                             <p className="text-sm">Keep photos blurred until an interest is accepted, share read-only family biodata links, and chat inside the app with zero telemarketer phone leaks.</p>
                         </div>
                     </div>
 
                     {/* Visible FAQ matching FAQPage schema */}
-                    <div className="pt-6 border-t border-gray-100 space-y-4">
-                        <h3 className="text-xl font-bold text-gray-900">{displayValue} Free Matrimony FAQs</h3>
+                    <div className="pt-6 border-t border-gray-100 dark:border-gray-800 space-y-4">
+                        <h3 className="text-xl font-bold text-gray-900 dark:text-white">{displayValue} Free Matrimony FAQs</h3>
                         <div className="space-y-3">
                             {faqItems.map((faq) => (
-                                <details key={faq.question} className="rounded-xl bg-slate-50 border border-gray-200 p-4">
-                                    <summary className="font-bold text-gray-900 text-sm cursor-pointer">{faq.question}</summary>
-                                    <p className="text-sm text-gray-600 mt-2">{faq.answer}</p>
+                                <details key={faq.question} className="rounded-xl bg-slate-50 dark:bg-gray-800/70 border border-gray-200 dark:border-gray-700 p-4">
+                                    <summary className="font-bold text-gray-900 dark:text-white text-sm cursor-pointer">{faq.question}</summary>
+                                    <p className="text-sm text-gray-600 dark:text-gray-300 mt-2">{faq.answer}</p>
                                 </details>
                             ))}
                         </div>
                     </div>
 
                     {/* Women-First Safety & Free VIP Banner */}
-                    <div className="rounded-2xl bg-gradient-to-r from-pink-50 via-rose-50 to-indigo-50 border border-pink-200 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="rounded-2xl bg-gradient-to-r from-pink-50 via-rose-50 to-indigo-50 dark:from-pink-950/30 dark:via-rose-950/20 dark:to-indigo-950/30 border border-pink-200 dark:border-pink-800/60 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
-                            <p className="text-xs font-extrabold uppercase tracking-wider text-pink-700 mb-1">100% Free Lifetime Queen VIP</p>
-                            <h4 className="text-lg font-bold text-gray-900">Women in {displayValue}: Stay Private &amp; Spam-Free</h4>
-                            <p className="text-sm text-gray-600 mt-1">Blur photos until you accept, block unsolicited numbers with AI Shield, and message freely with zero paywalls.</p>
+                            <p className="text-xs font-extrabold uppercase tracking-wider text-pink-700 dark:text-pink-400 mb-1">100% Free Lifetime Queen VIP</p>
+                            <h4 className="text-lg font-bold text-gray-900 dark:text-white">Women in {displayValue}: Stay Private &amp; Spam-Free</h4>
+                            <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">Blur photos until you accept, block unsolicited numbers with AI Shield, and message freely with zero paywalls.</p>
                         </div>
                         <Link href="/for-women?utm_source=seo_matrimony&utm_medium=internal" className="shrink-0 px-5 py-2.5 rounded-full bg-pink-600 hover:bg-pink-700 text-white text-sm font-bold shadow-sm transition-colors text-center">
                             Explore Safety &amp; Free VIP →
@@ -349,16 +349,16 @@ export default async function SEOPage({ params }: PageProps) {
 
                     {/* Internal Hub Cross-Links */}
                     <div className="pt-4 flex flex-wrap gap-2 text-xs font-bold">
-                        <Link href="/free-matrimony" className="px-3.5 py-2 rounded-full bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors">
+                        <Link href="/free-matrimony" className="px-3.5 py-2 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-100 dark:hover:bg-rose-950/60 transition-colors">
                             #1 Free Matrimony App
                         </Link>
-                        <Link href="/kundli-matching" className="px-3.5 py-2 rounded-full bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors">
+                        <Link href="/kundli-matching" className="px-3.5 py-2 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 hover:bg-amber-100 dark:hover:bg-amber-950/60 transition-colors">
                             Free 36-Guna Kundali
                         </Link>
-                        <Link href="/for-women?utm_source=seo_matrimony&utm_medium=hub_link" className="px-3.5 py-2 rounded-full bg-pink-50 text-pink-700 border border-pink-200 hover:bg-pink-100 transition-colors">
+                        <Link href="/for-women?utm_source=seo_matrimony&utm_medium=hub_link" className="px-3.5 py-2 rounded-full bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800/60 hover:bg-pink-100 dark:hover:bg-pink-950/60 transition-colors">
                             Women Free VIP
                         </Link>
-                        <Link href={`/matrimony/${category}`} className="px-3.5 py-2 rounded-full bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition-colors">
+                        <Link href={`/matrimony/${category}`} className="px-3.5 py-2 rounded-full bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-200 border border-slate-200 dark:border-gray-700 hover:bg-slate-200 dark:hover:bg-gray-700 transition-colors">
                             All {displayCategory} Matrimony →
                         </Link>
                     </div>

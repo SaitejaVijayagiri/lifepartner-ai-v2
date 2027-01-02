@@ -179,22 +179,22 @@ export default async function SEODatingPage({ params }: PageProps) {
             </div>
 
             {/* 2. Stats / Trust Bar */}
-            <div className="bg-white shadow-sm py-8 px-6 border-b border-gray-100">
-                <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 text-center text-gray-700">
-                    <div className="p-4 rounded-xl hover:bg-indigo-50 transition-colors">
-                        <div className="text-3xl font-bold text-indigo-600 mb-1">OTP</div>
+            <div className="bg-white dark:bg-gray-900 shadow-sm py-8 px-6 border-b border-gray-100 dark:border-gray-800">
+                <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 text-center text-gray-700 dark:text-gray-300">
+                    <div className="p-4 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors">
+                        <div className="text-3xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">OTP</div>
                         <div className="text-sm uppercase tracking-wide font-semibold">Email Verification</div>
                     </div>
-                    <div className="p-4 rounded-xl hover:bg-indigo-50 transition-colors">
-                        <div className="text-3xl font-bold text-indigo-600 mb-1">Free</div>
+                    <div className="p-4 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors">
+                        <div className="text-3xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">Free</div>
                         <div className="text-sm uppercase tracking-wide font-semibold">Mutual Chat &amp; Women VIP</div>
                     </div>
-                    <div className="p-4 rounded-xl hover:bg-indigo-50 transition-colors">
-                        <div className="text-3xl font-bold text-indigo-600 mb-1">Blurred</div>
+                    <div className="p-4 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors">
+                        <div className="text-3xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">Blurred</div>
                         <div className="text-sm uppercase tracking-wide font-semibold">Photo Privacy Lock</div>
                     </div>
-                    <div className="p-4 rounded-xl hover:bg-indigo-50 transition-colors">
-                        <div className="text-3xl font-bold text-indigo-600 mb-1">AI</div>
+                    <div className="p-4 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors">
+                        <div className="text-3xl font-bold text-indigo-600 dark:text-indigo-400 mb-1">AI</div>
                         <div className="text-sm uppercase tracking-wide font-semibold">Values Matching</div>
                     </div>
                 </div>
@@ -203,19 +203,19 @@ export default async function SEODatingPage({ params }: PageProps) {
             {/* 3. Preview Profiles Grid */}
             <div className="max-w-7xl mx-auto px-6 py-16">
                 <div className="flex flex-col md:flex-row items-center justify-between mb-8 gap-4">
-                    <h2 className="text-3xl font-bold text-gray-900 text-center md:text-left">
+                    <h2 className="text-3xl font-bold text-gray-900 dark:text-white text-center md:text-left">
                         Latest Singles from {displayValue}
                     </h2>
-                    <Link href="/register" className="text-indigo-600 font-bold hover:underline">
+                    <Link href="/register" className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline">
                         View All Nearby Matches &rarr;
                     </Link>
                 </div>
 
                 {matches.length > 0 ? (
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
                         {matches.map((m: any) => (
-                            <div key={m.id} className="bg-white rounded-2xl shadow-md overflow-hidden hover:shadow-xl transition-all group relative border border-gray-100">
-                                <div className="aspect-[4/5] bg-gray-200 relative overflow-hidden">
+                            <div key={m.id} className="bg-white dark:bg-gray-900 rounded-2xl shadow-md overflow-hidden hover:shadow-xl transition-all group relative border border-gray-100 dark:border-gray-800">
+                                <div className="aspect-[4/5] bg-gray-200 dark:bg-gray-800 relative overflow-hidden">
                                     {/* Blurred Image Effect */}
                                     <img
                                         src={m.isBlurred ? '/avatar-fallback.svg' : (m.photoUrl || '/avatar-fallback.svg')}
@@ -235,13 +235,13 @@ export default async function SEODatingPage({ params }: PageProps) {
                                         NEW
                                     </div>
                                 </div>
-                                <div className="p-4">
+                                <div className="p-3 sm:p-4">
                                     <div className="flex items-center gap-2 mb-1">
-                                        <h3 className="text-lg font-bold text-gray-900 truncate">{m.name.split(' ')[0]}</h3>
-                                        <div className="w-2 h-2 rounded-full bg-green-500" title="Active recently"></div>
+                                        <h3 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white truncate">{m.name.split(' ')[0]}</h3>
+                                        <div className="w-2 h-2 rounded-full bg-green-500 shrink-0" title="Active recently"></div>
                                     </div>
-                                    <p className="text-sm text-gray-500 mb-2">{m.age} Yrs • {m.role || "Single"}</p>
-                                    <p className="text-xs text-gray-400 flex items-center gap-1 font-medium bg-gray-50 px-2 py-1 rounded-md mb-2">
+                                    <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mb-2 truncate">{m.age} Yrs • {m.role || "Single"}</p>
+                                    <p className="text-xs text-gray-500 dark:text-gray-300 flex items-center gap-1 font-medium bg-gray-50 dark:bg-gray-800 px-2 py-1 rounded-md mb-2 truncate">
                                         📍 {m.location || displayValue}
                                     </p>
                                 </div>
@@ -249,12 +249,12 @@ export default async function SEODatingPage({ params }: PageProps) {
                         ))}
                     </div>
                 ) : (
-                    <div className="text-center py-20 bg-white rounded-3xl border-2 border-dashed border-gray-200">
-                        <div className="w-20 h-20 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <div className="text-center py-20 bg-white dark:bg-gray-900 rounded-3xl border-2 border-dashed border-gray-200 dark:border-gray-700 px-4">
+                        <div className="w-20 h-20 bg-indigo-50 dark:bg-indigo-950/50 rounded-full flex items-center justify-center mx-auto mb-4">
                             <span className="text-3xl">❤️</span>
                         </div>
-                        <h3 className="text-xl font-bold text-gray-800 mb-2">Be the first to join from {displayValue}!</h3>
-                        <p className="text-gray-500 mb-6 max-w-sm mx-auto">Our dating community is expanding here. Create your profile now to stand out at the top.</p>
+                        <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-2">Be the first to join from {displayValue}!</h3>
+                        <p className="text-gray-500 dark:text-gray-400 mb-6 max-w-sm mx-auto">Our dating community is expanding here. Create your profile now to stand out at the top.</p>
                         <Link href="/register">
                             <Button size="lg" className="bg-indigo-600 hover:bg-indigo-700">Create Profile Now</Button>
                         </Link>
@@ -263,10 +263,10 @@ export default async function SEODatingPage({ params }: PageProps) {
             </div>
 
             {/* 4. SEO Content (Dynamic Text) */}
-            <div className="bg-white py-16 border-t border-gray-100">
-                <div className="max-w-4xl mx-auto px-6 text-gray-600 space-y-8 leading-relaxed">
+            <div className="bg-white dark:bg-gray-900 py-16 border-t border-gray-100 dark:border-gray-800">
+                <div className="max-w-4xl mx-auto px-6 text-gray-600 dark:text-gray-300 space-y-8 leading-relaxed">
                     <div>
-                        <h3 className="text-2xl font-bold text-gray-900 mb-4">Why choose privacy-first matchmaking in {displayValue}?</h3>
+                        <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Why choose privacy-first matchmaking in {displayValue}?</h3>
                         <p>
                             Meeting someone serious in <strong>{displayValue}</strong> works better when intentions are clear from day one.
                             LifePartner AI offers free registration, free mutual-match chat, and complimentary Queen VIP perks for women (after a quick photo &amp; selfie check) while keeping personal phone numbers hidden from public view.
@@ -275,26 +275,26 @@ export default async function SEODatingPage({ params }: PageProps) {
 
                     <div className="grid md:grid-cols-2 gap-8">
                         <div>
-                            <h4 className="font-bold text-gray-900 mb-2">💬 Values &amp; Mutual Consent Chat</h4>
+                            <h4 className="font-bold text-gray-900 dark:text-white mb-2">💬 Values &amp; Mutual Consent Chat</h4>
                             <p className="text-sm">Stop enduring awkward swipe small-talk. Connect with verified locals on shared values, career ambitions, and communication compatibility.</p>
                         </div>
                         <div>
-                            <h4 className="font-bold text-gray-900 mb-2">🛡️ Safety Shields &amp; Optional Selfie Check</h4>
+                            <h4 className="font-bold text-gray-900 dark:text-white mb-2">🛡️ Safety Shields &amp; Optional Selfie Check</h4>
                             <p className="text-sm">Women control blur-until-accept photo privacy by default, incoming messages pass automated harassment filtering, and in-app video calls let you verify rapport before meeting.</p>
                         </div>
                     </div>
 
                     <div className="pt-2 flex flex-wrap gap-2 text-xs font-bold">
-                        <Link href="/for-women?utm_source=seo_dating&utm_medium=internal" className="px-3.5 py-2 rounded-full bg-pink-50 text-pink-700 border border-pink-200 hover:bg-pink-100 transition-colors">
+                        <Link href="/for-women?utm_source=seo_dating&utm_medium=internal" className="px-3.5 py-2 rounded-full bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border border-pink-200 dark:border-pink-800/60 hover:bg-pink-100 dark:hover:bg-pink-950/60 transition-colors">
                             Women Free Lifetime VIP &amp; Safety →
                         </Link>
-                        <Link href="/serious-relationship-platform-india" className="px-3.5 py-2 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors">
+                        <Link href="/serious-relationship-platform-india" className="px-3.5 py-2 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-950/60 transition-colors">
                             Serious Relationships in India →
                         </Link>
-                        <Link href="/find-a-life-partner-online" className="px-3.5 py-2 rounded-full bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition-colors">
+                        <Link href="/find-a-life-partner-online" className="px-3.5 py-2 rounded-full bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-200 border border-slate-200 dark:border-gray-700 hover:bg-slate-200 dark:hover:bg-gray-700 transition-colors">
                             Find a Life Partner Guide →
                         </Link>
-                        <Link href="/ai-compatibility-matching" className="px-3.5 py-2 rounded-full bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 transition-colors">
+                        <Link href="/ai-compatibility-matching" className="px-3.5 py-2 rounded-full bg-slate-100 dark:bg-gray-800 text-slate-700 dark:text-gray-200 border border-slate-200 dark:border-gray-700 hover:bg-slate-200 dark:hover:bg-gray-700 transition-colors">
                             AI Compatibility Matching →
                         </Link>
                     </div>

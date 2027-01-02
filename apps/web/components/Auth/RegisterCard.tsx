@@ -99,7 +99,7 @@ export default function RegisterCard({ onRegister, onGoogle }: RegisterCardProps
     };
 
     return (
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden font-sans">
+        <div className="w-full max-w-md bg-white dark:bg-gray-900 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-800 overflow-hidden font-sans">
             {/* Header */}
             <div className="bg-gradient-to-r from-indigo-600 to-purple-700 p-6 text-white text-center">
                 <h2 className="text-2xl font-bold">Create Account</h2>
@@ -109,16 +109,16 @@ export default function RegisterCard({ onRegister, onGoogle }: RegisterCardProps
             <div className="p-8">
                 {/* Tabs */}
                 {step === 'details' && (
-                    <div className="flex bg-gray-100 p-1 rounded-lg mb-6">
+                    <div className="flex bg-gray-100 dark:bg-gray-800 p-1 rounded-lg mb-6">
                         <button
                             onClick={() => setMethod('mobile')}
-                            className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${method === 'mobile' ? 'bg-white shadow text-indigo-700' : 'text-gray-500 hover:text-gray-700'}`}
+                            className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${method === 'mobile' ? 'bg-white dark:bg-gray-900 shadow text-indigo-700 dark:text-indigo-300' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'}`}
                         >
                             Mobile Number
                         </button>
                         <button
                             onClick={() => setMethod('email')}
-                            className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${method === 'email' ? 'bg-white shadow text-indigo-700' : 'text-gray-500 hover:text-gray-700'}`}
+                            className={`flex-1 py-2 text-sm font-medium rounded-md transition-all ${method === 'email' ? 'bg-white dark:bg-gray-900 shadow text-indigo-700 dark:text-indigo-300' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'}`}
                         >
                             Email Address
                         </button>
@@ -130,9 +130,9 @@ export default function RegisterCard({ onRegister, onGoogle }: RegisterCardProps
                     {step === 'details' ? (
                         <>
                             <div className="space-y-1">
-                                <label className="text-sm font-semibold text-gray-700">Full Name</label>
+                                <label className="text-sm font-semibold text-gray-700 dark:text-gray-200">Full Name</label>
                                 <Input
-                                    className="h-11 bg-gray-50"
+                                    className="h-11 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 dark:text-white"
                                     placeholder={isInternationalVisitor ? "e.g. Alex Taylor" : "e.g. Rahul Verma"}
                                     value={formData.fullName}
                                     onChange={(e) => handleChange('fullName', e.target.value)}
@@ -141,12 +141,12 @@ export default function RegisterCard({ onRegister, onGoogle }: RegisterCardProps
 
                             {method === 'mobile' ? (
                                 <div className="space-y-1">
-                                    <label className="text-sm font-semibold text-gray-700">Mobile Number</label>
+                                    <label className="text-sm font-semibold text-gray-700 dark:text-gray-200">Mobile Number</label>
                                     <div className="flex">
                                         <select
                                             value={countryCode}
                                             onChange={(e) => setCountryCode(e.target.value)}
-                                            className="inline-flex items-center px-2 rounded-l-md border border-r-0 border-gray-200 bg-gray-100 text-gray-700 text-xs font-semibold focus:outline-none cursor-pointer"
+                                            className="inline-flex items-center px-2 rounded-l-md border border-r-0 border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 text-xs font-semibold focus:outline-none cursor-pointer"
                                         >
                                             <option value="+91">+91 (IN)</option>
                                             <option value="+1">+1 (US/CA)</option>
@@ -171,7 +171,7 @@ export default function RegisterCard({ onRegister, onGoogle }: RegisterCardProps
                                             <option value="+64">+64 (NZ)</option>
                                         </select>
                                         <Input
-                                            className="rounded-l-none h-11 bg-gray-50"
+                                            className="rounded-l-none h-11 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 dark:text-white"
                                             placeholder="Mobile number"
                                             value={formData.identifier}
                                             onChange={(e) => handleChange('identifier', e.target.value)}
@@ -181,9 +181,9 @@ export default function RegisterCard({ onRegister, onGoogle }: RegisterCardProps
                                 </div>
                             ) : (
                                 <div className="space-y-1">
-                                    <label className="text-sm font-semibold text-gray-700">Email Address</label>
+                                    <label className="text-sm font-semibold text-gray-700 dark:text-gray-200">Email Address</label>
                                     <Input
-                                        className="h-11 bg-gray-50"
+                                        className="h-11 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 dark:text-white"
                                         type="email"
                                         placeholder={isInternationalVisitor ? "alex@example.com" : "rahul@example.com"}
                                         value={formData.identifier}
@@ -193,9 +193,9 @@ export default function RegisterCard({ onRegister, onGoogle }: RegisterCardProps
                             )}
 
                             <div className="space-y-1">
-                                <label className="text-sm font-semibold text-gray-700">Password</label>
+                                <label className="text-sm font-semibold text-gray-700 dark:text-gray-200">Password</label>
                                 <Input
-                                    className="h-11 bg-gray-50"
+                                    className="h-11 bg-gray-50 dark:bg-gray-800 dark:border-gray-700 dark:text-white"
                                     type="password"
                                     placeholder="Min 8 characters"
                                     value={formData.password}
@@ -205,10 +205,10 @@ export default function RegisterCard({ onRegister, onGoogle }: RegisterCardProps
                         </>
                     ) : (
                         <div className="text-center py-4 space-y-4">
-                            <div className="bg-indigo-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto text-2xl">📱</div>
+                            <div className="bg-indigo-50 dark:bg-indigo-950/60 w-16 h-16 rounded-full flex items-center justify-center mx-auto text-2xl">📱</div>
                             <div>
-                                <h3 className="text-lg font-bold">Verify {method === 'mobile' ? 'Mobile' : 'Email'}</h3>
-                                <p className="text-sm text-gray-500">Enter the 4-digit code sent to {formData.identifier}</p>
+                                <h3 className="text-lg font-bold text-gray-900 dark:text-white">Verify {method === 'mobile' ? 'Mobile' : 'Email'}</h3>
+                                <p className="text-sm text-gray-500 dark:text-gray-400">Enter the 4-digit code sent to {formData.identifier}</p>
                             </div>
                             <Input
                                 className="text-center text-2xl tracking-[1em] h-14 font-bold uppercase"
@@ -233,14 +233,14 @@ export default function RegisterCard({ onRegister, onGoogle }: RegisterCardProps
                     {step === 'details' && (
                         <>
                             <div className="relative flex py-2 items-center">
-                                <div className="flex-grow border-t border-gray-200"></div>
-                                <span className="flex-shrink-0 mx-4 text-gray-400 text-xs font-bold uppercase">Or Register With</span>
-                                <div className="flex-grow border-t border-gray-200"></div>
+                                <div className="flex-grow border-t border-gray-200 dark:border-gray-700"></div>
+                                <span className="flex-shrink-0 mx-4 text-gray-400 dark:text-gray-500 text-xs font-bold uppercase">Or Register With</span>
+                                <div className="flex-grow border-t border-gray-200 dark:border-gray-700"></div>
                             </div>
 
-                            <button onClick={onGoogle} className="w-full flex items-center justify-center h-11 border border-gray-300 rounded-md shadow-sm bg-white hover:bg-gray-50 transition-colors">
+                            <button onClick={onGoogle} className="w-full flex items-center justify-center h-11 border border-gray-300 dark:border-gray-700 rounded-md shadow-sm bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
                                 <img src="https://www.svgrepo.com/show/475656/google-color.svg" className="w-5 h-5 mr-3" alt="Google" />
-                                <span className="text-sm font-medium text-gray-700">Continue with Google</span>
+                                <span className="text-sm font-medium text-gray-700 dark:text-gray-200">Continue with Google</span>
                             </button>
                         </>
                     )}
@@ -248,9 +248,9 @@ export default function RegisterCard({ onRegister, onGoogle }: RegisterCardProps
             </div>
 
             {/* Footer */}
-            <div className="bg-gray-50 p-4 text-center border-t border-gray-100">
-                <p className="text-xs text-gray-500">
-                    By confirming, you agree to our <Link href="/terms" className="underline hover:text-indigo-600">Terms</Link> & <Link href="/privacy" className="underline hover:text-indigo-600">Privacy Policy</Link>.
+            <div className="bg-gray-50 dark:bg-gray-950/60 p-4 text-center border-t border-gray-100 dark:border-gray-800">
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                    By confirming, you agree to our <Link href="/terms" className="underline hover:text-indigo-600 dark:hover:text-indigo-400">Terms</Link> & <Link href="/privacy" className="underline hover:text-indigo-600 dark:hover:text-indigo-400">Privacy Policy</Link>.
                 </p>
             </div>
         </div>

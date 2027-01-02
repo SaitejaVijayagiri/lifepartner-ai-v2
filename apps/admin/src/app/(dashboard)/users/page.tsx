@@ -97,7 +97,8 @@ export default function AdminUsersPage() {
             </div>
 
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                <table className="w-full text-left text-sm">
+                <div className="overflow-x-auto">
+                    <table className="w-full min-w-[600px] text-left text-sm">
                     <thead className="bg-gray-50 border-b border-gray-100/50">
                         <tr>
                             <th className="p-4 font-semibold text-gray-600">User</th>
@@ -158,6 +159,7 @@ export default function AdminUsersPage() {
                         )}
                     </tbody>
                 </table>
+                </div>
             </div>
 
             <div className="flex justify-between items-center text-sm text-gray-500">

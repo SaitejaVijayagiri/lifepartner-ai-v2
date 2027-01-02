@@ -1,11 +1,46 @@
 import { Router, Request, Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import { prisma } from '../prisma';
 import { authenticateToken, authenticateOptional } from '../middleware/auth';
 import { adminAuth } from '../middleware/adminAuth';
 import { trackGrowthEvent, getGrowthMetrics, parseTrafficSource, normalizeCountryCode, detectRequestPlatform } from '../services/growthAnalytics';
 import { getFeatureAnalytics, normalizeFeatureKey, trackFeatureActivity } from '../services/featureAnalytics';
+import { createRedisRateLimitStore } from '../services/redisClient';
 
 const router = Router();
+
+const ALLOWED_EVENT_TYPES = new Set([
+    'image_load_failure',
+    'image_load_success',
+    'onboarding_start',
+    'onboarding_complete',
+    'match_swipe',
+    'chat_start',
+    'drop_off_detected',
+    'page_view',
+    'feature_click',
+    'signup_start',
+    'signup_complete',
+]);
+
+const eventLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 300,
+    keyGenerator: (req: any) => req.ip || req.socket?.remoteAddress || '127.0.0.1',
+    store: createRedisRateLimitStore('lp:rl:analytics_event:'),
+    passOnStoreError: true,
+    validate: false,
+});
+
+const feedbackLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: 30,
+    keyGenerator: (req: any) => req.ip || req.socket?.remoteAddress || '127.0.0.1',
+    store: createRedisRateLimitStore('lp:rl:analytics_feedback:'),
+    passOnStoreError: true,
+    validate: false,
+    message: { error: 'Too many feedback submissions. Please try again later.' }
+});
 
 // In-memory telemetry log storage for fast real-time analytics
 interface TelemetryEvent {
@@ -72,23 +107,43 @@ ensureAppFeedbackTable().catch(console.error);
  * POST /api/analytics/event
  * Log telemetry events (e.g. image_load_failure, match_swipe, drop_off_detected)
  */
-router.post('/event', authenticateOptional, async (req: any, res: Response) => {
+router.post('/event', eventLimiter, authenticateOptional, async (req: any, res: Response) => {
     try {
-        const { event_type, page, metadata, session_id, user_id } = req.body;
+        const { event_type, page, metadata, session_id, user_id } = req.body || {};
 
-        if (!event_type) {
+        if (!event_type || typeof event_type !== 'string') {
             return res.status(400).json({ error: 'event_type is required' });
+        }
+        const cleanEventType = event_type.trim().toLowerCase();
+        if (!ALLOWED_EVENT_TYPES.has(cleanEventType)) {
+            return res.status(400).json({ error: 'Unsupported event_type' });
+        }
+
+        const safePage = typeof page === 'string' && page.trim() ? page.trim().slice(0, 200) : 'unknown';
+        const safeSessionId = typeof session_id === 'string' && session_id.trim() ? session_id.trim().slice(0, 128) : null;
+        let safeMetadata: any = {};
+        if (metadata && typeof metadata === 'object' && !Array.isArray(metadata)) {
+            try {
+                const rawJson = JSON.stringify(metadata);
+                if (rawJson.length <= 2048) {
+                    safeMetadata = metadata;
+                } else {
+                    safeMetadata = { truncated: true, url: typeof metadata.url === 'string' ? metadata.url.slice(0, 300) : undefined };
+                }
+            } catch {
+                safeMetadata = {};
+            }
         }
 
         const resolvedUserId = req.user?.userId || (typeof user_id === 'string' && UUID_REGEX.test(user_id.trim()) ? user_id.trim() : null);
 
         const event: TelemetryEvent = {
             id: `evt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-            event_type,
-            page: page || 'unknown',
+            event_type: cleanEventType,
+            page: safePage,
             user_id: resolvedUserId || undefined,
-            session_id: session_id || null,
-            metadata: metadata || {},
+            session_id: safeSessionId || undefined,
+            metadata: safeMetadata,
             created_at: new Date().toISOString()
         };
 
@@ -97,19 +152,20 @@ router.post('/event', authenticateOptional, async (req: any, res: Response) => {
             eventLogStore.pop();
         }
 
-        if (event_type === 'image_load_failure') {
-            console.warn(`[Analytics] ⚠️ Image load failure reported on ${event.page}:`, metadata?.url || metadata);
+        if (cleanEventType === 'image_load_failure') {
+            const safeUrlLog = String(safeMetadata?.url || '').replace(/[\r\n]/g, ' ').slice(0, 240);
+            console.warn(`[Analytics] Image load failure reported on ${safePage}: ${safeUrlLog}`);
         }
 
-        if (event_type === 'drop_off_detected' || event_type === 'image_load_failure') {
-            trackGrowthEvent(event_type, {
+        if (cleanEventType === 'drop_off_detected' || cleanEventType === 'image_load_failure') {
+            trackGrowthEvent(cleanEventType, {
                 userId: resolvedUserId,
-                sessionId: session_id || null,
+                sessionId: safeSessionId,
                 country: detectCountry(req, req.body),
                 metadata: {
-                    page: event.page,
+                    page: safePage,
                     platform: detectRequestPlatform(req),
-                    ...(metadata && typeof metadata === 'object' ? metadata : {})
+                    ...safeMetadata
                 }
             }).catch(() => {});
         }
@@ -125,16 +181,19 @@ router.post('/event', authenticateOptional, async (req: any, res: Response) => {
  * POST /api/analytics/feedback
  * Submit user sentiment rating & feedback comments (persisted permanently in PostgreSQL)
  */
-router.post('/feedback', async (req: Request, res: Response) => {
+router.post('/feedback', feedbackLimiter, authenticateOptional, async (req: any, res: Response) => {
     try {
-        const { rating, category, feedback_text, user_id, user_name, user_email, prompt_context } = req.body;
+        const { rating, category, feedback_text, user_id, user_name, user_email, prompt_context } = req.body || {};
 
         if (typeof rating !== 'number' || !Number.isFinite(rating) || rating < 1 || rating > 5) {
             return res.status(400).json({ error: 'rating must be a number between 1 and 5' });
         }
 
         const cleanRating = Math.round(rating);
-        const validUserId = typeof user_id === 'string' && UUID_REGEX.test(user_id.trim()) ? user_id.trim() : null;
+        // Prefer verified JWT identity when authenticated; never trust arbitrary spoofed IDs when signed in
+        const validUserId = req.user?.userId
+            ? String(req.user.userId)
+            : (typeof user_id === 'string' && UUID_REGEX.test(user_id.trim()) ? user_id.trim() : null);
         const cleanCategory = typeof category === 'string' && category.trim() ? category.trim().slice(0, 80) : 'overall_experience';
         const cleanFeedbackText = typeof feedback_text === 'string' ? feedback_text.trim().slice(0, 2000) : '';
         const cleanUserName = typeof user_name === 'string' && user_name.trim() ? user_name.trim().slice(0, 120) : 'Anonymous User';

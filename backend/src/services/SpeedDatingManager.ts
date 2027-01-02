@@ -522,7 +522,8 @@ export class SpeedDatingManager {
                 this.stopMatchLoop();
             }
             for (const queued of remainingAll) {
-                const hasOppositeInQueue = queued.gender === 'male' ? females.length > 0 : unmatchedMales.length > 0;
+                const isQueuedFemale = ['female', 'woman', 'f'].includes(queued.gender);
+                const hasOppositeInQueue = isQueuedFemale ? unmatchedMales.length > 0 : females.length > 0;
                 if (!hasOppositeInQueue) {
                     const targetLabel = queued.targetGender === 'female' ? 'Single Females' : 'Single Males';
                     this.io.to(queued.socketId).emit('speed_date_waiting', {

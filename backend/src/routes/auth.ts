@@ -13,6 +13,7 @@ import { EmailService } from '../services/email';
 import { EmailTracker } from '../services/emailTracker';
 import { normalizeGender, isFemaleUser } from '../utils/gender';
 import { normalizeReferralCodeInput, resolveReferrerId } from '../utils/referral';
+import { getRedisClient, isRedisReady } from '../services/redisClient';
 
 const DEFAULT_GOOGLE_CLIENT_ID = '326304538770-5tskm10njnb8e5kkh1gdp4as7sb7km9b.apps.googleusercontent.com';
 
@@ -49,7 +50,13 @@ function sanitizeUtmField(value: unknown): string | undefined {
     return typeof value === 'string' && value.trim() ? value.trim().slice(0, 80) : undefined;
 }
 
-function getOtpLockRemainingSec(key: string): number {
+async function getOtpLockRemainingSec(key: string): Promise<number> {
+    if (isRedisReady()) {
+        try {
+            const ttl = await getRedisClient()!.ttl(`lp:otp_lock:${key}`);
+            if (ttl > 0) return ttl;
+        } catch (_) {}
+    }
     const entry = otpFailureMap.get(key);
     if (!entry) return 0;
     const remainingMs = entry.lockedUntil - Date.now();
@@ -60,7 +67,26 @@ function getOtpLockRemainingSec(key: string): number {
     return Math.ceil(remainingMs / 1000);
 }
 
-function recordOtpFailure(key: string): { lockedFor: number; remainingAttempts: number } {
+async function recordOtpFailure(key: string): Promise<{ lockedFor: number; remainingAttempts: number }> {
+    const lockWindowSec = Math.ceil(OTP_LOCK_WINDOW_MS / 1000);
+    if (isRedisReady()) {
+        try {
+            const client = getRedisClient()!;
+            const failKey = `lp:otp_fail:${key}`;
+            const lockKey = `lp:otp_lock:${key}`;
+            const nextCount = await client.incr(failKey);
+            if (nextCount === 1) {
+                await client.expire(failKey, lockWindowSec);
+            }
+            if (nextCount >= OTP_MAX_ATTEMPTS) {
+                await client.set(lockKey, '1', 'EX', lockWindowSec);
+                await client.del(failKey);
+                otpFailureMap.set(key, { count: nextCount, lockedUntil: Date.now() + OTP_LOCK_WINDOW_MS });
+                return { lockedFor: lockWindowSec, remainingAttempts: 0 };
+            }
+            return { lockedFor: 0, remainingAttempts: Math.max(0, OTP_MAX_ATTEMPTS - nextCount) };
+        } catch (_) {}
+    }
     if (otpFailureMap.size > 5000) {
         const now = Date.now();
         for (const [k, v] of otpFailureMap.entries()) {
@@ -73,13 +99,17 @@ function recordOtpFailure(key: string): { lockedFor: number; remainingAttempts: 
     const lockedUntil = nextCount >= OTP_MAX_ATTEMPTS ? Date.now() + OTP_LOCK_WINDOW_MS : 0;
     otpFailureMap.set(key, { count: nextCount, lockedUntil });
     return {
-        lockedFor: lockedUntil > 0 ? Math.ceil(OTP_LOCK_WINDOW_MS / 1000) : 0,
+        lockedFor: lockedUntil > 0 ? lockWindowSec : 0,
         remainingAttempts: Math.max(0, OTP_MAX_ATTEMPTS - nextCount)
     };
 }
 
 function clearOtpFailures(key: string): void {
     otpFailureMap.delete(key);
+    if (isRedisReady()) {
+        const client = getRedisClient()!;
+        client.del(`lp:otp_fail:${key}`, `lp:otp_lock:${key}`).catch(() => {});
+    }
 }
 
 async function generateUniqueReferralCode(tx: any, rawName?: string | null): Promise<string> {
@@ -500,7 +530,7 @@ router.post('/verify-otp', async (req, res) => {
         if (user.is_banned) return res.status(403).json({ error: "Your account is banned." });
 
         const otpLockKey = `verify:${normalizedEmail}`;
-        const lockRemaining = getOtpLockRemainingSec(otpLockKey);
+        const lockRemaining = await getOtpLockRemainingSec(otpLockKey);
         if (lockRemaining > 0) {
             return res.status(429).json({ error: `Too many invalid OTP attempts. Please try again in ${lockRemaining}s.`, retryAfter: lockRemaining });
         }
@@ -508,7 +538,7 @@ router.post('/verify-otp', async (req, res) => {
         // Validate OTP strictly (never bypass based on is_verified alone)
         const submittedOtp = typeof otp === 'string' || typeof otp === 'number' ? String(otp).replace(/\D/g, '').trim() : '';
         if (!submittedOtp || !user.otp_code || String(user.otp_code).trim() !== submittedOtp) {
-            const { lockedFor, remainingAttempts } = recordOtpFailure(otpLockKey);
+            const { lockedFor, remainingAttempts } = await recordOtpFailure(otpLockKey);
             if (lockedFor > 0) {
                 return res.status(429).json({ error: `Too many invalid OTP attempts. Please try again in ${lockedFor}s.`, retryAfter: lockedFor });
             }
@@ -972,7 +1002,7 @@ router.post('/reset-password', async (req, res) => {
 
         const emailNormalized = email.trim().toLowerCase();
         const resetLockKey = `reset:${emailNormalized}`;
-        const resetLockSec = getOtpLockRemainingSec(resetLockKey);
+        const resetLockSec = await getOtpLockRemainingSec(resetLockKey);
         if (resetLockSec > 0) {
             return res.status(429).json({ error: `Too many invalid reset OTP attempts. Please try again in ${resetLockSec}s.` });
         }
@@ -986,7 +1016,7 @@ router.post('/reset-password', async (req, res) => {
         if (!user) return res.status(400).json({ error: "Invalid request" });
 
         if (!user.otp_code || String(user.otp_code).trim() !== String(otp).trim()) {
-            const { lockedFor, remainingAttempts } = recordOtpFailure(resetLockKey);
+            const { lockedFor, remainingAttempts } = await recordOtpFailure(resetLockKey);
             if (lockedFor > 0) {
                 return res.status(429).json({ error: `Too many invalid reset OTP attempts. Please try again in ${lockedFor}s.`, retryAfter: lockedFor });
             }

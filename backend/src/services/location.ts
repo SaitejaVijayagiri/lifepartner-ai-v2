@@ -2,6 +2,7 @@ import axios from 'axios';
 
 export class LocationService {
     // Basic in-memory cache to prevent hitting rate limits for common cities
+    private static readonly MAX_CACHE_ENTRIES = 2000;
     private static cache: Map<string, { lat: number, lng: number }> = new Map();
 
     static async geocodeCity(cityStr: string): Promise<{ lat: number, lng: number } | null> {
@@ -10,7 +11,10 @@ export class LocationService {
         const cleanCity = cityStr.trim().toLowerCase();
 
         if (this.cache.has(cleanCity)) {
-            return this.cache.get(cleanCity)!;
+            const hit = this.cache.get(cleanCity)!;
+            this.cache.delete(cleanCity);
+            this.cache.set(cleanCity, hit);
+            return hit;
         }
 
         try {
@@ -32,7 +36,11 @@ export class LocationService {
                     lng: parseFloat(response.data[0].lon) // Note: Nominatim uses 'lon', we standardize to 'lng'
                 };
 
-                // Cache the successful result
+                // Bounded LRU cache to prevent unbounded memory growth
+                if (this.cache.size >= this.MAX_CACHE_ENTRIES) {
+                    const oldestKey = this.cache.keys().next().value;
+                    if (oldestKey !== undefined) this.cache.delete(oldestKey);
+                }
                 this.cache.set(cleanCity, result);
                 return result;
             }

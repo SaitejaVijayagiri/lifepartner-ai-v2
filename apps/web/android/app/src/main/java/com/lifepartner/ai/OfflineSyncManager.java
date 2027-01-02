@@ -110,6 +110,7 @@ public class OfflineSyncManager {
             JSONObject item = new JSONObject();
             item.put("connId", connId);
             item.put("text", text);
+            item.put("idempotencyKey", java.util.UUID.randomUUID().toString());
             item.put("timestamp", System.currentTimeMillis());
 
             array.put(item);
@@ -248,20 +249,24 @@ public class OfflineSyncManager {
                 JSONObject item = array.getJSONObject(i);
                 String connId = item.getString("connId");
                 String text = item.getString("text");
+                String idempotencyKey = item.optString("idempotencyKey", null);
+                if (idempotencyKey == null || idempotencyKey.trim().isEmpty()) {
+                    idempotencyKey = java.util.UUID.randomUUID().toString();
+                    item.put("idempotencyKey", idempotencyKey);
+                }
 
-                DeliveryStatus status = executeSendReplyWithStatus(connId, text, authToken);
+                DeliveryStatus status = executeSendReplyWithStatus(connId, text, authToken, idempotencyKey);
                 if (status == DeliveryStatus.OK) {
                     executeMarkRead(connId, authToken);
                     MainActivity.notifyNativeReplySent(connId, text);
                     Log.i(TAG, "Successfully synced offline reply for " + connId);
+                } else if (status == DeliveryStatus.AUTH_ERROR) {
+                    // Do not keep retrying with an expired/rejected JWT
+                    Log.w(TAG, "Auth rejected queued offline reply for " + connId + ". Dropping from retry queue.");
+                    showToast(context, "Session expired — please sign in to send messages");
+                    break;
                 } else {
                     enqueueForRetry(remaining, item);
-                    if (status == DeliveryStatus.AUTH_ERROR) {
-                        for (int j = i + 1; j < array.length(); j++) {
-                            enqueueForRetry(remaining, array.getJSONObject(j));
-                        }
-                        break;
-                    }
                 }
             }
 
@@ -275,6 +280,10 @@ public class OfflineSyncManager {
     }
 
     private static DeliveryStatus postApiRequest(String relativePath, String authToken, String jsonBody) {
+        return postApiRequest(relativePath, authToken, jsonBody, null);
+    }
+
+    private static DeliveryStatus postApiRequest(String relativePath, String authToken, String jsonBody, String idempotencyKey) {
         HttpURLConnection conn = null;
         try {
             String cleanBase = API_BASE.endsWith("/") ? API_BASE.substring(0, API_BASE.length() - 1) : API_BASE;
@@ -285,6 +294,9 @@ public class OfflineSyncManager {
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             String authHeader = authToken.startsWith("Bearer ") ? authToken : "Bearer " + authToken;
             conn.setRequestProperty("Authorization", authHeader);
+            if (idempotencyKey != null && !idempotencyKey.trim().isEmpty()) {
+                conn.setRequestProperty("Idempotency-Key", idempotencyKey.trim());
+            }
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(15000);
 
@@ -316,15 +328,26 @@ public class OfflineSyncManager {
         }
     }
 
+    public static DeliveryStatus executeRequestActionWithStatus(String interactionId, String action, String authToken) {
+        return postApiRequest("/interactions/requests/" + interactionId + "/" + action, authToken, null);
+    }
+
     public static boolean executeRequestAction(String interactionId, String action, String authToken) {
-        return postApiRequest("/interactions/requests/" + interactionId + "/" + action, authToken, null) == DeliveryStatus.OK;
+        return executeRequestActionWithStatus(interactionId, action, authToken) == DeliveryStatus.OK;
     }
 
     public static DeliveryStatus executeSendReplyWithStatus(String connId, String text, String authToken) {
+        return executeSendReplyWithStatus(connId, text, authToken, null);
+    }
+
+    public static DeliveryStatus executeSendReplyWithStatus(String connId, String text, String authToken, String idempotencyKey) {
         try {
             JSONObject payload = new JSONObject();
             payload.put("text", text);
-            return postApiRequest("/messages/" + connId + "/send", authToken, payload.toString());
+            if (idempotencyKey != null && !idempotencyKey.trim().isEmpty()) {
+                payload.put("clientMessageId", idempotencyKey.trim());
+            }
+            return postApiRequest("/messages/" + connId + "/send", authToken, payload.toString(), idempotencyKey);
         } catch (Exception e) {
             Log.w(TAG, "Failed to serialize reply payload: " + e.getMessage());
             return DeliveryStatus.RETRYABLE_ERROR;
@@ -372,7 +395,11 @@ public class OfflineSyncManager {
         }
     }
 
+    public static DeliveryStatus executeLikeMessageWithStatus(String messageId, String authToken) {
+        return postApiRequest("/messages/" + messageId + "/like", authToken, null);
+    }
+
     public static boolean executeLikeMessage(String messageId, String authToken) {
-        return postApiRequest("/messages/" + messageId + "/like", authToken, null) == DeliveryStatus.OK;
+        return executeLikeMessageWithStatus(messageId, authToken) == DeliveryStatus.OK;
     }
 }

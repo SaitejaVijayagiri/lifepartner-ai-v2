@@ -88,12 +88,24 @@ async function showFcmAutoClosingNotification(title, options, autoCloseMs = 1800
     } catch (_) {}
 }
 
+function generateFcmIdempotencyKey() {
+    try {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+            return crypto.randomUUID();
+        }
+    } catch (_) {}
+    return `fcm_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
 async function openOrFocusFcmUrl(targetUrl, meta) {
     const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const targetPartnerId = meta?.partnerId ? String(meta.partnerId).trim() : '';
 
     for (const client of windowClients) {
         if (targetPartnerId && client.url.includes(`/chat/${targetPartnerId}`)) {
+            if (meta?.focusReply) {
+                client.postMessage({ type: 'FOCUS_CHAT_REPLY', partnerId: targetPartnerId });
+            }
             if ('focus' in client) return client.focus();
         }
     }
@@ -105,14 +117,16 @@ async function openOrFocusFcmUrl(targetUrl, meta) {
                 partnerId: targetPartnerId,
                 partnerName: meta?.partnerName || '',
                 partnerPhoto: meta?.partnerPhoto || '',
+                focusReply: Boolean(meta?.focusReply),
                 targetUrl
             });
             if ('focus' in client) return client.focus();
         }
     }
 
+    const origin = self.location.origin;
     for (const client of windowClients) {
-        if (client.url.includes('/dashboard') || client.url.includes('/chat')) {
+        if (client.url && client.url.startsWith(origin)) {
             if ('navigate' in client) await client.navigate(targetUrl);
             if ('focus' in client) return client.focus();
         }
@@ -186,7 +200,7 @@ messaging.onBackgroundMessage((payload) => {
         if (payload.data?.messageId) {
             actions.push({ action: 'like_message', title: 'Like ❤️' });
         }
-        actions.push({ action: 'reply_to_message', title: 'Reply 💬', type: 'text', placeholder: 'Type your reply...' });
+        actions.push({ action: 'reply_to_message', title: 'Reply 💬' });
         notificationOptions.actions = actions;
     } else if (payload.data?.type === 'witty_reengagement') {
         notificationOptions.actions = [
@@ -243,9 +257,7 @@ self.addEventListener('notificationclick', function(event) {
 
     // Record the push click in database log asynchronously
     if (notificationId) {
-        const API_URL = self.location.origin.includes('localhost') 
-            ? 'http://localhost:4000' 
-            : 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+        const API_URL = getFcmApiUrl();
             
         event.waitUntil(
             fetch(`${API_URL}/notifications/${notificationId}/click`, {
@@ -298,9 +310,7 @@ self.addEventListener('notificationclick', function(event) {
 
     if (action === 'accept_request' || action === 'decline_request') {
         const actionType = action === 'accept_request' ? 'accept' : 'decline';
-        const API_URL = self.location.origin.includes('localhost') 
-            ? 'http://localhost:4000' 
-            : 'https://lifepartner-backend-295663053086.asia-south1.run.app';
+        const API_URL = getFcmApiUrl();
 
         event.waitUntil(
             caches.open('auth-token')
@@ -408,14 +418,15 @@ self.addEventListener('notificationclick', function(event) {
         const senderPhoto = payloadData.senderPhoto || payloadData.fromUserPhoto || '';
 
         if (!replyText || !replyText.trim()) {
-            const urlToOpen = senderId ? `/dashboard?tab=connections&chatId=${senderId}&name=${encodeURIComponent(senderName)}&photo=${encodeURIComponent(senderPhoto)}` : '/dashboard';
-            event.waitUntil(openOrFocusFcmUrl(urlToOpen, { partnerId: senderId, partnerName: senderName, partnerPhoto: senderPhoto }));
+            const urlToOpen = senderId ? `/dashboard?tab=connections&chatId=${senderId}&focusReply=1&name=${encodeURIComponent(senderName)}&photo=${encodeURIComponent(senderPhoto)}` : '/dashboard';
+            event.waitUntil(openOrFocusFcmUrl(urlToOpen, { partnerId: senderId, partnerName: senderName, partnerPhoto: senderPhoto, focusReply: true }));
             return;
         }
 
         if (!senderId) return;
         const cleanReply = replyText.trim();
         const API_URL = getFcmApiUrl();
+        const idempotencyKey = generateFcmIdempotencyKey();
 
         event.waitUntil((async () => {
             const token = await getFcmCachedAuthToken();
@@ -432,12 +443,13 @@ self.addEventListener('notificationclick', function(event) {
             try {
                 const headers = {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    'Authorization': `Bearer ${token}`,
+                    'Idempotency-Key': idempotencyKey
                 };
                 const response = await fetch(`${API_URL}/messages/${senderId}/send`, {
                     method: 'POST',
                     headers,
-                    body: JSON.stringify({ text: cleanReply })
+                    body: JSON.stringify({ text: cleanReply, clientMessageId: idempotencyKey })
                 });
 
                 if (response.status === 401 || response.status === 403) {
@@ -479,7 +491,7 @@ self.addEventListener('notificationclick', function(event) {
             } catch (err) {
                 console.error('Failed to send reply from notification (offline), queueing:', err);
                 const cache = await caches.open('offline-actions');
-                await cache.put('/reply_' + Date.now(), new Response(JSON.stringify({ type: 'reply', connId: senderId, text: cleanReply, timestamp: Date.now() })));
+                await cache.put('/reply_' + Date.now(), new Response(JSON.stringify({ type: 'reply', connId: senderId, text: cleanReply, idempotencyKey, retryCount: 0, timestamp: Date.now() })));
                 await showFcmAutoClosingNotification('LifePartner AI', {
                     body: `Reply queued: "${cleanReply}" (will send when online)`,
                     icon: '/icon.png',
@@ -594,14 +606,23 @@ async function flushOfflineActions() {
                 const res = await cache.match(req);
                 if (!res) continue;
                 const item = await res.json();
+                const retryCount = Number(item.retryCount || 0);
+                if (retryCount >= 5) {
+                    await cache.delete(req);
+                    continue;
+                }
 
                 if (item.type === 'reply' && item.connId && item.text) {
+                    const idempotencyKey = item.idempotencyKey || generateFcmIdempotencyKey();
                     const sendRes = await fetch(`${API_URL}/messages/${item.connId}/send`, {
                         method: 'POST',
-                        headers,
-                        body: JSON.stringify({ text: item.text })
+                        headers: { ...headers, 'Idempotency-Key': idempotencyKey },
+                        body: JSON.stringify({ text: item.text, clientMessageId: idempotencyKey })
                     });
-                    if (sendRes.status === 401 || sendRes.status === 403) break;
+                    if (sendRes.status === 401 || sendRes.status === 403) {
+                        await cache.delete(req);
+                        break;
+                    }
                     if (sendRes.ok) {
                         await cache.delete(req);
                         const result = await sendRes.json().catch(() => null);
@@ -615,6 +636,8 @@ async function flushOfflineActions() {
                             timestamp: Date.now()
                         });
                         console.log('[Firebase SW Sync] Queued reply delivered to:', item.connId);
+                    } else {
+                        await cache.put(req, new Response(JSON.stringify({ ...item, idempotencyKey, retryCount: retryCount + 1 })));
                     }
                 } else if (item.type === 'like' && item.messageId) {
                     const likeRes = await fetch(`${API_URL}/messages/${item.messageId}/like`, {

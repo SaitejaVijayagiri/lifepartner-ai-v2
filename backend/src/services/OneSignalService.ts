@@ -114,9 +114,9 @@ export class OneSignalService {
 
             payload = {
                 app_id: this.appId,
-                include_aliases: {
-                    external_id: [userId]
-                },
+                ...(subIds.length > 0
+                    ? { include_subscription_ids: subIds }
+                    : { include_aliases: { external_id: [userId] } }),
                 target_channel: 'push',
                 headings: { en: title },
                 contents: { en: body },
@@ -137,10 +137,6 @@ export class OneSignalService {
                 android_group_message: { en: '$[notif_count] new messages' },
                 collapse_id: data?.senderId ? `chat_${data.senderId}` : undefined
             };
-
-            if (subIds.length > 0) {
-                payload.include_subscription_ids = subIds;
-            }
 
             const defaultAppLogo = 'https://www.lifepartnerai.in/icon-512x512.png';
             const iconUrl = senderPhoto || defaultAppLogo;

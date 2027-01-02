@@ -88,12 +88,24 @@ async function trackNotificationClick(notificationId, action) {
     } catch (_) {}
 }
 
+function generateIdempotencyKey() {
+    try {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+            return crypto.randomUUID();
+        }
+    } catch (_) {}
+    return `sw_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
 async function openOrFocusChatOrUrl(targetUrl, meta) {
     const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const targetPartnerId = meta?.partnerId ? String(meta.partnerId).trim() : '';
 
     for (const client of windowClients) {
         if (targetPartnerId && client.url.includes(`/chat/${targetPartnerId}`)) {
+            if (meta?.focusReply) {
+                client.postMessage({ type: 'FOCUS_CHAT_REPLY', partnerId: targetPartnerId });
+            }
             if ('focus' in client) return client.focus();
         }
     }
@@ -105,14 +117,17 @@ async function openOrFocusChatOrUrl(targetUrl, meta) {
                 partnerId: targetPartnerId,
                 partnerName: meta?.partnerName || '',
                 partnerPhoto: meta?.partnerPhoto || '',
+                focusReply: Boolean(meta?.focusReply),
                 targetUrl
             });
             if ('focus' in client) return client.focus();
         }
     }
 
+    // Reuse any open same-origin window instead of spawning duplicate tabs
+    const origin = self.location.origin;
     for (const client of windowClients) {
-        if (client.url.includes('/dashboard') || client.url.includes('/chat')) {
+        if (client.url && client.url.startsWith(origin)) {
             if ('navigate' in client) await client.navigate(targetUrl);
             if ('focus' in client) return client.focus();
         }
@@ -189,7 +204,7 @@ self.addEventListener('push', function (event) {
             if (data.messageId) {
                 actions.push({ action: 'like_message', title: 'Like ❤️' });
             }
-            actions.push({ action: 'reply_to_message', title: 'Reply 💬', type: 'text', placeholder: 'Type your reply...' });
+            actions.push({ action: 'reply_to_message', title: 'Reply 💬' });
             options.actions = actions;
         } else if (data.type === 'witty_reengagement') {
             options.actions = [
@@ -246,17 +261,18 @@ self.addEventListener('notificationclick', function (event) {
         event.waitUntil(trackNotificationClick(payloadData.notificationId, action));
     }
 
-    // 1. Inline quick reply action
+    // 1. Reply action (handles native event.reply if ever supported, otherwise focuses chat composer directly)
     if (action === 'reply_to_message') {
         const replyText = event.reply;
         if (!replyText || !replyText.trim()) {
-            const targetUrl = senderId ? `/dashboard?tab=connections&chatId=${senderId}&name=${encodeURIComponent(senderName)}&photo=${encodeURIComponent(senderPhoto)}` : '/dashboard';
-            event.waitUntil(openOrFocusChatOrUrl(targetUrl, { partnerId: senderId, partnerName: senderName, partnerPhoto: senderPhoto }));
+            const targetUrl = senderId ? `/dashboard?tab=connections&chatId=${senderId}&focusReply=1&name=${encodeURIComponent(senderName)}&photo=${encodeURIComponent(senderPhoto)}` : '/dashboard';
+            event.waitUntil(openOrFocusChatOrUrl(targetUrl, { partnerId: senderId, partnerName: senderName, partnerPhoto: senderPhoto, focusReply: true }));
             return;
         }
 
         if (!senderId) return;
         const cleanReply = replyText.trim();
+        const idempotencyKey = generateIdempotencyKey();
 
         event.waitUntil((async () => {
             const token = await getCachedAuthToken();
@@ -273,12 +289,13 @@ self.addEventListener('notificationclick', function (event) {
             try {
                 const headers = {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    'Authorization': `Bearer ${token}`,
+                    'Idempotency-Key': idempotencyKey
                 };
                 const response = await fetch(`${API_URL}/messages/${senderId}/send`, {
                     method: 'POST',
                     headers,
-                    body: JSON.stringify({ text: cleanReply })
+                    body: JSON.stringify({ text: cleanReply, clientMessageId: idempotencyKey })
                 });
 
                 if (response.status === 401 || response.status === 403) {
@@ -320,7 +337,7 @@ self.addEventListener('notificationclick', function (event) {
                 }
             } catch (err) {
                 console.error('Failed to send reply from SW (offline), queueing:', err);
-                await queueOfflineAction('reply', { type: 'reply', connId: senderId, text: cleanReply, timestamp: Date.now() });
+                await queueOfflineAction('reply', { type: 'reply', connId: senderId, text: cleanReply, idempotencyKey, retryCount: 0, timestamp: Date.now() });
                 await showAutoClosingNotification('LifePartner AI', {
                     body: `Reply queued: "${cleanReply}" (will send when online)`,
                     icon: '/icon.png',
@@ -501,14 +518,23 @@ async function flushOfflineActions() {
                 const res = await cache.match(req);
                 if (!res) continue;
                 const item = await res.json();
+                const retryCount = Number(item.retryCount || 0);
+                if (retryCount >= 5) {
+                    await cache.delete(req);
+                    continue;
+                }
 
                 if (item.type === 'reply' && item.connId && item.text) {
+                    const idempotencyKey = item.idempotencyKey || generateIdempotencyKey();
                     const sendRes = await fetch(`${API_URL}/messages/${item.connId}/send`, {
                         method: 'POST',
-                        headers,
-                        body: JSON.stringify({ text: item.text })
+                        headers: { ...headers, 'Idempotency-Key': idempotencyKey },
+                        body: JSON.stringify({ text: item.text, clientMessageId: idempotencyKey })
                     });
-                    if (sendRes.status === 401 || sendRes.status === 403) break;
+                    if (sendRes.status === 401 || sendRes.status === 403) {
+                        await cache.delete(req);
+                        break;
+                    }
                     if (sendRes.ok) {
                         await cache.delete(req);
                         const result = await sendRes.json().catch(() => null);
@@ -522,6 +548,8 @@ async function flushOfflineActions() {
                             timestamp: Date.now()
                         });
                         console.log('[SW Sync] Queued reply delivered to:', item.connId);
+                    } else {
+                        await cache.put(req, new Response(JSON.stringify({ ...item, idempotencyKey, retryCount: retryCount + 1 })));
                     }
                 } else if (item.type === 'like' && item.messageId) {
                     const likeRes = await fetch(`${API_URL}/messages/${item.messageId}/like`, {

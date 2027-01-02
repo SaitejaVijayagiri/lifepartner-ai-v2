@@ -1141,18 +1141,18 @@ public class MainActivity extends BridgeActivity {
             SharedPreferences prefs = getSharedPreferences("LifePartnerPrefs", MODE_PRIVATE);
             if (prefs.getBoolean("push_disabled", false)) return;
             if (!force && pushPermissionPromptedThisSession) return;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-                OneSignal.getUser().getPushSubscription().optIn();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                    try { OneSignal.getUser().getPushSubscription().optIn(); } catch (Exception ignored) {}
+                    return;
+                }
+                pushPermissionPromptedThisSession = true;
+                // Request Android 13+ notification permission directly so FCM never depends on OneSignal
+                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, PERMISSION_REQUEST_CODE);
                 return;
             }
             pushPermissionPromptedThisSession = true;
-            OneSignal.getNotifications().requestPermission(true, com.onesignal.Continue.with(r -> {
-                Log.d(TAG, "OneSignal native permission result: " + r.getData());
-                if (Boolean.TRUE.equals(r.getData())) {
-                    OneSignal.getUser().getPushSubscription().optIn();
-                }
-            }));
+            try { OneSignal.getUser().getPushSubscription().optIn(); } catch (Exception ignored) {}
         } catch (Exception e) {
             Log.e(TAG, "Error requesting push permission: ", e);
         }
@@ -1605,6 +1605,11 @@ public class MainActivity extends BridgeActivity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == PERMISSION_REQUEST_CODE) {
             Log.d(TAG, "Runtime permissions processed successfully.");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                try { OneSignal.getUser().getPushSubscription().optIn(); } catch (Exception ignored) {}
+                fetchAndRegisterToken();
+            }
             setupNativeBridge();
         } else if (requestCode == WEB_PERMISSION_REQUEST_CODE) {
             PermissionRequest req = pendingWebPermissionRequest;

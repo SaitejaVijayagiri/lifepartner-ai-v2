@@ -53,38 +53,18 @@ export class WebPushService {
             );
             return { success: true, expired: false };
         } catch (err: any) {
-            const isExpired = err?.statusCode === 404 || err?.statusCode === 410 || err?.statusCode === 401 || err?.statusCode === 403 ||
+            // RFC 8030: only 404/410 (or explicit unsubscribed/expired body markers) mean the
+            // subscription is permanently gone. Do NOT delete subscriptions on transient 401/403
+            // (e.g. VAPID config mismatch or clock skew).
+            const isExpired = err?.statusCode === 404 || err?.statusCode === 410 ||
                 (typeof err?.body === 'string' && (
-                    err.body.includes('expired') || 
-                    err.body.includes('unsubscribed') || 
-                    err.body.includes('DROP') ||
-                    err.body.includes('credentials') ||
-                    err.body.includes('does not match')
+                    err.body.includes('expired') ||
+                    err.body.includes('unsubscribed') ||
+                    err.body.includes('DROP')
                 ));
             
             console.error('[WebPush Send Error] StatusCode:', err?.statusCode, 'Headers:', JSON.stringify(err?.headers), 'Body:', err?.body || err?.message || err);
             return { success: false, expired: isExpired };
-        }
-    }
-
-    public async validateSubscription(subscription: any): Promise<{ valid: boolean; expired: boolean }> {
-        if (!this.initialized) return { valid: true, expired: false };
-        try {
-            await webpush.sendNotification(
-                subscription,
-                JSON.stringify({ silent: true, ping: true }),
-                { TTL: 0, urgency: 'low' }
-            );
-            return { valid: true, expired: false };
-        } catch (err: any) {
-            const isExpired = err?.statusCode === 404 || err?.statusCode === 410 || err?.statusCode === 401 || err?.statusCode === 403 ||
-                (typeof err?.body === 'string' && (
-                    err.body.includes('expired') || 
-                    err.body.includes('unsubscribed') ||
-                    err.body.includes('credentials') ||
-                    err.body.includes('does not match')
-                ));
-            return { valid: !isExpired, expired: isExpired };
         }
     }
 

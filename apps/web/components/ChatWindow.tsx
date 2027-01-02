@@ -142,6 +142,13 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
         // Notify socket and native layer that we are actively chatting with this partner
         syncChatActive(true);
 
+        // Auto-focus composer when opened from a push notification "Reply" action
+        try {
+            if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('focusReply') === '1') {
+                setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 180);
+            }
+        } catch (_) {}
+
         const handleSocketConnect = () => {
             syncChatActive(true);
             syncVisibleChatState();
@@ -172,6 +179,11 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
             if (!payload || !payload.type) return;
             const payloadPartner = String(payload.connId || payload.partnerId || '').trim().toLowerCase();
             if (!payloadPartner || payloadPartner !== partnerId.toLowerCase()) return;
+
+            if (payload.type === 'FOCUS_CHAT_REPLY') {
+                setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 120);
+                return;
+            }
 
             if (payload.type === 'SW_REPLY_SENT' || payload.type === 'NATIVE_REPLY_SENT' || payload.text) {
                 const replyMsg = payload.message || {

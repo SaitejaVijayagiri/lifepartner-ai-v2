@@ -45,6 +45,34 @@ const memoryUpload = multer({
 
 const router = express.Router();
 
+// Bounded in-memory idempotency cache for retried inline notification replies & offline sync
+// (zero-migration deduplication across a 10-minute retry window).
+const IDEMPOTENCY_TTL_MS = 10 * 60 * 1000;
+const IDEMPOTENCY_MAX_ENTRIES = 5000;
+const recentIdempotencyReplies = new Map<string, { message: any; expiresAt: number }>();
+
+function getIdempotencyKey(req: any, senderId: string, connectionId: string): string | null {
+    const raw = req.body?.clientMessageId || req.body?.idempotencyKey || req.headers?.['idempotency-key'];
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (trimmed.length < 8 || trimmed.length > 128) return null;
+    return `${senderId}:${connectionId}:${trimmed}`;
+}
+
+function setIdempotencyEntry(key: string, message: any) {
+    const now = Date.now();
+    if (recentIdempotencyReplies.size >= IDEMPOTENCY_MAX_ENTRIES) {
+        for (const [k, v] of recentIdempotencyReplies) {
+            if (v.expiresAt <= now) recentIdempotencyReplies.delete(k);
+        }
+        if (recentIdempotencyReplies.size >= IDEMPOTENCY_MAX_ENTRIES) {
+            const firstKey = recentIdempotencyReplies.keys().next().value;
+            if (firstKey) recentIdempotencyReplies.delete(firstKey);
+        }
+    }
+    recentIdempotencyReplies.set(key, { message, expiresAt: now + IDEMPOTENCY_TTL_MS });
+}
+
 /**
  * Strip internal disappearance and legacy reply-tag prefixes from stored message content.
  */
@@ -373,6 +401,16 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
             }
         }
 
+        // IDEMPOTENCY: Deduplicate retried inline replies / offline flushes by clientMessageId or Idempotency-Key
+        const idempotencyCacheKey = getIdempotencyKey(req, senderId, connectionId);
+        if (idempotencyCacheKey) {
+            const cached = recentIdempotencyReplies.get(idempotencyCacheKey);
+            if (cached && cached.expiresAt > Date.now()) {
+                console.warn(`[Chat Send] Deduplicated idempotent retry for ${senderId} -> ${connectionId}`);
+                return res.json({ success: true, deduplicated: true, message: cached.message });
+            }
+        }
+
         // DEBOUNCE / IDEMPOTENCY: Prevent rapid duplicate messages (especially multi-sent videos or accidental double clicks)
         const recentDuplicate = await prisma.messages.findFirst({
             where: {
@@ -585,7 +623,7 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
                             return '🎵 Shared a music track';
                         }
                       })()
-                    : cleanText.length > 50 ? cleanText.substring(0, 50) + '...' : cleanText;
+                    : cleanText.length > 180 ? cleanText.substring(0, 180) + '...' : cleanText;
 
                 await NotificationService.getInstance().sendToUser(
                     connectionId,
@@ -626,6 +664,9 @@ router.post('/:connectionId/send', authenticateToken, async (req: any, res) => {
         trackFeatureActivity('chat_messaging', { userId: senderId, req, action: chatMsgAction, throttleMs: 15_000 }).catch(() => {});
         if (cleanText.startsWith('[MUSIC_SHARE:')) {
             trackFeatureActivity('vibe_music', { userId: senderId, req, action: 'share_track_chat', throttleMs: 30_000 }).catch(() => {});
+        }
+        if (idempotencyCacheKey) {
+            setIdempotencyEntry(idempotencyCacheKey, newMessage);
         }
         res.json({ success: true, message: newMessage });
 

@@ -222,7 +222,8 @@ export class NotificationService {
         } else if (isChatMessage && senderId) {
             notificationActions = [
                 ...(data?.messageId ? [{ action: 'like_message', title: 'Like ❤️' }] : []),
-                { action: 'reply_to_message', title: 'Reply 💬', type: 'text', placeholder: 'Type your reply...' }
+                // Standard W3C NotificationAction (omits non-standard type: 'text' unsupported by browsers)
+                { action: 'reply_to_message', title: 'Reply 💬' }
             ];
         }
 
@@ -258,6 +259,7 @@ export class NotificationService {
 
         let webPushDispatched = false;
         let androidDispatched = false;
+        let iosDispatched = false;
 
         // ==========================================
         // PROVIDER 1: Standard W3C WebPush (VAPID)
@@ -335,13 +337,22 @@ export class NotificationService {
                     await this.cleanupStaleFcmTokens(androidTokens, androidBatchResp);
                 }
 
-                // B. iOS FCM Delivery (APNs notification + alert)
+                // B. iOS FCM Delivery (APNs notification + alert + future-ready inline reply category)
                 if (iosTokens.length > 0) {
+                    const apnsHeaders: Record<string, string> = {
+                        'apns-priority': '10'
+                    };
+                    if (!isChatMessage && (data?.type || data?.notificationId)) {
+                        apnsHeaders['apns-collapse-id'] = String(data?.notificationId || data?.type).slice(0, 64);
+                    }
                     const apnsPayload: any = {
+                        headers: apnsHeaders,
                         payload: {
                             aps: {
                                 alert: { title, body },
-                                sound: 'default'
+                                sound: 'default',
+                                ...(isChatMessage ? { category: 'REPLY_CATEGORY' } : {}),
+                                ...(isChatMessage && senderId ? { 'thread-id': `chat_${String(senderId).toLowerCase()}` } : {})
                             }
                         }
                     };
@@ -376,6 +387,9 @@ export class NotificationService {
 
                     const iosBatchResp = await admin.messaging().sendEachForMulticast(iosMessage);
                     console.log(`FCM iOS: ${iosBatchResp?.successCount || 0} sent, ${iosBatchResp?.failureCount || 0} failed`);
+                    if ((iosBatchResp?.successCount || 0) > 0) {
+                        iosDispatched = true;
+                    }
                     await this.cleanupStaleFcmTokens(iosTokens, iosBatchResp);
                 }
 
@@ -423,12 +437,12 @@ export class NotificationService {
         // ==========================================
         // PROVIDER 3: OneSignal Fallback
         // Only deliver via OneSignal if the user hasn't already received the notification
-        // via Native Android FCM or WebPush (strictly prevents duplicate notifications on the same device)
+        // via Native Android FCM, iOS FCM, or WebPush (prevents duplicate notifications)
         // ==========================================
         const oneSignal = OneSignalService.getInstance();
         if (oneSignal.isReady()) {
             const hasExplicitOneSignal = onesignalRecords.length > 0;
-            const alreadyDispatched = androidDispatched || webPushDispatched;
+            const alreadyDispatched = androidDispatched || iosDispatched || webPushDispatched;
             if (!alreadyDispatched && hasExplicitOneSignal) {
                 oneSignal.sendToUser(userId, title, body, {
                     ...data,

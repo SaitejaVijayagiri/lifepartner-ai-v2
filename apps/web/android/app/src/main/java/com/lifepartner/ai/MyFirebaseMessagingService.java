@@ -30,8 +30,28 @@ import java.util.Map;
 public class MyFirebaseMessagingService extends FirebaseMessagingService {
 
     private static final String TAG = "FCMService";
-    private static final String CHANNEL_ID = "lifepartner_notifications";
     private static final String API_BASE = BuildConfig.API_BASE_URL;
+
+    /**
+     * Produces a deterministic, strictly positive notification/request ID (avoids Math.abs(Integer.MIN_VALUE) < 0).
+     */
+    public static int safeNotificationId(String key) {
+        if (key == null || key.trim().isEmpty()) {
+            return (int) (System.currentTimeMillis() & 0x7fffffff);
+        }
+        int id = key.trim().toLowerCase().hashCode() & 0x7fffffff;
+        return id == 0 ? 1 : id;
+    }
+
+    public static void clearMessageHistory(Context context, String connId) {
+        if (context == null || connId == null) return;
+        String cleanConnId = connId.trim().toLowerCase();
+        context.getSharedPreferences("LifePartnerPrefs", Context.MODE_PRIVATE)
+                .edit()
+                .remove("chat_msg_history_" + connId)
+                .remove("chat_msg_history_" + cleanConnId)
+                .apply();
+    }
 
     @Override
     public void onNewToken(String token) {
@@ -325,12 +345,12 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
         // For chat messages from the same sender, always use the EXACT same stable ID
         // so new messages from that user group and stack inside the same notification instead of fragmenting!
         int notificationId = (isChatMessage && connId != null && !connId.trim().isEmpty())
-            ? Math.abs(connId.trim().toLowerCase().hashCode())
+            ? safeNotificationId(connId)
             : ((interactionId != null && !interactionId.isEmpty())
-                ? Math.abs(interactionId.hashCode())
-                : ((connId != null) 
-                    ? Math.abs(connId.hashCode()) 
-                    : ((campaignNotificationId != null) ? Math.abs(campaignNotificationId.hashCode()) : (int) System.currentTimeMillis())));
+                ? safeNotificationId(interactionId)
+                : ((connId != null)
+                    ? safeNotificationId(connId)
+                    : ((campaignNotificationId != null) ? safeNotificationId(campaignNotificationId) : safeNotificationId(null))));
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
@@ -408,6 +428,9 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
+        SharedPreferences prefs = getSharedPreferences("LifePartnerPrefs", MODE_PRIVATE);
+        boolean hidePreview = prefs.getBoolean("hide_message_preview", false);
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, "lifepartner_chat")
                 .setSmallIcon(R.drawable.ic_stat_notification)
                 .setContentTitle(title)
@@ -416,10 +439,18 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setVisibility(hidePreview ? NotificationCompat.VISIBILITY_PRIVATE : NotificationCompat.VISIBILITY_PUBLIC)
                 .setSound(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI)
                 .setVibrate(new long[]{100, 200, 300, 400, 500})
                 .setContentIntent(pendingIntent);
+
+        if (hidePreview) {
+            NotificationCompat.Builder publicBuilder = new NotificationCompat.Builder(this, "lifepartner_chat")
+                    .setSmallIcon(R.drawable.ic_stat_notification)
+                    .setContentTitle("LifePartner AI")
+                    .setContentText(isChatMessage ? "New message" : "New notification");
+            builder.setPublicVersion(publicBuilder.build());
+        }
 
         if (largeIcon != null) {
             builder.setLargeIcon(largeIcon);
@@ -435,26 +466,55 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
             builder.setGroup(groupKey);
             builder.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY);
 
-            // WhatsApp-style conversation message history per partner (normalized lowercase key matches clear)
-            SharedPreferences prefs = getSharedPreferences("LifePartnerPrefs", MODE_PRIVATE);
+            // WhatsApp-style conversation message history per partner stored as JSONArray
+            // so multi-line messages and '|' characters never corrupt stacked bubbles.
             String historyKey = "chat_msg_history_" + connId.trim().toLowerCase();
             String rawHistory = prefs.getString(historyKey, "");
-
             long now = System.currentTimeMillis();
-            String newEntry = now + "|" + body;
-            String updatedHistory = rawHistory.isEmpty() ? newEntry : rawHistory + "\n" + newEntry;
+
+            org.json.JSONArray historyArray = new org.json.JSONArray();
+            if (rawHistory != null && !rawHistory.trim().isEmpty()) {
+                if (rawHistory.trim().startsWith("[")) {
+                    try {
+                        historyArray = new org.json.JSONArray(rawHistory);
+                    } catch (Exception ignored) {
+                        historyArray = new org.json.JSONArray();
+                    }
+                } else {
+                    // Migrate legacy "\n"/"|" format gracefully
+                    for (String legacyLine : rawHistory.split("\n")) {
+                        if (legacyLine == null || legacyLine.trim().isEmpty()) continue;
+                        int sep = legacyLine.indexOf("|");
+                        try {
+                            org.json.JSONObject obj = new org.json.JSONObject();
+                            if (sep != -1) {
+                                obj.put("ts", Long.parseLong(legacyLine.substring(0, sep)));
+                                obj.put("text", legacyLine.substring(sep + 1));
+                            } else {
+                                obj.put("ts", now);
+                                obj.put("text", legacyLine);
+                            }
+                            historyArray.put(obj);
+                        } catch (Exception ignored) {}
+                    }
+                }
+            }
+
+            try {
+                org.json.JSONObject entry = new org.json.JSONObject();
+                entry.put("ts", now);
+                entry.put("text", body);
+                historyArray.put(entry);
+            } catch (Exception ignored) {}
 
             // Retain up to 7 recent messages for conversation view
-            String[] lines = updatedHistory.split("\n");
-            if (lines.length > 7) {
-                StringBuilder sb = new StringBuilder();
-                for (int i = lines.length - 7; i < lines.length; i++) {
-                    if (sb.length() > 0) sb.append("\n");
-                    sb.append(lines[i]);
-                }
-                updatedHistory = sb.toString();
+            org.json.JSONArray trimmedHistory = new org.json.JSONArray();
+            int startIdx = Math.max(0, historyArray.length() - 7);
+            for (int i = startIdx; i < historyArray.length(); i++) {
+                org.json.JSONObject item = historyArray.optJSONObject(i);
+                if (item != null) trimmedHistory.put(item);
             }
-            prefs.edit().putString(historyKey, updatedHistory).apply();
+            prefs.edit().putString(historyKey, trimmedHistory.toString()).apply();
 
             Person userPerson = new Person.Builder()
                     .setName("Me")
@@ -472,18 +532,13 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
             NotificationCompat.MessagingStyle messagingStyle = new NotificationCompat.MessagingStyle(userPerson)
                     .setConversationTitle(null);
 
-            for (String line : updatedHistory.split("\n")) {
-                int sep = line.indexOf("|");
-                if (sep != -1) {
-                    try {
-                        long ts = Long.parseLong(line.substring(0, sep));
-                        String msgText = line.substring(sep + 1);
-                        messagingStyle.addMessage(msgText, ts, senderPerson);
-                    } catch (Exception ignored) {
-                        messagingStyle.addMessage(line, now, senderPerson);
-                    }
-                } else {
-                    messagingStyle.addMessage(line, now, senderPerson);
+            for (int i = 0; i < trimmedHistory.length(); i++) {
+                org.json.JSONObject item = trimmedHistory.optJSONObject(i);
+                if (item == null) continue;
+                long ts = item.optLong("ts", now);
+                String msgText = item.optString("text", "");
+                if (!msgText.isEmpty()) {
+                    messagingStyle.addMessage(msgText, ts, senderPerson);
                 }
             }
             builder.setStyle(messagingStyle);
@@ -633,7 +688,7 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
             
             PendingIntent replyPendingIntent = PendingIntent.getBroadcast(
                     this,
-                    connId.hashCode(),
+                    safeNotificationId("reply_" + connId),
                     replyIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE
             );
@@ -658,7 +713,7 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
 
             PendingIntent likePendingIntent = PendingIntent.getBroadcast(
                     this,
-                    messageId.hashCode(),
+                    safeNotificationId("like_" + messageId),
                     likeIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
             );
@@ -688,7 +743,7 @@ public class MyFirebaseMessagingService extends FirebaseMessagingService {
                     .setGroupSummary(true)
                     .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
                     .setAutoCancel(true);
-            manager.notify(Math.abs(groupKey.hashCode()), summaryBuilder.build());
+            manager.notify(safeNotificationId(groupKey), summaryBuilder.build());
         }
     }
 

@@ -1350,6 +1350,13 @@ function DashboardContent() {
                         photoUrl: matched?.partner?.photoUrl || matched?.partner?.avatar_url || payload.partnerPhoto || ''
                     }
                 });
+                if (payload.focusReply) {
+                    setTimeout(() => {
+                        window.dispatchEvent(new CustomEvent('lp_native_reply_sent', {
+                            detail: { type: 'FOCUS_CHAT_REPLY', partnerId: targetId }
+                        }));
+                    }, 300);
+                }
                 return;
             }
 

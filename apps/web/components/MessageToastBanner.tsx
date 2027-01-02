@@ -157,6 +157,8 @@ export default function MessageToastBanner() {
 
                     {/* Dismiss */}
                     <button
+                        type="button"
+                        aria-label="Dismiss notification"
                         onClick={(e) => { e.stopPropagation(); dismiss(toast.id); }}
                         className="flex-shrink-0 p-1 rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
                     >

@@ -397,13 +397,15 @@ export default function NotificationToastBanner() {
                                                 dismiss(toast.id);
                                                 const partnerId = res?.partner?.id || toast.fromUserId;
                                                 if (partnerId && typeof window !== 'undefined') {
-                                                    window.dispatchEvent(new CustomEvent('openChat', {
-                                                        detail: {
-                                                            partnerId,
-                                                            partnerName: res?.partner?.name || toast.fromUserName,
-                                                            partnerPhoto: res?.partner?.photoUrl || toast.fromUserPhoto
-                                                        }
-                                                    }));
+                                                    const partnerName = res?.partner?.name || toast.fromUserName || '';
+                                                    const partnerPhoto = res?.partner?.photoUrl || toast.fromUserPhoto || '';
+                                                    if (pathname === '/dashboard') {
+                                                        window.dispatchEvent(new CustomEvent('openChat', {
+                                                            detail: { partnerId, partnerName, partnerPhoto }
+                                                        }));
+                                                    } else {
+                                                        router.push(`/chat/${partnerId}?name=${encodeURIComponent(partnerName)}&photo=${encodeURIComponent(partnerPhoto)}`);
+                                                    }
                                                 }
                                             } catch (err: any) {
                                                 toastHook.error(err.message || "Failed to accept request.");
@@ -451,6 +453,8 @@ export default function NotificationToastBanner() {
 
                         {/* Close button */}
                         <button
+                            type="button"
+                            aria-label="Dismiss notification"
                             onClick={(e) => { e.stopPropagation(); dismiss(toast.id); }}
                             className="flex-shrink-0 self-start p-1 rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
                         >

@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import { formatLocationString, isProfilePhotoBlurred, isPlaceholderPhoto, hasUserUploadedPhoto } from '@/lib/utils';
+import { formatLocationString, isProfilePhotoBlurred, isPlaceholderPhoto, hasUserUploadedPhoto, isProfileVerified } from '@/lib/utils';
+import VerificationBadge from './VerificationBadge';
 import { getReligionSymbol } from '@/lib/religionUtils';
 import { trackImageFailure } from '@/lib/analytics';
 
@@ -157,9 +158,9 @@ export default function PublicMatchCard({
                     {/* Top Trust Row */}
                     <div className="relative z-10 flex items-center justify-between gap-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                            {match.isVerified && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/20 border border-blue-400/40 text-blue-200 text-[9px] font-bold uppercase tracking-wider backdrop-blur-md">
-                                    ✓ Verified
+                            {isProfileVerified(match) && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/20 border border-blue-400/40 text-blue-100 text-[9px] font-bold uppercase tracking-wider backdrop-blur-md">
+                                    <VerificationBadge size={11} interactive={false} /> Verified
                                 </span>
                             )}
                             {match.managed_by && match.managed_by !== 'Self' && (
@@ -379,10 +380,10 @@ export default function PublicMatchCard({
                     <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/90 via-black/30 to-transparent pointer-events-none z-10" />
 
                     {/* Glowing Verified Badge (Floating Top Right) */}
-                    {match.isVerified && (
+                    {isProfileVerified(match) && (
                         <div className="absolute top-4 right-4 z-30">
-                            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-xl border border-white/20 shadow-xl text-white">
-                                <span className="text-blue-400 text-sm">✓</span>
+                            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-xl border border-white/20 shadow-xl text-white">
+                                <VerificationBadge size={14} interactive={false} />
                                 <span className="text-[10px] font-black uppercase tracking-widest text-white">Verified</span>
                             </div>
                         </div>
@@ -390,10 +391,11 @@ export default function PublicMatchCard({
 
                     {/* Bottom Info Section */}
                     <div className="absolute bottom-0 inset-x-0 p-5 z-30 flex flex-col justify-end pointer-events-none">
-                        <div className="flex items-end gap-2 mb-1.5">
+                        <div className="flex items-center gap-1.5 mb-1.5">
                             <h3 className="text-2xl font-black text-white tracking-tight drop-shadow-md flex items-center gap-1">
                                 {match.name || 'Member'}{match.age ? `, ${match.age}` : ''}
                             </h3>
+                            {isProfileVerified(match) && <VerificationBadge size={18} interactive={false} />}
                         </div>
 
                         <div className="flex flex-wrap gap-1.5 text-gray-100 text-[10px] font-medium mb-4 opacity-95">

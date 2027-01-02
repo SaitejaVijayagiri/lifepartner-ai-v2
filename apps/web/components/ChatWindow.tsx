@@ -15,7 +15,8 @@ import InstantCameraModal from './InstantCameraModal';
 import InstantViewerModal from './InstantViewerModal';
 import ChatMusicJukebox from './ChatMusicJukebox';
 import { useToast } from '@/components/ui/Toast';
-import { filterActive24hStories, formatChatMessagePreview } from '@/lib/utils';
+import { filterActive24hStories, formatChatMessagePreview, isProfileVerified } from '@/lib/utils';
+import VerificationBadge from './VerificationBadge';
 import { useVisualViewport } from '@/lib/useVisualViewport';
 import { promptPushAfterHighIntent } from '@/lib/notifications';
 import { FILTER_PRESETS, parseStoryReplyText, getCroppedImg, resolveMediaUrl, getYoutubeId } from './chat/chatUtils';
@@ -1036,7 +1037,9 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                                 setPartnerInfo(prev => ({
                                     ...prev,
                                     name: found.partner.name || found.partner.full_name || prev.name,
-                                    photoUrl: found.partner.photoUrl || found.partner.avatar_url || prev.photoUrl
+                                    photoUrl: found.partner.photoUrl || found.partner.avatar_url || prev.photoUrl,
+                                    isVerified: typeof found.partner.isIdVerified === 'boolean' ? found.partner.isIdVerified : (typeof found.partner.isVerified === 'boolean' ? found.partner.isVerified : (prev as any).isVerified),
+                                    isIdVerified: typeof found.partner.isIdVerified === 'boolean' ? found.partner.isIdVerified : (prev as any).isIdVerified
                                 }));
                             }
                         }
@@ -1044,8 +1047,12 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                 } catch (e) {}
             }
 
-            // Optimization: Skip backend round-trip only if authentic name & real photo are already verified
-            if (!isNamePlaceholder && !isPhotoPlaceholder) {
+            const missingVerificationStatus =
+                typeof (partner as any)?.isIdVerified !== 'boolean' &&
+                typeof (partner as any)?.isVerified !== 'boolean';
+
+            // Optimization: Skip backend round-trip only if authentic name, real photo, and verification flag are already present
+            if (!isNamePlaceholder && !isPhotoPlaceholder && !missingVerificationStatus) {
                 return;
             }
             try {
@@ -1054,7 +1061,9 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                     setPartnerInfo(prev => ({
                         ...prev,
                         name: data.name || data.full_name || prev.name,
-                        photoUrl: data.photoUrl || data.avatar_url || prev.photoUrl
+                        photoUrl: data.photoUrl || data.avatar_url || prev.photoUrl,
+                        isVerified: Boolean(data.isIdVerified ?? data.isVerified),
+                        isIdVerified: Boolean(data.isIdVerified ?? data.isVerified)
                     }));
                 }
             } catch (err) {
@@ -1738,7 +1747,10 @@ export default function ChatWindow({ connectionId, partner, initialMessage, onCl
                             })()}
                         </div>
                         <div className="min-w-0 flex-1">
-                            <h3 className={`font-extrabold ${isKeyboardOpen ? 'text-sm sm:text-base' : 'text-base sm:text-lg'} leading-tight truncate text-white drop-shadow-sm transition-all`}>{partnerInfo.name}</h3>
+                            <h3 className={`font-extrabold ${isKeyboardOpen ? 'text-sm sm:text-base' : 'text-base sm:text-lg'} leading-tight text-white drop-shadow-sm transition-all flex items-center gap-1.5 min-w-0`}>
+                                <span className="truncate">{partnerInfo.name}</span>
+                                {isProfileVerified(partnerInfo) && <VerificationBadge size={15} showTooltip />}
+                            </h3>
                             <div className="text-[11px] sm:text-xs text-white/80 flex items-center gap-1.5 flex-wrap">
                                 {(() => {
                                     const partnerActualId = partnerInfo?.id || partner?.id || (partner as any)?.userId || (partner as any)?.user_id;

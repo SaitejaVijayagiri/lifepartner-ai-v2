@@ -365,5 +365,17 @@ export function buildWhatsAppBiodataShareUrl({
     return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
+/**
+ * Canonical helper to determine whether a profile has passed Selfie / ID Verification
+ * (blue tick badge). Deliberately ignores `is_verified`, which represents email/OTP activation.
+ */
+export function isProfileVerified(userObj: any): boolean {
+    if (!userObj || typeof userObj !== 'object') return false;
+    if (typeof userObj.isIdVerified === 'boolean') return userObj.isIdVerified;
+    if (typeof userObj.isVerified === 'boolean') return userObj.isVerified;
+    if (userObj.metadata?.id_verified === true) return true;
+    return false;
+}
+
 
 

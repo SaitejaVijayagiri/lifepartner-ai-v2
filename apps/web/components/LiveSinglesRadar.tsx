@@ -8,7 +8,8 @@ import { useSocket } from '@/context/SocketContext';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 import { notifyIfPhotoRequired } from '@/lib/photoRequirement';
-import { isProfilePhotoBlurred, isPlaceholderPhoto } from '@/lib/utils';
+import { isProfilePhotoBlurred, isPlaceholderPhoto, isProfileVerified } from '@/lib/utils';
+import VerificationBadge from './VerificationBadge';
 import { growthTracker } from '@/lib/growthTracker';
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
@@ -631,8 +632,9 @@ export default function LiveSinglesRadar({
                                     )}
                                 </div>
 
-                                <p className="text-xs font-bold text-gray-900 dark:text-white text-center truncate w-full">
-                                    {firstName}
+                                <p className="text-xs font-bold text-gray-900 dark:text-white text-center truncate w-full flex items-center justify-center gap-0.5">
+                                    <span className="truncate">{firstName}</span>
+                                    {isProfileVerified(match) && <VerificationBadge size={12} interactive={false} />}
                                 </p>
                                 
                                 <p className="text-[10px] text-gray-500 dark:text-gray-400 text-center truncate w-full">

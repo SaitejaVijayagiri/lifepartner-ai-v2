@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Volume2, VolumeX, Trash2, X, ChevronLeft, ChevronRight, Heart, Send, MessageCircle, Eye, Star, MapPin, MessageSquareText, Hourglass, Camera, AtSign, Hash, Clock, Lock, Loader2, RefreshCw, Share2, SmilePlus, Check } from 'lucide-react';
 import { api } from '@/lib/api';
-import { getProfilePhotoUrl, filterActiveStories, isStoryActive, isStoryHighlight, isProfilePhotoBlurred } from '@/lib/utils';
+import { getProfilePhotoUrl, filterActiveStories, isStoryActive, isStoryHighlight, isProfilePhotoBlurred, isProfileVerified } from '@/lib/utils';
+import VerificationBadge from './VerificationBadge';
 import { useSocket } from '@/context/SocketContext';
 import StoryMusicSticker from './StoryMusicSticker';
 import { MUSIC_CATALOG } from './StoryMusicStudio';
@@ -753,6 +754,9 @@ const StoryModal = ({
                                 <div className="text-white text-left">
                                     <div className="flex items-center gap-1.5 flex-wrap">
                                         <span className="font-bold text-sm drop-shadow-md block group-hover/header:underline">{displayName}</span>
+                                        {isProfileVerified(activeUser) && (
+                                            <VerificationBadge size={14} interactive={false} />
+                                        )}
                                         {isStoryHighlight(story) && (
                                             <span className="inline-flex items-center gap-0.5 bg-gradient-to-r from-amber-400 to-amber-600 text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded-full shadow-sm">
                                                 ⭐ {story.highlightTitle || 'Highlight'}

@@ -342,10 +342,18 @@ export default function AdminDashboard() {
     };
 
     const handleResolveVerification = async (id: string, status: 'APPROVED' | 'REJECTED') => {
-        if (status === 'REJECTED' && !confirm('Reject this selfie verification request? The user can submit a clearer live selfie afterwards.')) return;
+        let notes = 'Live selfie matches profile photos';
+        if (status === 'REJECTED') {
+            const reason = prompt(
+                'Enter rejection reason shown to the user (so they know how to retry):',
+                'Selfie was blurry or did not clearly match your profile photos'
+            );
+            if (reason === null) return;
+            notes = reason.trim() || 'Selfie was blurry or did not clearly match your profile photos';
+        }
         setResolvingVerificationId(id);
         try {
-            await api.verification.resolve(id, status, status === 'APPROVED' ? 'Verified via admin review' : 'Selfie unclear or did not match profile photo');
+            await api.verification.resolve(id, status, notes);
             setPendingVerifications(prev => prev.filter(v => v.id !== id));
         } catch (e) {
             console.error("Verification resolve error", e);
@@ -817,24 +825,49 @@ export default function AdminDashboard() {
                                     <div className="text-center p-8 text-gray-500 dark:text-gray-400">No pending selfie verifications.</div>
                                 ) : (
                                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                                        {pendingVerifications.map(v => (
+                                        {pendingVerifications.map(v => {
+                                            const profilePhotos = Array.isArray(v.profile_photos) && v.profile_photos.length > 0
+                                                ? v.profile_photos
+                                                : (v.photo_url ? [v.photo_url] : []);
+                                            return (
                                             <div key={v.id} className="border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden shadow-sm bg-white dark:bg-gray-900 p-4 space-y-3">
-                                                <div className="grid grid-cols-2 gap-2">
+                                                <div className={`grid gap-2 ${v.pose_document_url ? 'grid-cols-3' : 'grid-cols-2'}`}>
                                                     <div>
-                                                        <p className="text-[10px] font-bold uppercase text-gray-400 mb-1">Profile Photo</p>
+                                                        <p className="text-[10px] font-bold uppercase text-gray-400 mb-1">Profile ({profilePhotos.length})</p>
                                                         <div className="aspect-square bg-gray-100 dark:bg-gray-800 rounded-lg overflow-hidden">
-                                                            <img src={v.photo_url || '/avatar-fallback.svg'} alt={v.name || 'Profile'} className="w-full h-full object-cover" />
+                                                            <img src={profilePhotos[0] || '/avatar-fallback.svg'} alt={v.name || 'Profile'} className="w-full h-full object-cover" />
                                                         </div>
                                                     </div>
                                                     <div>
-                                                        <p className="text-[10px] font-bold uppercase text-blue-500 mb-1">Live Selfie</p>
+                                                        <p className="text-[10px] font-bold uppercase text-blue-500 mb-1">1. Neutral</p>
                                                         <div className="aspect-square bg-gray-100 dark:bg-gray-800 rounded-lg overflow-hidden">
-                                                            <img src={v.document_url} alt="Submitted selfie" className="w-full h-full object-cover" />
+                                                            <img src={v.document_url} alt="Submitted neutral selfie" className="w-full h-full object-cover" />
                                                         </div>
                                                     </div>
+                                                    {v.pose_document_url && (
+                                                        <div>
+                                                            <p className="text-[10px] font-bold uppercase text-indigo-500 mb-1">2. Pose</p>
+                                                            <div className="aspect-square bg-gray-100 dark:bg-gray-800 rounded-lg overflow-hidden">
+                                                                <img src={v.pose_document_url} alt="Submitted pose selfie" className="w-full h-full object-cover" />
+                                                            </div>
+                                                        </div>
+                                                    )}
                                                 </div>
                                                 <div>
-                                                    <p className="font-semibold text-sm truncate text-gray-900 dark:text-gray-100">{v.name || 'Member'}</p>
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <p className="font-semibold text-sm truncate text-gray-900 dark:text-gray-100">{v.name || 'Member'}</p>
+                                                        {v.confidence_tier && (
+                                                            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                                                v.confidence_tier === 'HIGH'
+                                                                    ? 'bg-emerald-100 text-emerald-700'
+                                                                    : v.confidence_tier === 'MEDIUM'
+                                                                        ? 'bg-amber-100 text-amber-700'
+                                                                        : 'bg-rose-100 text-rose-700'
+                                                            }`}>
+                                                                AI: {v.confidence_tier}
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                     <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{v.email}</p>
                                                     {v.admin_notes && (
                                                         <p className="text-[11px] text-indigo-600 dark:text-indigo-400 mt-1.5 bg-indigo-50 dark:bg-indigo-950/40 p-2 rounded-lg border border-indigo-100 dark:border-indigo-900/50">
@@ -850,7 +883,7 @@ export default function AdminDashboard() {
                                                         className="w-full text-green-600 hover:text-green-700 hover:bg-green-50 dark:hover:bg-green-950/20 dark:border-green-900/30"
                                                         onClick={() => handleResolveVerification(v.id, 'APPROVED')}
                                                     >
-                                                        <CheckCircle className="w-4 h-4 mr-1" /> Approve Badge
+                                                        <CheckCircle className="w-4 h-4 mr-1" /> Approve Blue Tick
                                                     </Button>
                                                     <Button
                                                         size="sm"
@@ -863,7 +896,8 @@ export default function AdminDashboard() {
                                                     </Button>
                                                 </div>
                                             </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </CardContent>

@@ -18,6 +18,10 @@ interface User {
     gender?: string | null;
     age?: number | null;
     onboarding_completed?: boolean;
+    is_verified?: boolean;
+    isVerified?: boolean;
+    isIdVerified?: boolean;
+    isEmailVerified?: boolean;
 }
 
 interface AuthContextType {
@@ -101,10 +105,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
                         if (hasExplicitLogoutFlag()) return;
 
-                        // Transform profile to User object (adapter)
+                        // Transform profile to User object (adapter) — preserve distinct ID vs email verification flags
+                        const isIdVerified = Boolean(freshProfile.isIdVerified ?? freshProfile.isVerified);
+                        const isEmailVerified = Boolean(freshProfile.isEmailVerified ?? freshProfile.is_verified);
                         const updatedUser = {
                             id: freshProfile.userId || freshProfile.id,
-                            name: freshProfile.name || freshProfile.full_name, full_name: freshProfile.full_name || freshProfile.name, avatar_url: freshProfile.avatar_url || freshProfile.photoUrl, is_verified: Boolean(freshProfile.isIdVerified ?? freshProfile.isVerified ?? freshProfile.is_verified),
+                            name: freshProfile.name || freshProfile.full_name,
+                            full_name: freshProfile.full_name || freshProfile.name,
+                            avatar_url: freshProfile.avatar_url || freshProfile.photoUrl,
+                            is_verified: isIdVerified,
+                            isVerified: isIdVerified,
+                            isIdVerified,
+                            isEmailVerified,
                             email: freshProfile.email,
                             photoUrl: freshProfile.photoUrl,
                             is_premium: freshProfile.is_premium,

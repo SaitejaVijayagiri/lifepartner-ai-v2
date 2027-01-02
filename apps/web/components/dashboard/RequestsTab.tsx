@@ -5,7 +5,8 @@ import { Heart, MapPin, Briefcase, X, Check, Bell, MessageCircle, Eye, Sparkles,
 import { Notifications, promptPushAfterHighIntent } from '@/lib/notifications';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-import { isProfilePhotoBlurred, isPlaceholderPhoto } from '@/lib/utils';
+import { isProfilePhotoBlurred, isPlaceholderPhoto, isProfileVerified } from '@/lib/utils';
+import VerificationBadge from '@/components/VerificationBadge';
 
 interface RequestsTabProps {
     requests: any[];
@@ -284,9 +285,9 @@ export default function RequestsTab({
                                     <h4 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2 flex-wrap group-hover/profile:text-indigo-600 dark:group-hover/profile:text-indigo-400 transition-colors">
                                         <span className="truncate">{fromUser.name || 'Someone'}</span>
                                         {fromUser.age && <span className="text-xs font-bold text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-md shrink-0">{fromUser.age} yrs</span>}
-                                        {fromUser.isVerified && (
+                                        {isProfileVerified(fromUser) && (
                                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-600 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 px-2 py-0.5 rounded-full shrink-0">
-                                                <ShieldCheck size={11} /> Verified
+                                                <VerificationBadge size={12} interactive={false} /> Verified
                                             </span>
                                         )}
                                     </h4>

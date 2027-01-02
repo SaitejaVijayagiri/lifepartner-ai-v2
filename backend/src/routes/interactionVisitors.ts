@@ -3,6 +3,7 @@ import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
 import { trackGrowthEvent } from '../services/growthAnalytics';
 import { sanitizePhotoUrl, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, areUsersConnected, getBlockedUserIdSet } from '../utils/photoUrl';
+import { getApprovedVerificationUserIds, hasMetadataIdVerification } from '../utils/idVerification';
 import { isFemaleUser } from '../utils/gender';
 
 export interface InteractionVisitorsDeps {
@@ -177,7 +178,8 @@ export function createInteractionVisitorsRouter({ getLocationString }: Interacti
                 }
             });
 
-            const [acceptedVisitorConns, blockedVisitorIds] = await Promise.all([
+            const visitorUserIds = visitors.map(r => r.users_interactions_from_user_idTousers?.id).filter(Boolean) as string[];
+            const [acceptedVisitorConns, blockedVisitorIds, approvedVisitorIds] = await Promise.all([
                 prisma.interactions.findMany({
                     where: {
                         OR: [
@@ -187,7 +189,8 @@ export function createInteractionVisitorsRouter({ getLocationString }: Interacti
                     },
                     select: { from_user_id: true, to_user_id: true }
                 }),
-                getBlockedUserIdSet(prisma, userId)
+                getBlockedUserIdSet(prisma, userId),
+                getApprovedVerificationUserIds(visitorUserIds)
             ]);
             const connectedVisitorIds = new Set(
                 acceptedVisitorConns.flatMap(i => [i.from_user_id, i.to_user_id]).filter(id => id !== userId)
@@ -200,6 +203,7 @@ export function createInteractionVisitorsRouter({ getLocationString }: Interacti
                 if (isDeactivated) return null;
 
                 const meta = (u.profiles?.metadata as any) || {};
+                const isIdVerified = approvedVisitorIds.has(u.id) || hasMetadataIdVerification(meta);
                 const isPhotoPrivacyShield = isPhotoPrivacyShieldEnabled(meta) && !connectedVisitorIds.has(u.id);
                 const isBlurred = !isPremium || isPhotoPrivacyShield;
 
@@ -211,6 +215,8 @@ export function createInteractionVisitorsRouter({ getLocationString }: Interacti
                     photoUrl: isBlurred ? '/avatar-fallback.svg' : sanitizePhotoUrl(u.avatar_url || meta.photos?.[0], u.full_name || u.id),
                     location: getLocationString(u),
                     profession: meta.career?.profession || "Member",
+                    isVerified: isIdVerified,
+                    isIdVerified,
                     photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
                     viewedAt: r.created_at,
                     isBlurred,

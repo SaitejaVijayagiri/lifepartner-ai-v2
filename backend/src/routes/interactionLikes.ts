@@ -3,6 +3,7 @@ import { prisma } from '../prisma';
 import { authenticateToken } from '../middleware/auth';
 import { trackFeatureActivity } from '../services/featureAnalytics';
 import { sanitizePhotoUrl, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurred, areUsersConnected, getBlockedUserIdSet } from '../utils/photoUrl';
+import { getApprovedVerificationUserIds, hasMetadataIdVerification } from '../utils/idVerification';
 import { isFemaleUser } from '../utils/gender';
 import { matchCache } from './matches';
 
@@ -200,7 +201,8 @@ export function createInteractionLikesRouter({ getLocationString }: InteractionL
 
             const totalLikes = likes.length;
 
-            const [acceptedConns, blockedIds] = await Promise.all([
+            const likerIds = likes.map(r => r.users_matches_user_a_idTousers?.id).filter(Boolean) as string[];
+            const [acceptedConns, blockedIds, approvedLikeIds] = await Promise.all([
                 prisma.interactions.findMany({
                     where: {
                         OR: [
@@ -210,7 +212,8 @@ export function createInteractionLikesRouter({ getLocationString }: InteractionL
                     },
                     select: { from_user_id: true, to_user_id: true }
                 }),
-                getBlockedUserIdSet(prisma, userId)
+                getBlockedUserIdSet(prisma, userId),
+                getApprovedVerificationUserIds(likerIds)
             ]);
             const connectedIds = new Set(
                 (acceptedConns || []).flatMap(i => [i.from_user_id, i.to_user_id]).filter(id => id !== userId)
@@ -223,6 +226,7 @@ export function createInteractionLikesRouter({ getLocationString }: InteractionL
                 if (isDeactivated) return null;
 
                 const meta = (u.profiles?.metadata as any) || {};
+                const isIdVerified = approvedLikeIds.has(u.id) || hasMetadataIdVerification(meta);
                 const isPhotoPrivacyShield = isPhotoPrivacyShieldEnabled(meta) && !connectedIds.has(u.id);
                 const isBlurred = !isPremium || isPhotoPrivacyShield;
 
@@ -234,6 +238,8 @@ export function createInteractionLikesRouter({ getLocationString }: InteractionL
                     photoUrl: isBlurred ? '/avatar-fallback.svg' : sanitizePhotoUrl(u.avatar_url || meta.photos?.[0], u.full_name || u.id),
                     location: getLocationString(u),
                     profession: meta.career?.profession || "Member",
+                    isVerified: isIdVerified,
+                    isIdVerified,
                     photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
                     isBlurred: isBlurred,
                     managed_by: meta.managed_by || meta.managedBy || 'Self',

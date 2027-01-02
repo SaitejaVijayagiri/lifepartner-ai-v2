@@ -756,7 +756,7 @@ export default function ProfileEditor({ initialData, onSave, onCancel }: Profile
                                             <>
                                                 <span className="w-2 h-2 rounded-full bg-blue-500"></span>
                                                 <span className="font-bold text-blue-600 dark:text-blue-400">♂ Male</span>
-                                                <span className="text-[11px] font-semibold text-blue-600/70 dark:text-blue-400/70">(Verified Member)</span>
+                                                <span className="text-[11px] font-semibold text-blue-600/70 dark:text-blue-400/70">(Standard Member)</span>
                                             </>
                                         )}
                                     </div>

@@ -85,9 +85,15 @@ export default function UserDetailModal({ isOpen, onClose, user, onBanToggle }: 
                         </span>
                     </div>
                     <div>
-                        <span className="block text-gray-500 text-xs uppercase">Verified</span>
-                        <span className={`font-bold ${user.is_verified ? 'text-blue-600' : 'text-gray-400'}`}>
-                            {user.is_verified ? 'YES' : 'NO'}
+                        <span className="block text-gray-500 text-xs uppercase">Selfie Verified (Blue Tick)</span>
+                        <span className={`font-bold ${(user.is_id_verified ?? user.isIdVerified) ? 'text-blue-600' : 'text-gray-400'}`}>
+                            {(user.is_id_verified ?? user.isIdVerified) ? 'YES' : 'NO'}
+                        </span>
+                    </div>
+                    <div>
+                        <span className="block text-gray-500 text-xs uppercase">Email Verified</span>
+                        <span className={`font-bold ${(user.is_email_verified ?? user.is_verified) ? 'text-emerald-600' : 'text-gray-400'}`}>
+                            {(user.is_email_verified ?? user.is_verified) ? 'YES' : 'NO'}
                         </span>
                     </div>
                 </div>

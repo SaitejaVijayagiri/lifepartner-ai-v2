@@ -410,6 +410,8 @@ router.get('/connections', authenticateToken, async (req: any, res) => {
                         photos: sanitizedPhotos,
                         hasValidPhoto: partnerHasValidPhoto,
                         isBlurred,
+                        isVerified: hasMetadataIdVerification(partnerMeta),
+                        isIdVerified: hasMetadataIdVerification(partnerMeta),
                         photo_privacy: partnerMeta.photo_privacy || partnerMeta.photoPrivacy || 'public',
                         role: partnerMeta?.career?.profession || "Member",
                         location: getLocationString(partner),
@@ -426,8 +428,21 @@ router.get('/connections', authenticateToken, async (req: any, res) => {
             }
         });
 
-        // Batch fetch unread counts and latest messages
+        // Batch fetch approved ID verification, unread counts, and latest messages
         if (partnerIds.length > 0) {
+            try {
+                const approvedPartnerIds = await getApprovedVerificationUserIds(partnerIds);
+                approvedPartnerIds.forEach((pid) => {
+                    const entry = uniqueConnections.get(pid);
+                    if (entry?.partner) {
+                        entry.partner.isVerified = true;
+                        entry.partner.isIdVerified = true;
+                    }
+                });
+            } catch (err) {
+                console.error("Failed to fetch verification status in Connections", err);
+            }
+
             try {
                 const unreadCounts = await prisma.messages.groupBy({
                     by: ['sender_id'],

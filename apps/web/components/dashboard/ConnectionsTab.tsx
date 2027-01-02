@@ -5,7 +5,8 @@ import { MessageCircle, Trash2, Bell, BellOff, Gamepad2, Search, X, Heart, Eye, 
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
-import { filterActive24hStories, formatChatMessagePreview, isProfilePhotoBlurred } from '@/lib/utils';
+import { filterActive24hStories, formatChatMessagePreview, isProfilePhotoBlurred, isProfileVerified } from '@/lib/utils';
+import VerificationBadge from '@/components/VerificationBadge';
 
 interface ConnectionsTabProps {
     currentUser: any;
@@ -339,8 +340,9 @@ export default function ConnectionsTab({
                             <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-2">
                                     <div className="flex items-center gap-2 min-w-0">
-                                        <h4 className="font-bold text-base sm:text-lg text-gray-900 dark:text-white truncate">
-                                            {conn.partner.name}
+                                        <h4 className="font-bold text-base sm:text-lg text-gray-900 dark:text-white flex items-center gap-1.5 min-w-0">
+                                            <span className="truncate">{conn.partner.name}</span>
+                                            {isProfileVerified(conn.partner) && <VerificationBadge size={15} interactive={false} />}
                                         </h4>
                                         {conn.unreadCount > 0 && (
                                             <span className="bg-red-500 text-white text-[10px] sm:text-xs font-bold px-1.5 sm:px-2 py-0.5 rounded-full min-w-[18px] sm:min-w-[20px] text-center shadow-sm animate-pulse">

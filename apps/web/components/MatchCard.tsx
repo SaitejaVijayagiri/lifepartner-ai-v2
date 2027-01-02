@@ -12,8 +12,9 @@ import { useAuth } from '@/context/AuthContext';
 import { Modal } from '@/components/ui/modal';
 import KundliModal from './KundliModal';
 import ReportModal from './ReportModal';
+import VerificationBadge from './VerificationBadge';
 import { getReligionSymbol } from '@/lib/religionUtils';
-import { formatLocationString, getProfilePhotoUrl, filterActive24hStories, filterHighlights, isProfilePhotoBlurred, isPlaceholderPhoto, hasUserUploadedPhoto } from '@/lib/utils';
+import { formatLocationString, getProfilePhotoUrl, filterActive24hStories, filterHighlights, isProfilePhotoBlurred, isPlaceholderPhoto, hasUserUploadedPhoto, isProfileVerified } from '@/lib/utils';
 import { promptPushAfterHighIntent } from '@/lib/notifications';
 import { trackImageFailure } from '@/lib/analytics';
 import dynamic from 'next/dynamic';
@@ -698,9 +699,9 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                                     ✓ Connected
                                 </span>
                             )}
-                            {match.isVerified && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-500/25 border border-blue-400/50 text-blue-200 text-[10px] font-black uppercase tracking-wider backdrop-blur-md">
-                                    ✓ Verified
+                            {isProfileVerified(match) && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/25 border border-blue-400/50 text-blue-100 text-[10px] font-black uppercase tracking-wider backdrop-blur-md">
+                                    <VerificationBadge size={12} interactive={false} /> Verified
                                 </span>
                             )}
                             {match.managed_by && match.managed_by !== 'Self' && (
@@ -1285,8 +1286,8 @@ const MatchCard = React.memo(function MatchCard({ match, priority = false, onCon
                             {typeof match.age === 'number' || typeof match.age === 'string' ? `, ${match.age}` : ''}
                             {match.isPremium && <span className="text-amber-400 text-lg sm:text-xl drop-shadow-md" title="Premium Member">👑</span>}
                         </h3>
-                        {match.isVerified && (
-                            <span className="text-blue-400 text-base sm:text-lg mb-0.5 drop-shadow-md" title="Verified">✓</span>
+                        {isProfileVerified(match) && (
+                            <VerificationBadge size={19} className="mb-0.5 pointer-events-auto" showTooltip />
                         )}
                         {(match.completenessScore >= 90 || match.badgeLevel === 'Gold Verified') && (
                             <span className="inline-flex items-center gap-1 text-amber-200 text-[10px] font-black uppercase tracking-wider bg-amber-950/75 border border-amber-400/40 px-2 py-0.5 rounded-full mb-0.5" title="Gold Verified Profile">

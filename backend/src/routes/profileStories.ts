@@ -12,6 +12,7 @@ import { sanitizePhotoUrl, isPhotoPrivacyShieldEnabled, isNotificationPhotoBlurr
 import { deleteFromCloudinary } from '../services/cloudinaryStorage';
 import { uploadBufferToR2, deleteFromR2 } from '../services/r2Storage';
 import { isStory24hActive, isStoryActive, filterActive24hStories, filterActiveStories, mergeStoriesHelper } from '../utils/story';
+import { getApprovedVerificationUserIds, hasMetadataIdVerification } from '../utils/idVerification';
 
 export interface ProfileStoriesDeps {
     getSupabase: () => any;
@@ -132,6 +133,9 @@ router.get('/feed', authenticateToken, async (req: any, res) => {
 
         const now = new Date();
         const feed: any[] = [];
+        const approvedStoryUserIds = await getApprovedVerificationUserIds(
+            usersWithStories.map(u => u.id).filter(Boolean)
+        );
 
         for (const user of usersWithStories) {
             if (blockedIds.has(user.id) || mutedSet.has(user.id)) continue;
@@ -147,6 +151,7 @@ router.get('/feed', authenticateToken, async (req: any, res) => {
 
             if (visibleStories.length > 0) {
                 const isBlurred = isPhotoPrivacyShieldEnabled(meta) && !isConnectedUser;
+                const isIdVerified = approvedStoryUserIds.has(user.id) || hasMetadataIdVerification(meta);
                 const isAllViewed = isBlurred
                     ? true
                     : visibleStories.every((s: any) => (Array.isArray(s.views) ? s.views : []).some((v: any) => String(v.userId || v.user_id) === String(userId)));
@@ -156,6 +161,8 @@ router.get('/feed', authenticateToken, async (req: any, res) => {
                     id: user.id,
                     name: user.full_name,
                     photoUrl: sanitizePhotoUrl(user.avatar_url, user.full_name || user.id),
+                    isVerified: isIdVerified,
+                    isIdVerified,
                     photo_privacy: meta.photo_privacy || meta.photoPrivacy || 'public',
                     isBlurred,
                     isConnected: isConnectedUser,

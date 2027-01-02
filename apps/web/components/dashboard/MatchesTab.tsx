@@ -5,7 +5,8 @@ import { Sparkles, Eye, Lock, Heart, Search, X, SlidersHorizontal, MapPin, Globe
 import dynamic from 'next/dynamic';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
-import { filterActiveStories, filterActive24hStories, isProfilePhotoBlurred } from '@/lib/utils';
+import { filterActiveStories, filterActive24hStories, isProfilePhotoBlurred, isProfileVerified } from '@/lib/utils';
+import VerificationBadge from '@/components/VerificationBadge';
 import { FilterState, DEFAULT_FILTERS, GLOBAL_COUNTRIES, hasCustomFilterState, countActiveFilters } from '@/components/FilterModal';
 import { useSocket } from '@/context/SocketContext';
 import { detectVisitorGeo } from '@/lib/geoDetect';
@@ -1083,7 +1084,10 @@ export default function MatchesTab({
                                                 )}
                                             </div>
                                             <div>
-                                                <h4 className="font-bold text-sm text-gray-900 dark:text-white">{visitor.name}</h4>
+                                                <h4 className="font-bold text-sm text-gray-900 dark:text-white flex items-center gap-1">
+                                                    <span className="truncate">{visitor.name}</span>
+                                                    {isProfileVerified(visitor) && <VerificationBadge size={13} interactive={false} />}
+                                                </h4>
                                                 <p className="text-xs text-gray-500">{formatLocationString(visitor.location) || 'Member'}</p>
                                             </div>
                                         </div>
@@ -1140,7 +1144,10 @@ export default function MatchesTab({
                                                 )}
                                             </div>
                                             <div>
-                                                <h4 className="font-bold text-sm text-gray-900 dark:text-white">{like.name}</h4>
+                                                <h4 className="font-bold text-sm text-gray-900 dark:text-white flex items-center gap-1">
+                                                    <span className="truncate">{like.name}</span>
+                                                    {isProfileVerified(like) && <VerificationBadge size={13} interactive={false} />}
+                                                </h4>
                                                 <p className="text-xs text-gray-500">Liked your profile</p>
                                             </div>
                                         </div>

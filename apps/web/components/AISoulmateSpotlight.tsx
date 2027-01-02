@@ -7,7 +7,8 @@ import { Sparkles, Heart, Compass, CheckCircle2, MessageCircle, ArrowRight, Star
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toast';
 import { notifyIfPhotoRequired } from '@/lib/photoRequirement';
-import { isProfilePhotoBlurred } from '@/lib/utils';
+import { isProfilePhotoBlurred, isProfileVerified } from '@/lib/utils';
+import VerificationBadge from './VerificationBadge';
 
 interface AISoulmateSpotlightProps {
     currentUser: any;
@@ -198,11 +199,11 @@ export default function AISoulmateSpotlight({
                     })()}
 
                     <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5">
                             <h3 className="text-base sm:text-xl font-black text-gray-900 dark:text-white truncate hover:text-amber-600 dark:hover:text-amber-300 transition-colors">
                                 {soulmate.name}, {soulmate.age}
                             </h3>
-                            <ShieldCheck size={16} className="text-emerald-500 dark:text-emerald-400 shrink-0" />
+                            {isProfileVerified(soulmate) && <VerificationBadge size={18} showTooltip />}
                         </div>
                         <p className="text-xs text-amber-700 dark:text-amber-200/90 font-bold truncate">
                             {soulmate.profession} • {soulmate.location}

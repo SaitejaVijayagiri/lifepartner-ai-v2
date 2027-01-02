@@ -36,7 +36,7 @@ import { deleteFromCloudinary } from '../services/cloudinaryStorage';
 import { isR2Configured, uploadBase64ToR2, uploadBufferToR2, deleteFromR2 } from '../services/r2Storage';
 import { isUserOnline } from '../socket';
 import { isStory24hActive, isStoryHighlight, isStoryActive, filterActive24hStories, filterHighlights, filterActiveStories, mergeStoriesHelper } from '../utils/story';
-import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
+import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified, computePhotoFingerprint, deleteVerificationSelfieObject } from '../utils/idVerification';
 import { normalizeGender } from '../utils/gender';
 import { touchUserLastActive } from '../utils/activity';
 import {
@@ -1350,6 +1350,7 @@ router.put('/me', authenticateToken, async (req: any, res) => {
         };
 
         const newMeta = deepMergeMeta(existingMeta, metadataUpdates);
+        let verificationPausedReason: string | null = null;
 
         try {
             await prisma.$transaction(async (tx) => {
@@ -1372,6 +1373,38 @@ router.put('/me', authenticateToken, async (req: any, res) => {
                     onboarding_completed: txOnboardingCompleted,
                     profile_completed_tracked: Boolean(latestDbMeta?.profile_completed_tracked || newMeta.profile_completed_tracked)
                 };
+
+                // Anti-bait-and-switch guard: if a selfie-verified user replaces ALL of their verified
+                // profile photos with completely new ones, pause the blue tick until they re-verify.
+                const storedVerifiedHashes: string[] = Array.isArray(latestDbMeta?.verified_photo_hashes)
+                    ? latestDbMeta.verified_photo_hashes.filter((h: any) => typeof h === 'string' && h.length > 0)
+                    : [];
+                if (
+                    finalPhotos.length > 0 &&
+                    latestDbMeta?.id_verified === true &&
+                    storedVerifiedHashes.length > 0
+                ) {
+                    const currentHashes = finalPhotos
+                        .map(computePhotoFingerprint)
+                        .filter((h): h is string => Boolean(h));
+                    const stillHasVerifiedPhoto = currentHashes.some(h => storedVerifiedHashes.includes(h));
+                    if (!stillHasVerifiedPhoto && currentHashes.length > 0) {
+                        verificationPausedReason = 'Your profile photos changed. Complete a quick 10-second selfie check to restore your blue tick.';
+                        txMetaToSave.id_verified = false;
+                        txMetaToSave.id_verified_at = null;
+                        txMetaToSave.reverification_required = true;
+                        txMetaToSave.reverification_reason = verificationPausedReason;
+                        if (typeof (tx as any)?.verification_requests?.updateMany === 'function') {
+                            await tx.verification_requests.updateMany({
+                                where: { user_id: userId, status: 'APPROVED' },
+                                data: {
+                                    status: 'EXPIRED',
+                                    admin_notes: 'Expired automatically after all verified profile photos were replaced.'
+                                }
+                            });
+                        }
+                    }
+                }
 
                 const isFemaleUser = normalizeGender(finalGender) === 'Female';
                 // When switching Female -> Male before onboarding finishes, revoke unearned Queen VIP perks & coins
@@ -1506,6 +1539,18 @@ router.put('/me', authenticateToken, async (req: any, res) => {
             // Invalidate match & featured marquee caches so updated profile/photos reflect immediately
             try { require('./matches').matchCache.clear(); } catch (_) {}
             clearFeaturedCache();
+
+            if (verificationPausedReason) {
+                try {
+                    const { getIO } = require('../socket');
+                    getIO?.()?.to(userId).emit('verification:updated', {
+                        status: 'EXPIRED',
+                        isVerified: false,
+                        isIdVerified: false,
+                        reason: verificationPausedReason
+                    });
+                } catch {}
+            }
 
             // Fetch freshly updated user with profile to return full consistent shape to frontend
             const updatedUser = await prisma.users.findUnique({
@@ -1796,6 +1841,28 @@ router.delete('/me', authenticateToken, async (req: any, res) => {
 
         console.log(`🗑️ Initiating permanent deletion for user: ${userId}`);
 
+        // DPDP Act erasure: gather any private verification selfie objects (neutral + pose) before cascading delete
+        let verificationDocUrls: string[] = [];
+        try {
+            if (typeof (prisma as any)?.verification_requests?.findMany === 'function') {
+                const vRows = await prisma.verification_requests.findMany({
+                    where: { user_id: userId },
+                    select: { document_url: true }
+                });
+                verificationDocUrls = (vRows || []).map((r: any) => r?.document_url).filter(Boolean);
+            }
+            if (typeof (prisma as any)?.profiles?.findUnique === 'function') {
+                const profRow = await prisma.profiles.findUnique({
+                    where: { user_id: userId },
+                    select: { metadata: true }
+                });
+                const pendingPose = (profRow?.metadata as any)?.pending_pose_document_url;
+                if (typeof pendingPose === 'string' && pendingPose) {
+                    verificationDocUrls.push(pendingPose);
+                }
+            }
+        } catch {}
+
         await prisma.$transaction(async (tx) => {
             // 1. Delete blocks
             await tx.blocks.deleteMany({
@@ -1858,6 +1925,11 @@ router.delete('/me', authenticateToken, async (req: any, res) => {
                 where: { id: userId }
             });
         });
+
+        // Best-effort purge of private R2 verification selfies after account erasure
+        for (const docUrl of verificationDocUrls) {
+            deleteVerificationSelfieObject(docUrl).catch(() => {});
+        }
 
         try {
             const { invalidateAuthCache } = require('../middleware/auth');

@@ -1,6 +1,7 @@
 'use client';
 import { getZodiacSymbol, getReligionSymbol } from '@/lib/religionUtils';
-import { formatLocationString, getProfilePhotoUrl, isPlaceholderPhoto, hasUserUploadedPhoto } from '@/lib/utils';
+import { formatLocationString, getProfilePhotoUrl, isPlaceholderPhoto, hasUserUploadedPhoto, isProfileVerified } from '@/lib/utils';
+import VerificationBadge from './VerificationBadge';
 
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
@@ -228,10 +229,8 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
 
                     <div className="flex items-center gap-2">
                         <h2 className="text-2xl font-extrabold text-white tracking-tight drop-shadow-md">{profile.name}, {profile.age}</h2>
-                        {Boolean(profile.isIdVerified ?? profile.isVerified) && (
-                            <span className="bg-blue-500 text-white p-0.5 rounded-full text-[10px] font-bold inline-flex items-center justify-center w-4 h-4 shadow-md shadow-blue-500/30" title="Selfie Verified">
-                                ✓
-                            </span>
+                        {isProfileVerified(profile) && (
+                            <VerificationBadge size={18} className="drop-shadow-md" showTooltip />
                         )}
                     </div>
                     <p className="text-gray-300 text-xs sm:text-sm font-medium mt-1 drop-shadow-sm flex items-center gap-1.5">
@@ -289,14 +288,14 @@ export default function ProfileView({ profile, onEdit }: ProfileViewProps) {
                                 {displayHandle}
                             </span>
                         )}
-                        {Boolean(profile.isIdVerified ?? profile.isVerified) && (
-                            <span className="bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1">
-                                <Shield size={10} className="fill-blue-600 dark:fill-blue-400" /> Selfie Verified
+                        {isProfileVerified(profile) && (
+                            <span className="bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 border border-blue-200 dark:border-blue-800/60">
+                                <VerificationBadge size={13} interactive /> Selfie Verified
                             </span>
                         )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                        {!Boolean(profile.isIdVerified ?? profile.isVerified) && (
+                        {!isProfileVerified(profile) && (
                             <RequestVerificationButton className="flex-1 min-w-[140px] sm:flex-initial sm:min-w-0 justify-center whitespace-nowrap text-xs" />
                         )}
 

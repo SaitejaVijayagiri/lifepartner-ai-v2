@@ -16,6 +16,7 @@ import GoogleGenderModal from '@/components/GoogleGenderModal';
 import VerifiedCommunityMarquee from '@/components/VerifiedCommunityMarquee';
 import GooglePlayTesterCard from '@/components/GooglePlayTesterCard';
 import { useLanguage } from '@/context/LanguageContext';
+import VerificationBadge from '@/components/VerificationBadge';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import { api, restorePersistentAuthSession } from '@/lib/api';
@@ -753,7 +754,7 @@ export default function LandingPageClient() {
                                     <div className="min-w-0 leading-tight">
                                       <p className="text-[10px] font-bold text-gray-900 dark:text-white truncate flex items-center gap-0.5">
                                         <span className="truncate">{String(m.name || 'Member').split(' ')[0]}</span>
-                                        {m.isVerified && <ShieldCheck size={10} className="text-blue-500 shrink-0" />}
+                                        {m.isVerified && <VerificationBadge size={11} interactive={false} />}
                                       </p>
                                       <p className="text-[9px] text-gray-500 dark:text-gray-400 truncate">
                                         {m.age ? `${m.age}y` : ''} {m.profession || m.location}

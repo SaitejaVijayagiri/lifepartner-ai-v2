@@ -1373,9 +1373,17 @@ export const api = {
         fixDb: () => fetchAPI('/events/fix-db')
     },
     verification: {
-        request: (documentUrl?: string) => fetchAPI('/verification/request', {
+        getChallenge: () => fetchAPI('/verification/challenge'),
+        request: (
+            documentUrl?: string,
+            extras?: { poseDocumentUrl?: string; challengeToken?: string }
+        ) => fetchAPI('/verification/request', {
             method: 'POST',
-            body: JSON.stringify({ documentUrl })
+            body: JSON.stringify({
+                documentUrl,
+                ...(extras?.poseDocumentUrl ? { poseDocumentUrl: extras.poseDocumentUrl } : {}),
+                ...(extras?.challengeToken ? { challengeToken: extras.challengeToken } : {})
+            })
         }),
         getStatus: () => fetchAPI('/verification/status'),
         getPending: () => fetchAPI('/verification/admin/pending'),

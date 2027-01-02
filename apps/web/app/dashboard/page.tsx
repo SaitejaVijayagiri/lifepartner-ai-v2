@@ -201,12 +201,51 @@ function DashboardContent() {
             toast.error("Your match declined the game invitation.");
         };
 
+        const handleVerificationUpdated = (data: { status?: string; isVerified?: boolean; isIdVerified?: boolean; reason?: string | null }) => {
+            const verified = Boolean(data?.isIdVerified ?? data?.isVerified);
+            setCurrentUser((prev: any) => prev ? {
+                ...prev,
+                isVerified: verified,
+                isIdVerified: verified,
+                ...(verified ? { is_verified: true } : {})
+            } : prev);
+            if (verified) {
+                toast.success('Your blue Selfie Verified badge is now live everywhere! 🛡️');
+            } else if (data?.status === 'REJECTED') {
+                toast.error(`Selfie verification needs a retry${data.reason ? `: ${data.reason}` : '.'}`);
+            }
+            api.profile.invalidate();
+            api.profile.getMe().then(setCurrentUser).catch(() => {});
+        };
+
+        const handleLocalVerificationEvent = (evt: Event) => {
+            const detail = (evt as CustomEvent)?.detail;
+            if (!detail) return;
+            const verified = Boolean(detail.isIdVerified ?? detail.isVerified);
+            if (verified) {
+                setCurrentUser((prev: any) => prev ? {
+                    ...prev,
+                    isVerified: true,
+                    isIdVerified: true,
+                    is_verified: true
+                } : prev);
+            }
+        };
+
         socket.on("game_invite", handleGlobalGameInvite);
         socket.on("game_decline", handleGameDecline);
+        socket.on("verification:updated", handleVerificationUpdated);
+        if (typeof window !== 'undefined') {
+            window.addEventListener('verification:updated', handleLocalVerificationEvent);
+        }
 
         return () => {
             socket.off("game_invite", handleGlobalGameInvite);
             socket.off("game_decline", handleGameDecline);
+            socket.off("verification:updated", handleVerificationUpdated);
+            if (typeof window !== 'undefined') {
+                window.removeEventListener('verification:updated', handleLocalVerificationEvent);
+            }
         };
     }, [socket, toast]);
 

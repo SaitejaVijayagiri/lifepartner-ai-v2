@@ -30,8 +30,11 @@ export default function CommunityPage() {
         );
     }
 
-    // Gated Access: Unverified / Not Logged In
-    if (!user || user.is_verified === false) {
+    // Gated Access: Align with backend socket.ts (open to active email-verified members; blue tick strictly reflects selfie verification)
+    const canAccessLounge = Boolean(
+        user && (user.isEmailVerified === true || user.isIdVerified === true || user.isVerified === true || user.is_verified !== false)
+    );
+    if (!canAccessLounge) {
         return (
             <div className="min-h-screen bg-slate-50 dark:bg-gray-950 font-sans text-gray-900 dark:text-gray-100 flex flex-col">
                 <Navbar />

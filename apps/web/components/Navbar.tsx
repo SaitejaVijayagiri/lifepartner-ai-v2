@@ -138,7 +138,7 @@ export default function Navbar() {
                             <div className="flex flex-col text-left">
                                 <span className="text-xs font-bold text-gray-900 dark:text-gray-100 flex items-center gap-1">
                                     {(user.full_name || user.name || 'Dashboard').split(' ')[0]}
-                                    {Boolean(user.isIdVerified ?? user.isVerified) && <VerificationBadge size={12} />}
+                                    {Boolean(user.isIdVerified ?? user.isVerified) && <VerificationBadge size={13} interactive={false} />}
                                 </span>
                             </div>
                         </Link>
@@ -176,8 +176,9 @@ export default function Navbar() {
                                     <User size={14} />
                                 )}
                             </div>
-                            <span className="hidden sm:inline text-xs text-gray-800 dark:text-gray-200">
+                            <span className="hidden sm:inline-flex items-center gap-1 text-xs text-gray-800 dark:text-gray-200">
                                 {(user.full_name || user.name || 'Dashboard').split(' ')[0]}
+                                {Boolean(user.isIdVerified ?? user.isVerified) && <VerificationBadge size={12} interactive={false} />}
                             </span>
                         </Link>
                     ) : (

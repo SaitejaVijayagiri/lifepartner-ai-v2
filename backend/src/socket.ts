@@ -23,6 +23,7 @@ import {
     getBlockedUserIdSet,
     getConnectedUserIdSet
 } from './utils/photoUrl';
+import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from './utils/idVerification';
 
 let io: Server;
 let hasRedisAdapter = false;
@@ -631,7 +632,7 @@ const broadcastCommunityUsers = async () => {
 const deliverCommunityMessageLocal = async (payload: {
     id: string;
     from: string;
-    user: { name: string; photo: string; isShielded?: boolean };
+    user: { name: string; photo: string; isShielded?: boolean; isVerified?: boolean };
     sanitizedText: string;
     timestamp: string | Date;
 }) => {
@@ -664,7 +665,8 @@ const deliverCommunityMessageLocal = async (payload: {
                 userId: payload.from,
                 name: payload.user.name,
                 photo: isBlurred ? null : payload.user.photo,
-                isVerified: true,
+                isVerified: Boolean(payload.user.isVerified),
+                isIdVerified: Boolean(payload.user.isVerified),
                 photo_privacy: payload.user.isShielded ? 'blurred_until_accept' : 'public',
                 isBlurred
             },
@@ -1645,13 +1647,14 @@ export const initSocket = (httpServer: HttpServer) => {
 
             const isShielded = isPhotoPrivacyShieldEnabled(user.profiles?.metadata);
             const safePhoto = sanitizePhotoUrl(user.avatar_url, user.full_name || 'Verified Member');
+            const isSelfieVerified = await isUserIdVerified(currentUserId, user.profiles?.metadata);
 
             const loungeParticipant: LoungeParticipant = {
                 id: currentUserId,
                 userId: currentUserId,
                 name: user.full_name || 'Verified Member',
                 photo: safePhoto,
-                isVerified: true,
+                isVerified: isSelfieVerified,
                 isShielded,
                 updatedAt: Date.now()
             };
@@ -1699,12 +1702,16 @@ export const initSocket = (httpServer: HttpServer) => {
                     }
                 });
                 const historyRaw = historyRawDesc.reverse();
+                const senderIds = Array.from(new Set(historyRaw.map(msg => msg.users?.id).filter(Boolean) as string[]));
+                const approvedSenderIds = await getApprovedVerificationUserIds(senderIds);
 
                 const history = historyRaw
                     .filter(msg => !blockedUserIds.has(msg.users.id))
                     .map(msg => {
-                        const senderShielded = isPhotoPrivacyShieldEnabled(msg.users.profiles?.metadata);
+                        const senderMeta = msg.users.profiles?.metadata as any;
+                        const senderShielded = isPhotoPrivacyShieldEnabled(senderMeta);
                         const isBlurred = senderShielded && msg.users.id !== currentUserId && !connectedSet.has(msg.users.id);
+                        const senderIdVerified = approvedSenderIds.has(msg.users.id) || hasMetadataIdVerification(senderMeta);
                         return {
                             id: msg.id,
                             text: msg.text,
@@ -1713,7 +1720,8 @@ export const initSocket = (httpServer: HttpServer) => {
                                 userId: msg.users.id,
                                 name: msg.users.full_name || 'Member',
                                 photo: isBlurred ? null : sanitizePhotoUrl(msg.users.avatar_url, msg.users.full_name || 'Member'),
-                                isVerified: true,
+                                isVerified: senderIdVerified,
+                                isIdVerified: senderIdVerified,
                                 photo_privacy: senderShielded ? 'blurred_until_accept' : 'public',
                                 isBlurred
                             },
@@ -1765,7 +1773,7 @@ export const initSocket = (httpServer: HttpServer) => {
                 const loungePayload = {
                     id: saved.id,
                     from,
-                    user: { name: user.name, photo: user.photo, isShielded: user.isShielded },
+                    user: { name: user.name, photo: user.photo, isShielded: user.isShielded, isVerified: Boolean(user.isVerified) },
                     sanitizedText,
                     timestamp: saved.created_at
                 };

@@ -830,7 +830,7 @@ export default function ProfileModal({ profile: profileProp, currentUser, onClos
                                 {profile.name}{profile.age ? `, ${profile.age}` : ''}
                                 {profile.isPremium && <span className="text-amber-400 text-xl drop-shadow-lg animate-pulse" title="Premium Member">👑</span>}
                             </h2>
-                            {Boolean(profile.isVerified) && <VerificationBadge size={16} className="bg-blue-900/30 p-0.5 rounded-full" showTooltip />}
+                            {Boolean(profile.isIdVerified ?? profile.isVerified) && <VerificationBadge size={18} className="bg-blue-900/30 p-0.5 rounded-full" showTooltip />}
                         </div>
                         <p className="text-gray-200 text-xs font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5 drop-shadow-md">
                             <span>{profile.career?.profession || "-"}</span>

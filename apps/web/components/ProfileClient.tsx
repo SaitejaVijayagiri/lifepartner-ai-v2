@@ -12,7 +12,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useSocket } from '@/context/SocketContext';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { formatLocationString, getProfilePhotoUrl, isProfilePhotoBlurred, buildWhatsAppBiodataShareUrl } from '@/lib/utils';
+import { formatLocationString, getProfilePhotoUrl, isProfilePhotoBlurred, buildWhatsAppBiodataShareUrl, isProfileVerified } from '@/lib/utils';
+import VerificationBadge from './VerificationBadge';
 
 const StoryModal = dynamic(() => import('./StoryModal'), { ssr: false });
 
@@ -408,9 +409,9 @@ export default function ProfileClient({ initialProfile, profileId }: ProfileClie
 
                             <div className="space-y-6 relative z-10">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    {Boolean(profile.isVerified || profile.isIdVerified) ? (
-                                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-xs font-bold uppercase tracking-wider border border-blue-200 dark:border-blue-800">
-                                            <Shield size={14} /> Selfie Verified
+                                    {isProfileVerified(profile) ? (
+                                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-xs font-bold uppercase tracking-wider border border-blue-200 dark:border-blue-800">
+                                            <VerificationBadge size={15} interactive /> Selfie Verified
                                         </div>
                                     ) : (
                                         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold uppercase tracking-wider border border-slate-200 dark:border-slate-700">

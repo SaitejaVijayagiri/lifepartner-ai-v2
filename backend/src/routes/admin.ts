@@ -6,6 +6,7 @@ import { EmailService } from '../services/email';
 import { EmailTracker } from '../services/emailTracker';
 import { matchCache } from './matches';
 import { clearFeaturedCache } from './profile';
+import { getApprovedVerificationUserIds, hasMetadataIdVerification, isUserIdVerified } from '../utils/idVerification';
 import {
     getTestersWithDailyLoginStats,
     parseTesterEmails,
@@ -222,12 +223,19 @@ router.get('/users', async (req, res) => {
                 coins: true,
                 referral_code: true,
                 referred_by: true,
-                premium_expiry: true
+                is_verified: true,
+                premium_expiry: true,
+                profiles: { select: { metadata: true } }
             }
         });
 
+        const approvedIds = await getApprovedVerificationUserIds(users.map(u => u.id));
         // Map full_name to name to match previous API if strict
-        const result = users.map(u => ({ ...u, name: u.full_name }));
+        const result = users.map(u => {
+            const isIdVerified = approvedIds.has(u.id) || hasMetadataIdVerification(u.profiles?.metadata);
+            const { profiles, ...rest } = u;
+            return { ...rest, name: u.full_name, is_id_verified: isIdVerified, isIdVerified };
+        });
         res.json(result);
 
     } catch (err) {
@@ -248,13 +256,19 @@ router.get('/users/:id', async (req, res) => {
 
         if (!user) return res.status(404).json({ error: 'User not found' });
 
-        // Likes received count
-        const likesReceived = await prisma.interactions.count({
-            where: { to_user_id: id, type: 'LIKE' }
-        });
+        // Likes received count & true selfie/ID verification check
+        const [likesReceived, isIdVerified] = await Promise.all([
+            prisma.interactions.count({
+                where: { to_user_id: id, type: 'LIKE' }
+            }),
+            isUserIdVerified(user.id, user.profiles?.metadata)
+        ]);
 
         res.json({
             ...user,
+            is_id_verified: isIdVerified,
+            isIdVerified,
+            is_email_verified: Boolean(user.is_verified),
             reports: user.reports_reports_reported_idTousers, // Relation name from introspection
             likes_received: likesReceived,
             profile: user.profiles || {}

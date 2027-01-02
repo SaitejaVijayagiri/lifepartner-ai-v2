@@ -10,6 +10,7 @@ import ChatMusicJukebox from '@/components/ChatMusicJukebox';
 import { useToast } from '@/components/ui/Toast';
 import { api } from '@/lib/api';
 import { growthTracker } from '@/lib/growthTracker';
+import { isProfileVerified } from '@/lib/utils';
 
 import MatchCard from '@/components/MatchCard';
 const AnonymousStrangerChat = dynamic(() => import('@/components/AnonymousStrangerChat'), { ssr: false });
@@ -247,7 +248,7 @@ export default function HomeTab({
                     badgeLevel={currentUser?.badgeLevel || 'Basic'}
                     onEditProfile={() => onNavigateTab('profile_edit')}
                 />
-            ) : currentUser && !currentUser.isVerified ? (
+            ) : currentUser && !isProfileVerified(currentUser) ? (
                 <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-950/40 dark:to-purple-950/40 border border-indigo-100 dark:border-indigo-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0">
                         <p className="text-sm font-bold text-indigo-900 dark:text-indigo-200">Get Your Blue Selfie Verified Badge 🛡️</p>
